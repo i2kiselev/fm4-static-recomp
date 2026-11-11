@@ -84,6 +84,7 @@ const Setting kDlssPreset = {
     "present_dlss_preset",
     true,
     {{"AUTO", "auto"}, {"K", "k"}, {"M", "m"}, {"J", "j"}, {"L", "l"}, {"DEFAULT", "default"}}};
+const Setting kHud = {"fh1_native_hud", false, {{"UPSCALED", "false"}, {"NATIVE", "true"}}};
 const Setting kSharpness = {"present_upscaler_sharpness",
                             false,
                             {{"OFF", "0"},
@@ -130,7 +131,7 @@ constexpr size_t kPresetSettingCount = std::size(kPresetSettings);
 
 const Setting* const kSettings[] = {
     &kFrameRate, &kAspectRatio, &kStretch, &kVsync, &kScale, &kUpscaler, &kDlssPreset, &kSharpness,
-    &kPostAa, &kShowroomMsaa, &kRaceMsaa, &kAnisotropy,
+    &kHud, &kPostAa, &kShowroomMsaa, &kRaceMsaa, &kAnisotropy,
     &kSceneryShadows, &kReflectionUpdates, &kDetail, &kMirror, &kBloom, &kSoftParticles, &kCrowds,
     &kMotionBlur, &kDepthOfField, &kCarDirt};
 
@@ -201,6 +202,10 @@ const RowText kRows[] = {
     {"SHARPNESS", &kSharpness,
      "Sharpens the picture after the upscaler. Off leaves the picture of DLSS, FSR 2, FSR 3 "
      "or FSR 4 as it is; FSR 1 always sharpens a little."},
+    {"HUD", &kHud,
+     "With DLSS, FSR 2, FSR 3 or FSR 4, Upscaled stretches the HUD and menus from the render "
+     "resolution. Native draws them again to match the display for sharper text and gauges. "
+     "This uses more GPU time and memory."},
     {"GRAPHICS PRESET", nullptr,
      "Sets every setting below. Console is the game as on the console; "
      "High raises most, adds FXAA and uses 2x MSAA everywhere; Ultra also raises the level of "
@@ -983,6 +988,10 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   MenuRow sharpness = Row("SHARPNESS", kSharpness, draft);
   sharpness.enabled = [draft, services] { return !UpscalerName(*draft, services).empty(); };
   rows.push_back(std::move(sharpness));
+
+  MenuRow hud = Row("HUD", kHud, draft);
+  hud.enabled = [draft, services] { return !TemporalUpscalerName(*draft, services).empty(); };
+  rows.push_back(std::move(hud));
 
   MenuRow preset;
   preset.label = "GRAPHICS PRESET";

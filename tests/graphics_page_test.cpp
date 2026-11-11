@@ -160,7 +160,9 @@ TEST_CASE("The launcher's schema offers the upscaler, its sharpness and the DLSS
   CHECK(at("RESOLUTION SCALE") < at("UPSCALER"));
   CHECK(at("UPSCALER") < at("DLSS PRESET"));
   CHECK(at("DLSS PRESET") < at("SHARPNESS"));
-  CHECK(at("SHARPNESS") < at("GRAPHICS PRESET"));
+  REQUIRE(at("HUD") != std::string::npos);
+  CHECK(at("SHARPNESS") < at("HUD"));
+  CHECK(at("HUD") < at("GRAPHICS PRESET"));
   CHECK(at("FRAME RATE") < at("ASPECT RATIO"));
   REQUIRE(at("ASPECT RATIO") < at("STRETCH TO FILL"));
   REQUIRE(at("STRETCH TO FILL") < at("VSYNC"));
@@ -565,6 +567,9 @@ TEST_CASE("Every live and drafted upscaler and scale greys exactly the anti-alia
     const std::string upscaling = c.upscaling;
     const bool upscales = !upscaling.empty();
     CHECK(Find(*page, "SHARPNESS")->is_enabled() == upscales);
+    const bool temporal = upscales && upscaling != "FSR 1";
+    REQUIRE(Find(*page, "HUD"));
+    CHECK(Find(*page, "HUD")->is_enabled() == temporal);
     CHECK(Find(*page, "UPSCALER")->is_enabled());
     CHECK(Find(*page, "RESOLUTION SCALE")->is_enabled());
     CHECK(Find(*page, "GRAPHICS PRESET")->is_enabled());
@@ -582,7 +587,7 @@ TEST_CASE("Every live and drafted upscaler and scale greys exactly the anti-alia
           (upscales ? "ANISOTROPIC FILTERING" : "SHOWROOM MSAA"));
     CHECK(FocusAfter(*page, "CROWDS", NavCommand::kDown) == (upscales ? "BLOOM" : "POST AA"));
     CHECK(FocusAfter(*page, "GRAPHICS PRESET", NavCommand::kUp) ==
-          (upscales ? "SHARPNESS" : "UPSCALER"));
+          (temporal ? "HUD" : upscales ? "SHARPNESS" : "UPSCALER"));
     const std::string note = Find(*page, "RESOLUTION SCALE")->note();
     CAPTURE(note);
     if (upscales) {
@@ -594,6 +599,28 @@ TEST_CASE("Every live and drafted upscaler and scale greys exactly the anti-alia
       CHECK(note.find("shown at that size with") == std::string::npos);
     }
   }
+}
+
+TEST_CASE("The native HUD choice applies live and survives switching to a spatial upscaler",
+          "[graphics_page]") {
+  const auto path = TempFile("native_hud.toml");
+  std::filesystem::remove(path);
+  config::HostConfig config(path);
+  const CvarsRestored restored({"fh1_native_hud", "resolution_scale"});
+  const Upscaling temporal("fsr3", true);
+  rex::cvar::SetFlagByName("resolution_scale", "1");
+  const auto page = ui::CreateGraphicsPage(config, Services());
+  const MenuRow& hud = *Find(*page, "HUD");
+  REQUIRE(hud.value() == "UPSCALED");
+  Choose(hud, "NATIVE");
+  page->Handle(NavCommand::kApply);
+  Settle(*page);
+  CHECK(rex::cvar::GetFlagByName("fh1_native_hud") == "true");
+  const Upscaling spatial("fsr", false);
+  const auto reopened = ui::CreateGraphicsPage(config, Services());
+  CHECK_FALSE(Find(*reopened, "HUD")->is_enabled());
+  CHECK(Find(*reopened, "HUD")->value() == "NATIVE");
+  std::filesystem::remove(path);
 }
 
 TEST_CASE("FSR 1 upscales after MSAA and post AA, which stay, and SHARPNESS sets its sharpening",

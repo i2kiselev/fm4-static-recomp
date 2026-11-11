@@ -20,7 +20,12 @@ upscalers need.
    ([Linux](linux.md#what-is-different-from-windows), [macOS](macos-upscaling.md)).
 3. **RESOLUTION SCALE**: the render size, from the table below.
 4. **SHARPNESS**: 30 % by default; Off to 100 %.
-5. **SAVE & APPLY** (**Y**). The upscaler switches at once, MSAA from the next screen.
+5. **HUD** defaults to **UPSCALED**. For sharper menus, text and gauges, choose **NATIVE**.
+   With DLSS, FSR 2, 3 or 4 this draws the HUD again over the upscaled scene. It uses more
+   GPU time and memory and can lower frame rates, especially at high refresh rates. Leave
+   **UPSCALED** selected if you need the extra performance. The game uses the original HUD
+   on frames where it cannot redraw the whole layer.
+6. **SAVE & APPLY** (**Y**). The upscaler switches at once, MSAA from the next screen.
 
 | Your screen | Scale | Renders | Upscale | Like DLSS's mode |
 |---|---|---|--:|---|
@@ -119,7 +124,7 @@ again in the next frame by its mesh and its place among the draws.
 | **Texture detail of the output size** | Textures pick their mip level as if rendered at the output resolution (a LOD bias of `log2(render / output)`, -1 from 720p to 1440p), so the upscaled picture is not blurry. Cut-outs are the exception: see below. |
 | **Sharper car shadows at 1x** | Taking a 1x frame, the races' ground shadow map is drawn at 512 instead of 256 and the car's own shadow map at 768 instead of 512, so their edges are not blocky after a 2x upscale. |
 | **One sharpening pass** | SHARPNESS drives one RCAS pass after the upscaler, for all of them; FSR's built-in sharpening is off, so nothing is sharpened twice. |
-| **Mirrors from the frame** | The rear-view mirrors (the cockpit's, the hood camera's at the top of the screen) show what the mirror's own camera sees, which moves differently from the glass, so no motion lets the upscaler follow it and it smeared. The glass is drawn without jitter and put back over the upscale from the render, as the HUD is; its rim stays the upscaler's, for smooth edges. `--present_upscaler_mirrors=false` turns this off. |
+| **Mirrors from the frame** | The rear-view mirrors (the cockpit's, the hood camera's at the top of the screen) show what the mirror's own camera sees, which moves differently from the glass, so no motion lets the upscaler follow it and it smeared. The glass is drawn without jitter and put back over the upscale from the render; its rim stays the upscaler's, for smooth edges. `--present_upscaler_mirrors=false` turns this off. |
 | **Steady cut-outs** | Foliage, fences and crowds are alpha-to-coverage cut-outs; at 1x they take one steady threshold, where a dither would flicker under the jitter. They also keep the render size's mip level: from finer mips their shapes change in motion and clusters of leaves pop, at the cost of slightly softer leaves. `--present_upscaler_cut_out_no_bias=false` turns this off. |
 
 ## Shaders
@@ -131,11 +136,11 @@ instead of freezing.
 
 ## Known limitations
 
-- **The mirrors** are at the render resolution, scaled up, like the HUD.
+- **The mirrors** are at the render resolution, scaled up, even with HUD set to NATIVE.
 - **Thin details** can shimmer in places: road cracks and painted lines in the distance, distant
   fences, trees and crowds.
-- **The HUD and menus** stay at the render resolution, scaled up; the 3D picture behind a
-  semi-transparent HUD panel is the render-resolution frame.
+- With **HUD** set to **UPSCALED**, menus and gauges scale up from the render resolution.
+  The scene behind a semi-transparent panel also stays at the render resolution.
 
 Seen something else? [Report it](reporting-issues.md); a `-Compat` comparison or one of the
 debug views below helps.
