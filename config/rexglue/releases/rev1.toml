@@ -159,6 +159,8 @@ image = "rev1"
 0x825E7BB0 = { at = 0x825EE220, fingerprint = "bb2f4c0ea3bc95eb" }
 # kMenuAddItem: identical function
 0x8266FF00 = { at = 0x82675768, fingerprint = "45ef72de459a5a8c" }
+# hook Fm4SceneCameraUpdated: identical function
+0x8268425C = { at = 0x826893DC, fingerprint = "bab58b054257529c" }
 # hook Fm4SkipVblankCallback: identical function
 0x826CB760 = { at = 0x826D1938, fingerprint = "1e84f7b7b0bc725c" }
 # hook Fm4SplashIntroOption: most similar function, aligned
