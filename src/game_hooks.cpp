@@ -211,6 +211,8 @@ std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<FreePlayPicker> g_picker_seen{FreePlayPicker::kNone};
 std::atomic<FreePlayPicker> g_picker_layout{FreePlayPicker::kNone};
+std::atomic<bool> g_picker_carousel_wide{false};
+void PublishPickerRows(const uint8_t* base, uint32_t scene, FreePlayPicker picker);
 // Main loop ticks, for the UI placement's per-tick content extents.
 std::atomic<uint64_t> g_ui_tick{0};
 // Set when the switches below own gpu_pixel_shader_constant_override (none was given at launch).
@@ -805,11 +807,9 @@ void UpdateUltrawide() {
   const float scale = outputs.scale;
   g_race_aspect_scale.store(race_view.wide() && !showroom ? scale : 1.0f, std::memory_order_relaxed);
   g_picker_layout.store(scale != 1.0f ? picker : FreePlayPicker::kNone, std::memory_order_relaxed);
-  static bool carousel_wide = false;
-  const bool wide_carousel = scale > 1.0f && picker == FreePlayPicker::kManufacturer;
-  if (wide_carousel != carousel_wide) {
+  const bool wide_carousel = fm4_static_recomp::PickerCarouselWide(picker, scale, has_carousel_clip);
+  if (wide_carousel != g_picker_carousel_wide.exchange(wide_carousel, std::memory_order_relaxed)) {
     rex::cvar::SetFlagByName(kCarouselWide, wide_carousel ? "true" : "false");
-    carousel_wide = wide_carousel;
   }
   if (scale == applied) return;
   g_view_aspect_scale.store(scale, std::memory_order_relaxed);
@@ -992,7 +992,10 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     const auto picker = fm4_static_recomp::FreePlayPickerForScene(
         flow, LoadGuestWord(base, scene), fm4_guest::kCarPickerSceneVtable,
         fm4_guest::kManufacturerPickerSceneVtable, base[scene + 0x4C] != 0);
-    if (picker != FreePlayPicker::kNone) g_picker_seen.store(picker, std::memory_order_relaxed);
+    if (picker != FreePlayPicker::kNone) {
+      if (REXCVAR_GET(fm4_ultrawide)) PublishPickerRows(base, scene, picker);
+      g_picker_seen.store(picker, std::memory_order_relaxed);
+    }
   }
 }
 
@@ -1960,6 +1963,7 @@ struct UiPathEntry {
   uint32_t depth = 0;
   fm4_static_recomp::XMap map;  // placement of this node, its ancestors' included
   bool placed = false;          // this node or an ancestor took a placement
+  bool native_picker_row = false;
 };
 struct UiScene {
   uint64_t tick = 0;
@@ -1973,6 +1977,7 @@ struct UiPlacedElement {
   uint32_t node;
   fm4_static_recomp::XMap map;
   fm4_static_recomp::XMap texture;
+  bool native_picker_row;
 };
 
 // The UI placement's state, under one lock: scenes by traversal, and the renderer elements
@@ -1982,9 +1987,32 @@ struct UiPlacementState {
   std::unordered_map<uint32_t, UiScene> scenes;
   uint64_t tick = 0;
   float scale = 1.0f;
+  FreePlayPicker row_owner = FreePlayPicker::kNone;
+  std::array<uint32_t, 9> picker_rows{};
   std::unordered_map<uint32_t, UiPlacedElement> elements, last_elements;
 };
 UiPlacementState g_ui;
+
+void PublishPickerRows(const uint8_t* base, uint32_t scene, FreePlayPicker picker) {
+  const uint32_t list = LoadGuestWord(base, scene + (picker == FreePlayPicker::kCar ? 0x16C : 0x164));
+  std::array<uint32_t, 9> packets{};
+  if (list) {
+    const uint32_t begin = LoadGuestWord(base, list + 0x130);
+    const uint32_t end = LoadGuestWord(base, list + 0x134);
+    if (end - begin == 4 * packets.size()) {
+      // The native row controls keep the same Anark packets when the data and animation change.
+      for (size_t i = 0; i < packets.size(); ++i) {
+        const uint32_t row = LoadGuestWord(base, begin + uint32_t(4 * i));
+        const uint32_t handle = row ? LoadGuestWord(base, row + 0x54) : 0;
+        const uint32_t native = handle ? LoadGuestWord(base, handle + 0x10) : 0;
+        if (native) packets[i] = LoadGuestWord(base, native + 4);
+      }
+    }
+  }
+  const std::lock_guard lock(g_ui.mutex);
+  g_ui.row_owner = picker;
+  g_ui.picker_rows = packets;
+}
 
 std::optional<UiPlacedElement> FindPlacedUiElement(uint32_t element, float scale) {
   const std::lock_guard lock(g_ui.mutex);
@@ -2059,7 +2087,15 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   const bool quad = kind == 2 || kind == 9;
   fm4_static_recomp::XMap own, texture;
   bool placed = parent.placed;
+  bool native_picker_row = parent.native_picker_row;
   UiPlacement placement = UiPlacement::kUnknown;
+  if (!vertical && picker_layout && picker == g_ui.row_owner && kind == 1) {
+    if (const auto native = fm4_static_recomp::NativePickerRowPlacement(g_ui.picker_rows, node, parent.map)) {
+      own = *native;
+      placed = true;
+      native_picker_row = true;
+    }
+  }
   if (kind == 5 && picker == FreePlayPicker::kManufacturer) {
     const float x = LoadGuestFloat(base, node + 0xAC), y = LoadGuestFloat(base, node + 0xB0);
     const float stock_x = vertical ? x : parent.map.Inverse(x);
@@ -2069,13 +2105,13 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
-  if (quad && !vertical && picker == FreePlayPicker::kManufacturer) {
+  if (quad && picker_layout && g_picker_carousel_wide.load(std::memory_order_relaxed)) {
     const float y = LoadGuestFloat(base, node + 0xB0);
     if (std::abs(y + 188.5f) < 1.0f || std::abs(y + 253.5f) < 1.0f) {
       auto box = QuadBox(base, node);
       if (!box.empty()) {
         box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
-        const auto layout = fm4_static_recomp::ManufacturerCarouselMap(box, scale);
+        const auto layout = fm4_static_recomp::PickerCarouselMap(box, scale);
         if (!layout.identity()) {
           own = parent.map.Inverted().Then(layout);
           placed = true;
@@ -2118,8 +2154,8 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     MapUiMatrix(base, node + 0x7C, parent.map.Inverted(), vertical);
     base[node + 0xFB] |= 0x30;
   }
-  const UiPathEntry entry{node, depth, parent.map.Then(own), placed};
-  if (quad || kind == 5) g_ui.elements[LoadGuestWord(base, node)] = {node, entry.map, texture};
+  const UiPathEntry entry{node, depth, parent.map.Then(own), placed, native_picker_row};
+  if (quad || kind == 5) g_ui.elements[LoadGuestWord(base, node)] = {node, entry.map, texture, native_picker_row};
   UiBox drawn;
   if (LoadGuestFloat(base, node + 0xE4) >= 0.01f) {
     if (quad) {
@@ -2153,8 +2189,9 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
   auto box = text ? TextBox(base, element, matrix) : ElementBox(base, element, matrix);
   auto& span = scale < 1.0f ? box.y : box.x;
   if (placed && !span.empty()) span = {placed->map.Inverse(span.lo), placed->map.Inverse(span.hi)};
-  const bool manufacturer_cell = !text && g_picker_layout.load(std::memory_order_relaxed) == FreePlayPicker::kManufacturer;
-  return fm4_static_recomp::OffUiCanvasSpan(box, scale, manufacturer_cell);
+  const bool wide_picker_row = placed && placed->native_picker_row &&
+                               g_picker_carousel_wide.load(std::memory_order_relaxed);
+  return fm4_static_recomp::OffUiCanvasSpan(box, scale, wide_picker_row);
 }
 }  // namespace
 

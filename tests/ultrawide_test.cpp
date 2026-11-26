@@ -97,37 +97,61 @@ TEST_CASE("The manufacturer history follows its panel without scaling its text",
   CHECK(ManufacturerHistoryMap(364.0f, 65.0f, 2.0f).identity());
 }
 
-TEST_CASE("Only manufacturer carousel cells can enter the newly visible margins", "[ultrawide]") {
+TEST_CASE("Only native picker rows can enter the newly visible margins", "[ultrawide]") {
   using fm4_static_recomp::OffUiCanvasSpan;
   const fm4_static_recomp::UiBox incoming{{795.0f, 1015.0f}, {-250.0f, -127.0f}};
   CHECK_FALSE(OffUiCanvasSpan(incoming, 2.0f, true));
   CHECK_FALSE(OffUiCanvasSpan(incoming, 1.3125f, true));
   CHECK(OffUiCanvasSpan(incoming, 2.0f, false));
-  CHECK(OffUiCanvasSpan({incoming.x, {-100.0f, 23.0f}}, 2.0f, true));
-  CHECK(OffUiCanvasSpan({{1250.0f, 1470.0f}, incoming.y}, 2.0f, true) == false);
+  CHECK_FALSE(OffUiCanvasSpan({incoming.x, {-220.0f, -140.0f}}, 2.0f, true));
+  CHECK_FALSE(OffUiCanvasSpan({{1250.0f, 1470.0f}, incoming.y}, 2.0f, true));
   CHECK(OffUiCanvasSpan({{1290.0f, 1510.0f}, incoming.y}, 2.0f, true));
 }
 
+TEST_CASE("Only a native carousel row cancels the changing parent anchor", "[ultrawide]") {
+  using fm4_static_recomp::NativePickerRowPlacement;
+  const std::array<uint32_t, 9> rows{0x100, 0x200};
+  for (const XMap inherited : {XMap{1.0f, -640.0f}, XMap{1.0f, 640.0f}, XMap{1.5f, -200.0f}}) {
+    const auto placement = NativePickerRowPlacement(rows, 0x200, inherited);
+    REQUIRE(placement);
+    CHECK((*placement)(inherited(-85.0f)) == Catch::Approx(-85.0f));
+    CHECK((*placement)(inherited(135.0f)) == Catch::Approx(135.0f));
+    CHECK_FALSE(NativePickerRowPlacement(rows, 0x300, inherited));
+    CHECK_FALSE(NativePickerRowPlacement(rows, 0, inherited));
+  }
+}
+
+TEST_CASE("Both native pickers extend their clip only on a supporting wide runtime", "[ultrawide]") {
+  using fm4_static_recomp::FreePlayPicker;
+  using fm4_static_recomp::PickerCarouselWide;
+  CHECK(PickerCarouselWide(FreePlayPicker::kCar, 2.0f, true));
+  CHECK(PickerCarouselWide(FreePlayPicker::kManufacturer, 1.3125f, true));
+  CHECK_FALSE(PickerCarouselWide(FreePlayPicker::kNone, 2.0f, true));
+  CHECK_FALSE(PickerCarouselWide(FreePlayPicker::kCar, 0.9f, true));
+  CHECK_FALSE(PickerCarouselWide(FreePlayPicker::kCar, 1.0f, true));
+  CHECK_FALSE(PickerCarouselWide(FreePlayPicker::kCar, 2.0f, false));
+}
+
 TEST_CASE("The carousel shade follows the new edges but stops at the selected cell", "[ultrawide]") {
-  using fm4_static_recomp::ManufacturerCarouselMap;
-  const XMap left = ManufacturerCarouselMap({{-745.0f, -85.0f}, {-250.0f, -127.0f}}, 2.0f);
+  using fm4_static_recomp::PickerCarouselMap;
+  const XMap left = PickerCarouselMap({{-745.0f, -85.0f}, {-250.0f, -127.0f}}, 2.0f);
   CHECK(left(-745.0f) == Catch::Approx(-1385.0f));
   CHECK(left(-85.0f) == Catch::Approx(-85.0f));
-  const XMap right = ManufacturerCarouselMap({{135.0f, 795.0f}, {-250.0f, -127.0f}}, 1.3125f);
+  const XMap right = PickerCarouselMap({{135.0f, 795.0f}, {-250.0f, -127.0f}}, 1.3125f);
   CHECK(right(135.0f) == Catch::Approx(135.0f));
   CHECK(right(795.0f) == Catch::Approx(995.0f));
-  CHECK(ManufacturerCarouselMap({{-85.0f, 135.0f}, {-250.0f, -127.0f}}, 2.0f).identity());
+  CHECK(PickerCarouselMap({{-85.0f, 135.0f}, {-250.0f, -127.0f}}, 2.0f).identity());
 }
 
 TEST_CASE("The carousel progress thumb stays proportional through the widened track", "[ultrawide]") {
-  using fm4_static_recomp::ManufacturerCarouselMap;
-  const XMap track = ManufacturerCarouselMap({{-525.0f, 575.0f}, {-257.0f, -250.0f}}, 1.3125f);
+  using fm4_static_recomp::PickerCarouselMap;
+  const XMap track = PickerCarouselMap({{-525.0f, 575.0f}, {-257.0f, -250.0f}}, 1.3125f);
   CHECK(track(-525.0f) == Catch::Approx(-725.0f));
   CHECK(track(575.0f) == Catch::Approx(775.0f));
-  const XMap thumb = ManufacturerCarouselMap({{-525.0f, -465.0f}, {-256.0f, -251.0f}}, 1.3125f);
+  const XMap thumb = PickerCarouselMap({{-525.0f, -465.0f}, {-256.0f, -251.0f}}, 1.3125f);
   CHECK(thumb(-525.0f) == Catch::Approx(-725.0f));
   CHECK(thumb.scale == 1.0f);
-  const XMap last = ManufacturerCarouselMap({{515.0f, 575.0f}, {-256.0f, -251.0f}}, 1.3125f);
+  const XMap last = PickerCarouselMap({{515.0f, 575.0f}, {-256.0f, -251.0f}}, 1.3125f);
   CHECK(last(575.0f) == Catch::Approx(775.0f));
 }
 

@@ -3,9 +3,11 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace fm4_static_recomp {
@@ -45,6 +47,10 @@ inline constexpr uint32_t FreePlayShowroomControl(uint32_t flow, uint32_t backgr
 }
 
 enum class FreePlayPicker { kNone, kCar, kManufacturer };
+
+inline constexpr bool PickerCarouselWide(FreePlayPicker picker, float scale, bool runtime_support) {
+  return picker != FreePlayPicker::kNone && scale > 1.0f && runtime_support;
+}
 
 inline constexpr FreePlayPicker FreePlayPickerForScene(uint32_t flow, uint32_t scene_vtable,
                                                        uint32_t car_vtable, uint32_t manufacturer_vtable,
@@ -126,6 +132,12 @@ struct XMap {
   XMap Then(XMap next) const { return {next.scale * scale, next.scale * offset + next.offset}; }
   bool identity() const { return scale == 1.0f && offset == 0.0f; }
 };
+
+inline std::optional<XMap> NativePickerRowPlacement(const std::array<uint32_t, 9>& rows,
+                                                    uint32_t packet, XMap inherited) {
+  if (!packet || std::find(rows.begin(), rows.end(), packet) == rows.end()) return {};
+  return inherited.Inverted();
+}
 
 // A horizontal extent on the canvas; empty until something is added.
 struct XSpan {
@@ -322,7 +334,7 @@ inline XMap ManufacturerHistoryMap(float x, float y, float scale) {
   return {1.0f, (scale - 1.0f) * kUiCanvasHalfWidth};
 }
 
-inline XMap ManufacturerCarouselMap(const UiBox& box, float scale) {
+inline XMap PickerCarouselMap(const UiBox& box, float scale) {
   if (scale <= 1.0f || box.empty()) return {};
   const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
   const auto matches = [](float x, float expected) { return std::abs(x - expected) < 1.0f; };
@@ -343,12 +355,11 @@ inline XMap ManufacturerCarouselMap(const UiBox& box, float scale) {
   return {};
 }
 
-inline bool OffUiCanvasSpan(const UiBox& box, float scale, bool manufacturer_cell) {
+inline bool OffUiCanvasSpan(const UiBox& box, float scale, bool wide_picker_row) {
   const bool vertical = scale < 1.0f;
   const auto& span = vertical ? box.y : box.x;
   if (span.empty()) return false;
-  if (!vertical && manufacturer_cell && std::abs(box.x.hi - box.x.lo - 220.0f) < 1.0f &&
-      std::abs(box.y.lo + 250.0f) < 1.0f && std::abs(box.y.hi + 127.0f) < 1.0f) {
+  if (!vertical && wide_picker_row) {
     const float half = scale * kUiCanvasHalfWidth;
     return span.hi < 115.0f - half || span.lo > half;
   }
