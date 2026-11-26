@@ -26,6 +26,8 @@ kRaceVisibilityAspectReturn = 0x822CAE8C
 [data]
 # ForzaUI::CCarSelect, shared by Free Play and other front-end flows.
 kCarPickerSceneVtable = 0x82034114
+# ForzaUI::CManufacturerSelect.
+kManufacturerPickerSceneVtable = 0x8202C3CC
 # Holds the front-end flow object (mode at +0x10).
 kFrontendFlowPointer = 0x82DC36E8
 # Holds the render scenario manager.

@@ -42,21 +42,37 @@ using fm4_static_recomp::XMap;
 using fm4_static_recomp::XSpan;
 using fm4_static_recomp::WideViewSwitch;
 
-TEST_CASE("Only the initialized Free Play car picker adapts its framing", "[ultrawide]") {
-  using fm4_static_recomp::IsFreePlayCarPicker;
-  CHECK(IsFreePlayCarPicker(5, 101, 101, true));
-  CHECK_FALSE(IsFreePlayCarPicker(5, 101, 101, false));
-  CHECK_FALSE(IsFreePlayCarPicker(5, 102, 101, true));
-  CHECK_FALSE(IsFreePlayCarPicker(5, 0, 101, true));
-  CHECK_FALSE(IsFreePlayCarPicker(11, 101, 101, true));
+TEST_CASE("Only initialized Free Play pickers adapt with their own layouts", "[ultrawide]") {
+  using fm4_static_recomp::FreePlayPicker;
+  using fm4_static_recomp::FreePlayPickerForScene;
+  CHECK(FreePlayPickerForScene(5, 101, 101, 102, true) == FreePlayPicker::kCar);
+  CHECK(FreePlayPickerForScene(5, 102, 101, 102, true) == FreePlayPicker::kManufacturer);
+  CHECK(FreePlayPickerForScene(5, 101, 101, 102, false) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(5, 102, 101, 102, false) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(5, 103, 101, 102, true) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(11, 102, 101, 102, true) == FreePlayPicker::kNone);
+}
+
+TEST_CASE("The manufacturer spotlight extends to the moved rail and history edges", "[ultrawide]") {
+  using fm4_static_recomp::PlacePickerBackdrop;
+  constexpr XSpan source{-525.0f, 355.0f};
+  for (const auto& [scale, left, right] : {std::array{1.3125f, -725.0f, 555.0f},
+                                        std::array{2.0f, -1165.0f, 995.0f}}) {
+    const auto [geometry, texture] = PlacePickerBackdrop(source, scale);
+    CHECK(geometry(source.lo) == Catch::Approx(left));
+    CHECK(geometry(source.hi) == Catch::Approx(right));
+    CHECK(texture((-525.0f - left) / (right - left)) == Catch::Approx(0.0f).margin(0.000001f));
+    CHECK(texture((-85.0f - left) / (right - left)) == Catch::Approx(0.5f));
+    CHECK(texture((355.0f - left) / (right - left)) == Catch::Approx(1.0f));
+  }
 }
 
 TEST_CASE("Picker warehouse coverage grows without moving its original texels", "[ultrawide]") {
-  using fm4_static_recomp::PlacePickerWarehouse;
+  using fm4_static_recomp::PlacePickerBackdrop;
   constexpr XSpan source{-525.0f, 640.0f};
   for (const auto& [scale, left, right] : {std::array{1.3125f, -725.0f, 840.0f},
                                            std::array{2.0f, -1165.0f, 1280.0f}}) {
-    const auto [geometry, texture] = PlacePickerWarehouse(source, scale);
+    const auto [geometry, texture] = PlacePickerBackdrop(source, scale);
     CHECK(geometry(source.lo) == Catch::Approx(left));
     CHECK(geometry(source.hi) == Catch::Approx(right));
     CHECK(texture((-525.0f - left) / (right - left)) == Catch::Approx(0.0f).margin(0.000001f));
@@ -66,10 +82,53 @@ TEST_CASE("Picker warehouse coverage grows without moving its original texels", 
     CHECK(texture(1.0f) > 1.0f);
   }
   for (const float scale : {1.0f, 0.9f}) {
-    const auto [geometry, texture] = PlacePickerWarehouse(source, scale);
+    const auto [geometry, texture] = PlacePickerBackdrop(source, scale);
     CHECK(geometry.identity());
     CHECK(texture.identity());
   }
+}
+
+TEST_CASE("The manufacturer history follows its panel without scaling its text", "[ultrawide]") {
+  using fm4_static_recomp::ManufacturerHistoryMap;
+  CHECK(ManufacturerHistoryMap(365.0f, 139.0f, 2.0f)(365.0f) == Catch::Approx(1005.0f));
+  CHECK(ManufacturerHistoryMap(365.0f, 171.0f, 1.3125f)(365.0f) == Catch::Approx(565.0f));
+  CHECK(ManufacturerHistoryMap(365.0f, 171.0f, 1.3125f).scale == 1.0f);
+  CHECK(ManufacturerHistoryMap(365.0f, 171.0f, 0.9f).identity());
+  CHECK(ManufacturerHistoryMap(364.0f, 65.0f, 2.0f).identity());
+}
+
+TEST_CASE("Only manufacturer carousel cells can enter the newly visible margins", "[ultrawide]") {
+  using fm4_static_recomp::OffUiCanvasSpan;
+  const fm4_static_recomp::UiBox incoming{{795.0f, 1015.0f}, {-250.0f, -127.0f}};
+  CHECK_FALSE(OffUiCanvasSpan(incoming, 2.0f, true));
+  CHECK_FALSE(OffUiCanvasSpan(incoming, 1.3125f, true));
+  CHECK(OffUiCanvasSpan(incoming, 2.0f, false));
+  CHECK(OffUiCanvasSpan({incoming.x, {-100.0f, 23.0f}}, 2.0f, true));
+  CHECK(OffUiCanvasSpan({{1250.0f, 1470.0f}, incoming.y}, 2.0f, true) == false);
+  CHECK(OffUiCanvasSpan({{1290.0f, 1510.0f}, incoming.y}, 2.0f, true));
+}
+
+TEST_CASE("The carousel shade follows the new edges but stops at the selected cell", "[ultrawide]") {
+  using fm4_static_recomp::ManufacturerCarouselMap;
+  const XMap left = ManufacturerCarouselMap({{-745.0f, -85.0f}, {-250.0f, -127.0f}}, 2.0f);
+  CHECK(left(-745.0f) == Catch::Approx(-1385.0f));
+  CHECK(left(-85.0f) == Catch::Approx(-85.0f));
+  const XMap right = ManufacturerCarouselMap({{135.0f, 795.0f}, {-250.0f, -127.0f}}, 1.3125f);
+  CHECK(right(135.0f) == Catch::Approx(135.0f));
+  CHECK(right(795.0f) == Catch::Approx(995.0f));
+  CHECK(ManufacturerCarouselMap({{-85.0f, 135.0f}, {-250.0f, -127.0f}}, 2.0f).identity());
+}
+
+TEST_CASE("The carousel progress thumb stays proportional through the widened track", "[ultrawide]") {
+  using fm4_static_recomp::ManufacturerCarouselMap;
+  const XMap track = ManufacturerCarouselMap({{-525.0f, 575.0f}, {-257.0f, -250.0f}}, 1.3125f);
+  CHECK(track(-525.0f) == Catch::Approx(-725.0f));
+  CHECK(track(575.0f) == Catch::Approx(775.0f));
+  const XMap thumb = ManufacturerCarouselMap({{-525.0f, -465.0f}, {-256.0f, -251.0f}}, 1.3125f);
+  CHECK(thumb(-525.0f) == Catch::Approx(-725.0f));
+  CHECK(thumb.scale == 1.0f);
+  const XMap last = ManufacturerCarouselMap({{515.0f, 575.0f}, {-256.0f, -251.0f}}, 1.3125f);
+  CHECK(last(575.0f) == Catch::Approx(775.0f));
 }
 
 TEST_CASE("The picker stretches inset panel plates to their matching rail edges", "[ultrawide]") {

@@ -44,9 +44,15 @@ inline constexpr uint32_t FreePlayShowroomControl(uint32_t flow, uint32_t backgr
   return flow == 5 && background_mode == 7 ? control : 0;
 }
 
-inline constexpr bool IsFreePlayCarPicker(uint32_t flow, uint32_t scene_vtable,
-                                           uint32_t picker_vtable, bool initialized) {
-  return flow == 5 && initialized && scene_vtable == picker_vtable;
+enum class FreePlayPicker { kNone, kCar, kManufacturer };
+
+inline constexpr FreePlayPicker FreePlayPickerForScene(uint32_t flow, uint32_t scene_vtable,
+                                                       uint32_t car_vtable, uint32_t manufacturer_vtable,
+                                                       bool initialized) {
+  if (flow != 5 || !initialized) return FreePlayPicker::kNone;
+  if (scene_vtable == car_vtable) return FreePlayPicker::kCar;
+  if (scene_vtable == manufacturer_vtable) return FreePlayPicker::kManufacturer;
+  return FreePlayPicker::kNone;
 }
 
 inline constexpr bool IsShowroomAspectSlot(uint32_t control, uint32_t id,
@@ -147,12 +153,12 @@ enum class UiPlacement {
 
 inline constexpr float kUiCanvasHalfWidth = 640.0f;
 
-struct PickerWarehousePlacement {
+struct PickerBackdropPlacement {
   XMap geometry;
   XMap texture;
 };
 
-inline PickerWarehousePlacement PlacePickerWarehouse(XSpan source, float scale) {
+inline PickerBackdropPlacement PlacePickerBackdrop(XSpan source, float scale) {
   if (scale <= 1.0f || source.hi <= source.lo) return {};
   const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
   const float extra = edge / (source.hi - source.lo);
@@ -305,6 +311,51 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 }
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
+
+inline bool IsManufacturerHistoryAnchor(float x, float y) {
+  return std::abs(x - 365.0f) < 0.5f &&
+         (std::abs(y - 139.0f) < 0.5f || std::abs(y - 171.0f) < 0.5f);
+}
+
+inline XMap ManufacturerHistoryMap(float x, float y, float scale) {
+  if (scale <= 1.0f || !IsManufacturerHistoryAnchor(x, y)) return {};
+  return {1.0f, (scale - 1.0f) * kUiCanvasHalfWidth};
+}
+
+inline XMap ManufacturerCarouselMap(const UiBox& box, float scale) {
+  if (scale <= 1.0f || box.empty()) return {};
+  const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
+  const auto matches = [](float x, float expected) { return std::abs(x - expected) < 1.0f; };
+  const float width = box.x.hi - box.x.lo;
+  if (matches(box.y.lo, -250.0f) && matches(box.y.hi, -127.0f) && matches(width, 660.0f)) {
+    const float stretch = 1.0f + edge / width;
+    if (matches(box.x.hi, -85.0f)) return {stretch, box.x.hi * (1.0f - stretch)};
+    if (matches(box.x.lo, 135.0f)) return {stretch, box.x.lo * (1.0f - stretch)};
+  }
+  if (matches(box.y.lo, -257.0f) && matches(box.y.hi, -250.0f) &&
+      matches(width, 1100.0f) && matches(box.x.lo, -525.0f)) {
+    return PlacePickerBackdrop(box.x, scale).geometry;
+  }
+  if (matches(box.y.lo, -256.0f) && matches(box.y.hi, -251.0f) && matches(width, 60.0f)) {
+    const float progress = std::clamp((box.x.lo + 525.0f) / 1040.0f, 0.0f, 1.0f);
+    return {1.0f, edge * (2.0f * progress - 1.0f)};
+  }
+  return {};
+}
+
+inline bool OffUiCanvasSpan(const UiBox& box, float scale, bool manufacturer_cell) {
+  const bool vertical = scale < 1.0f;
+  const auto& span = vertical ? box.y : box.x;
+  if (span.empty()) return false;
+  if (!vertical && manufacturer_cell && std::abs(box.x.hi - box.x.lo - 220.0f) < 1.0f &&
+      std::abs(box.y.lo + 250.0f) < 1.0f && std::abs(box.y.hi + 127.0f) < 1.0f) {
+    const float half = scale * kUiCanvasHalfWidth;
+    return span.hi < 115.0f - half || span.lo > half;
+  }
+  const float half = vertical ? kUiCanvasHalfHeight : kUiCanvasHalfWidth;
+  return span.hi < -half || span.lo > half;
+}
+
 inline constexpr float kUiPlacementYUnits = kUiCanvasHalfWidth / kUiCanvasHalfHeight;
 
 inline std::vector<UiPlacement> PlaceUiSiblingsY(const std::vector<UiSibling>& siblings) {

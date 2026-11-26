@@ -223,6 +223,8 @@ image = "rev1"
 0x82C77C98 = { at = 0x82C82BB0, fingerprint = "1d5499af1f5bc655" }
 # rexcrt SwitchToFiber: fragment, neighbours' shift
 0x82C77CF8 = { at = 0x82C82C10, fingerprint = "97f3f29734d22b76" }
+# kManufacturerPickerSceneVtable: data, ForzaUI::CManufacturerSelect RTTI and two code references in both images
+0x8202C3CC = { at = 0x8202D18C, references = 2 }
 # kCarPickerSceneVtable: data, ForzaUI::CCarSelect RTTI and two code references in both images
 0x82034114 = { at = 0x820346B4, references = 2 }
 # kControlOffsetTable: data, 103 references in identical functions

@@ -208,8 +208,9 @@ std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
 std::atomic<uint32_t> g_showroom_control{0};
 std::atomic<uint32_t> g_showroom_view_seen{0};
-std::atomic<bool> g_car_picker_seen{false};
-std::atomic<bool> g_car_picker_layout{false};
+using fm4_static_recomp::FreePlayPicker;
+std::atomic<FreePlayPicker> g_picker_seen{FreePlayPicker::kNone};
+std::atomic<FreePlayPicker> g_picker_layout{FreePlayPicker::kNone};
 // Main loop ticks, for the UI placement's per-tick content extents.
 std::atomic<uint64_t> g_ui_tick{0};
 // Set when the switches below own gpu_pixel_shader_constant_override (none was given at launch).
@@ -790,9 +791,12 @@ void UpdateUltrawide() {
   const uint32_t control = g_showroom_control.load(std::memory_order_relaxed);
   showroom_view.Tick(seen == control, on && control != 0);
   const bool showroom = showroom_view.wide();
-  const bool picker_seen = g_car_picker_seen.exchange(false, std::memory_order_relaxed);
-  const bool picker = picker_seen && !showroom && !race_view.wide();
-  const float requested = on && (showroom || picker || race_view.wide())
+  const auto picker_seen = g_picker_seen.exchange(FreePlayPicker::kNone, std::memory_order_relaxed);
+  static constexpr const char* kCarouselWide = "fm4_manufacturer_carousel_wide";
+  static const bool has_carousel_clip = !rex::cvar::GetFlagByName(kCarouselWide).empty();
+  const bool unsupported = picker_seen == FreePlayPicker::kManufacturer && !has_carousel_clip;
+  const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone : picker_seen;
+  const float requested = on && (showroom || picker != FreePlayPicker::kNone || race_view.wide())
                               ? g_window_aspect_scale.load(std::memory_order_relaxed) : 1.0f;
   if (requested == 1.0f && applied == 1.0f) return;
   static const bool has_source_aspect = !rex::cvar::GetFlagByName("present_source_aspect").empty();
@@ -800,7 +804,13 @@ void UpdateUltrawide() {
   const auto outputs = fm4_static_recomp::UltrawideOutputsFor(requested, has_source_aspect, has_hud_squeeze_y);
   const float scale = outputs.scale;
   g_race_aspect_scale.store(race_view.wide() && !showroom ? scale : 1.0f, std::memory_order_relaxed);
-  g_car_picker_layout.store(picker && scale != 1.0f, std::memory_order_relaxed);
+  g_picker_layout.store(scale != 1.0f ? picker : FreePlayPicker::kNone, std::memory_order_relaxed);
+  static bool carousel_wide = false;
+  const bool wide_carousel = scale > 1.0f && picker == FreePlayPicker::kManufacturer;
+  if (wide_carousel != carousel_wide) {
+    rex::cvar::SetFlagByName(kCarouselWide, wide_carousel ? "true" : "false");
+    carousel_wide = wide_carousel;
+  }
   if (scale == applied) return;
   g_view_aspect_scale.store(scale, std::memory_order_relaxed);
   if (has_source_aspect) {
@@ -816,7 +826,8 @@ void UpdateUltrawide() {
   if ((applied == 1.0f) != (scale == 1.0f)) {
     REXLOG_INFO("Ultrawide: {} (x{:.3f})",
                 scale == 1.0f ? "16:9 screens" : showroom ? "Free Play showroom"
-                                                         : picker ? "Free Play car picker" : "race view",
+                : picker == FreePlayPicker::kCar ? "Free Play car picker"
+                : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker" : "race view",
                 scale);
   }
   applied = scale;
@@ -977,10 +988,11 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     const uint32_t candidate = LoadGuestWord(base, node + 8);
     if (!base[candidate + 0x4D]) scene = candidate;
   }
-  if (scene && fm4_static_recomp::IsFreePlayCarPicker(
-                   flow, LoadGuestWord(base, scene), fm4_guest::kCarPickerSceneVtable,
-                   base[scene + 0x4C] != 0)) {
-    g_car_picker_seen.store(true, std::memory_order_relaxed);
+  if (scene) {
+    const auto picker = fm4_static_recomp::FreePlayPickerForScene(
+        flow, LoadGuestWord(base, scene), fm4_guest::kCarPickerSceneVtable,
+        fm4_guest::kManufacturerPickerSceneVtable, base[scene + 0x4C] != 0);
+    if (picker != FreePlayPicker::kNone) g_picker_seen.store(picker, std::memory_order_relaxed);
   }
 }
 
@@ -1897,21 +1909,23 @@ fm4_static_recomp::UiBox QuadBox(uint8_t* base, uint32_t node) {
   return ElementBox(base, LoadGuestWord(base, node), node + 0x7C);
 }
 
-bool IsPickerWarehouse(const uint8_t* base, uint32_t texture) {
+bool IsPickerBackdrop(const uint8_t* base, uint32_t texture, FreePlayPicker picker) {
   constexpr std::string_view kWarehouse = "game:\\media\\ui\\textures\\ui4\\buycar\\thumbnail_background.xds";
+  constexpr std::string_view kSpotlight = "game:\\media\\ui\\textures\\ui4\\buycar\\manu_select_bg.xds";
+  const auto path = picker == FreePlayPicker::kCar ? kWarehouse : kSpotlight;
   const uint32_t resource = LoadGuestWord(base, texture + 0x110);
-  if (!resource || LoadGuestWord(base, resource + 0x80) != kWarehouse.size()) return false;
+  if (!resource || LoadGuestWord(base, resource + 0x80) != path.size()) return false;
   const uint32_t name = LoadGuestWord(base, resource + 0x70);
-  return std::memcmp(base + name, kWarehouse.data(), kWarehouse.size()) == 0;
+  return std::memcmp(base + name, path.data(), path.size()) == 0;
 }
 
-bool IsPickerWarehouseElement(const uint8_t* base, uint32_t element) {
+bool IsPickerBackdropElement(const uint8_t* base, uint32_t element, FreePlayPicker picker) {
   if (!element) return false;
   const uint32_t material = LoadGuestWord(base, element + 0x70);
   if (!material) return false;
   const uint32_t textures = LoadGuestWord(base, material + 0xDC);
   return textures != LoadGuestWord(base, material + 0xE0) &&
-         IsPickerWarehouse(base, LoadGuestWord(base, textures));
+         IsPickerBackdrop(base, LoadGuestWord(base, textures), picker);
 }
 
 // A text's box on the canvas: the layout its element caches (alignment +DC/+E0, measured size
@@ -2008,7 +2022,8 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   using fm4_static_recomp::UiBox;
   using fm4_static_recomp::UiPlacement;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
-  const bool picker = g_car_picker_layout.load(std::memory_order_relaxed);
+  const auto picker = g_picker_layout.load(std::memory_order_relaxed);
+  const bool picker_layout = picker != FreePlayPicker::kNone;
   const std::lock_guard lock(g_ui.mutex);
   if (g_ui.scale != scale) {
     g_ui.scale = scale;
@@ -2045,13 +2060,37 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   fm4_static_recomp::XMap own, texture;
   bool placed = parent.placed;
   UiPlacement placement = UiPlacement::kUnknown;
-  if (quad && !vertical && picker && IsPickerWarehouseElement(base, LoadGuestWord(base, node))) {
+  if (kind == 5 && picker == FreePlayPicker::kManufacturer) {
+    const float x = LoadGuestFloat(base, node + 0xAC), y = LoadGuestFloat(base, node + 0xB0);
+    const float stock_x = vertical ? x : parent.map.Inverse(x);
+    const float stock_y = vertical ? parent.map.Inverse(y) : y;
+    if (fm4_static_recomp::IsManufacturerHistoryAnchor(stock_x, stock_y)) {
+      own = parent.map.Inverted().Then(fm4_static_recomp::ManufacturerHistoryMap(stock_x, stock_y, scale));
+      placed = true;
+    }
+  }
+  if (quad && !vertical && picker == FreePlayPicker::kManufacturer) {
+    const float y = LoadGuestFloat(base, node + 0xB0);
+    if (std::abs(y + 188.5f) < 1.0f || std::abs(y + 253.5f) < 1.0f) {
+      auto box = QuadBox(base, node);
+      if (!box.empty()) {
+        box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
+        const auto layout = fm4_static_recomp::ManufacturerCarouselMap(box, scale);
+        if (!layout.identity()) {
+          own = parent.map.Inverted().Then(layout);
+          placed = true;
+        }
+      }
+    }
+  }
+  if (quad && !vertical && picker_layout && IsPickerBackdropElement(base, LoadGuestWord(base, node), picker)) {
     const auto span = QuadBox(base, node).x;
-    const auto warehouse = fm4_static_recomp::PlacePickerWarehouse(
+    const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(
         {parent.map.Inverse(span.lo), parent.map.Inverse(span.hi)}, scale);
-    if (!warehouse.geometry.identity()) {
-      own = parent.map.Inverted().Then(warehouse.geometry);
-      texture = warehouse.texture;
+    if (!backdrop.geometry.identity()) {
+      own = parent.map.Inverted().Then(backdrop.geometry);
+      // The spotlight has an authored two-period mirror; a [0,1] clamp exposes its bright center.
+      if (picker == FreePlayPicker::kCar) texture = backdrop.texture;
       placed = true;
     }
   }
@@ -2061,8 +2100,8 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     if (placement != UiPlacement::kUnknown && placement != UiPlacement::kContainer) {
       placed = true;
       const UiBox& box = scene.last[node];
-      own = vertical ? fm4_static_recomp::UiPlacementMapY(placement, box.y, scale, picker)
-                     : fm4_static_recomp::UiPlacementMap(placement, box.x, scale, picker);
+      own = vertical ? fm4_static_recomp::UiPlacementMapY(placement, box.y, scale, picker_layout)
+                     : fm4_static_recomp::UiPlacementMap(placement, box.x, scale, picker_layout);
     } else {
       PlaceUiChildren(base, scene, node, vertical);
     }
@@ -2111,13 +2150,11 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const auto placed = FindPlacedUiElement(element, scale);
   const uint32_t matrix = placed ? placed->node + 0x7C : element + 0x10;
-  const auto box = text ? TextBox(base, element, matrix) : ElementBox(base, element, matrix);
-  const bool vertical = scale < 1.0f;
-  auto span = vertical ? box.y : box.x;
-  if (span.empty()) return false;
-  if (placed) span = {placed->map.Inverse(span.lo), placed->map.Inverse(span.hi)};
-  const float half = vertical ? fm4_static_recomp::kUiCanvasHalfHeight : fm4_static_recomp::kUiCanvasHalfWidth;
-  return span.hi < -half || span.lo > half;
+  auto box = text ? TextBox(base, element, matrix) : ElementBox(base, element, matrix);
+  auto& span = scale < 1.0f ? box.y : box.x;
+  if (placed && !span.empty()) span = {placed->map.Inverse(span.lo), placed->map.Inverse(span.hi)};
+  const bool manufacturer_cell = !text && g_picker_layout.load(std::memory_order_relaxed) == FreePlayPicker::kManufacturer;
+  return fm4_static_recomp::OffUiCanvasSpan(box, scale, manufacturer_cell);
 }
 }  // namespace
 
@@ -2129,11 +2166,12 @@ bool Fm4UltrawideUiDraw(PPCRegister& r4) {
 }
 
 void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister& r31) {
-  if (!g_car_picker_layout.load(std::memory_order_relaxed)) return;
+  const auto picker = g_picker_layout.load(std::memory_order_relaxed);
+  if (picker != FreePlayPicker::kCar) return;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   if (scale <= 1.0f) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
-  if (!IsPickerWarehouse(base, r31.u32)) return;
+  if (!IsPickerBackdrop(base, r31.u32, picker)) return;
   const auto placed = FindPlacedUiElement(r27.u32, scale);
   if (!placed || placed->texture.identity()) return;
   FM4_HOOK_CENSUS();
