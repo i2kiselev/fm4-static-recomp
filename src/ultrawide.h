@@ -39,7 +39,19 @@ inline float VertPlusFov(float fov, float scale) {
   return 2.0f * std::atan(std::tan(0.5f * fov) / scale);
 }
 
-// What the SDK gets for a race view factor: the HUD squeeze on one axis (fh1_hud_squeeze,
+inline constexpr uint32_t FreePlayShowroomControl(uint32_t flow, uint32_t background_mode,
+                                                  uint32_t control) {
+  return flow == 5 && background_mode == 7 ? control : 0;
+}
+
+inline constexpr bool IsShowroomAspectSlot(uint32_t control, uint32_t id,
+                                           uint32_t x, uint32_t y, uint32_t width,
+                                           uint32_t height, uint8_t mode) {
+  return control != 0 && id == control && x == 0 && y == 0 && width == 1280 && height == 720 &&
+         mode == 0;
+}
+
+// What the SDK gets for an adapted view factor: the HUD squeeze on one axis (fh1_hud_squeeze,
 // fh1_hud_squeeze_y) and the aspect the presenter fits the frame to the window by
 // (present_source_aspect, 0 = the game's 16:9 with its bars).
 struct UltrawideOutputs {
@@ -61,17 +73,18 @@ inline UltrawideOutputs UltrawideOutputsFor(float scale, bool has_source_aspect 
   return {1.0f, 1.0f, 1.0f, 0.0f, false};
 }
 
-// Decides, once per main loop tick, whether frames show the race view (stretched, HUD squeezed)
-// or the game's own 16:9 screens (letterboxed). Wide as soon as the race camera is seen; back to
-// 16:9 only after kNarrowAfterTicks ticks without it, so a camera cut or a dialog does not flicker.
+// Hold the view through a camera cut or a missed render, but not past a known screen exit.
 class WideViewSwitch {
  public:
   static constexpr uint32_t kNarrowAfterTicks = 30;
 
   // True when wide() changed this tick.
-  bool Tick(bool race_view_seen) {
+  bool Tick(bool view_seen, bool admitted = true) {
     const bool was = wide_;
-    if (race_view_seen) {
+    if (!admitted) {
+      ticks_without_ = 0;
+      wide_ = false;
+    } else if (view_seen) {
       ticks_without_ = 0;
       wide_ = true;
     } else if (wide_ && ++ticks_without_ > kNarrowAfterTicks) {

@@ -78,6 +78,19 @@ address = 0x822CAE7C
 name = "Fm4RaceCameraFov"
 registers = ["r31", "f1"]
 
+# CBackgroundMain selects the backdrop mode; only Free Play's color showroom selects its view.
+[[midasm_hook]]
+address = 0x824FB6F0
+name = "Fm4ShowroomBackgroundMode"
+registers = ["r3", "r4"]
+
+# CUI4PresentationRenderer forwards f31 to the camera's aspect setter after setting its FOV
+# and before building its projection. r31 is the enabled view slot, r30 its camera.
+[[midasm_hook]]
+address = 0x824B81BC
+name = "Fm4ShowroomViewAspect"
+registers = ["r30", "r31", "f31"]
+
 # Motion blur's reprojection has just loaded its fixed 9/16 into f28 (its projection's X scale is
 # the Y scale times f28): fm4_ultrawide divides it by the race camera's widening.
 [[midasm_hook]]

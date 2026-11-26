@@ -15,6 +15,7 @@
 #include <functional>
 #include <initializer_list>
 #include <mutex>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -81,11 +82,10 @@ REXCVAR_DEFINE_BOOL(fm4_guest_fence_wait, true, "Forza Motorsport 4",
                     "the console code does")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(fm4_ultrawide, false, "Forza Motorsport 4",
-                    "Experimental: races, hot laps and replays fill a window wider than 16:9, up "
-                    "to 32:9 (the race camera sees more to the sides, the HUD and race menus move "
-                    "to the window's sides), or a 16:10 one (the camera sees more above and below, "
-                    "the HUD and race menus move to the top and bottom edges). Other screens keep "
-                    "16:9 with bars. A window needs "
+                    "Experimental: races, hot laps, replays and the Free Play car showroom fill "
+                    "windows from 16:10 to 32:9. The cameras see more to the sides on wider windows "
+                    "and more above and below on taller ones. UI follows the edges without "
+                    "stretching. Other screens keep 16:9 with bars. A window needs "
                     "--window_aspect_ratio=free to take another shape")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_INT32(fm4_menu_vblank_hz, 0, "Forza Motorsport 4",
@@ -201,12 +201,12 @@ void NoteHookHit(const char* hook) {
 }
 
 std::atomic<bool> g_race_session{false};
-// fm4_ultrawide: the window's widening over 16:9 (UI thread), the race camera's while frames are
-// wide (else 1; set once a main loop tick, read by the aspect hooks), and whether the race camera
-// computed its aspect since the last tick.
 std::atomic<float> g_window_aspect_scale{1.0f};
+std::atomic<float> g_view_aspect_scale{1.0f};
 std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
+std::atomic<uint32_t> g_showroom_control{0};
+std::atomic<uint32_t> g_showroom_view_seen{0};
 // Main loop ticks, for the UI placement's per-tick content extents.
 std::atomic<uint64_t> g_ui_tick{0};
 // Set when the switches below own gpu_pixel_shader_constant_override (none was given at launch).
@@ -776,25 +776,27 @@ void ApplyPixelShaderConstantOverride() {
                                replay_blur));
 }
 
-// Once a main loop tick: frames with the race camera are fitted to the window by their own aspect
-// and the HUD squeezed back to 16:9 in their middle; the game's other screens keep 16:9 as it
-// draws them.
 void UpdateUltrawide() {
-  static fm4_static_recomp::WideViewSwitch view;
+  static fm4_static_recomp::WideViewSwitch race_view, showroom_view;
   static float applied = 1.0f;
   static std::string letterbox;
   const bool on = REXCVAR_GET(fm4_ultrawide);
   g_ui_tick.fetch_add(1, std::memory_order_relaxed);
-  view.Tick(g_race_view_seen.exchange(false, std::memory_order_relaxed) && on);
+  race_view.Tick(g_race_view_seen.exchange(false, std::memory_order_relaxed) && on);
+  const uint32_t seen = g_showroom_view_seen.exchange(0, std::memory_order_relaxed);
+  const uint32_t control = g_showroom_control.load(std::memory_order_relaxed);
+  showroom_view.Tick(seen == control, on && control != 0);
+  const bool showroom = showroom_view.wide();
   const float requested =
-      on && view.wide() ? g_window_aspect_scale.load(std::memory_order_relaxed) : 1.0f;
+      on && (showroom || race_view.wide()) ? g_window_aspect_scale.load(std::memory_order_relaxed) : 1.0f;
   if (requested == 1.0f && applied == 1.0f) return;
   static const bool has_source_aspect = !rex::cvar::GetFlagByName("present_source_aspect").empty();
   static const bool has_hud_squeeze_y = !rex::cvar::GetFlagByName("fh1_hud_squeeze_y").empty();
   const auto outputs = fm4_static_recomp::UltrawideOutputsFor(requested, has_source_aspect, has_hud_squeeze_y);
   const float scale = outputs.scale;
+  g_race_aspect_scale.store(race_view.wide() && !showroom ? scale : 1.0f, std::memory_order_relaxed);
   if (scale == applied) return;
-  g_race_aspect_scale.store(scale, std::memory_order_relaxed);
+  g_view_aspect_scale.store(scale, std::memory_order_relaxed);
   if (has_source_aspect) {
     rex::cvar::SetFlagByName("present_source_aspect", std::to_string(outputs.source_aspect));
   } else {
@@ -806,7 +808,8 @@ void UpdateUltrawide() {
     rex::cvar::SetFlagByName("fh1_hud_squeeze_y", std::to_string(outputs.squeeze_y));
   }
   if ((applied == 1.0f) != (scale == 1.0f)) {
-    REXLOG_INFO("Ultrawide: {} (x{:.3f})", scale == 1.0f ? "16:9 screens" : "race view", scale);
+    REXLOG_INFO("Ultrawide: {} (x{:.3f})",
+                scale == 1.0f ? "16:9 screens" : showroom ? "Free Play showroom" : "race view", scale);
   }
   applied = scale;
 }
@@ -951,6 +954,40 @@ void Fm4RaceCameraFov(PPCRegister& r31, PPCRegister& f1) {
     return;
   }
   f1.f64 = double(fm4_static_recomp::VertPlusFov(float(f1.f64), scale));
+}
+
+void Fm4ShowroomBackgroundMode(PPCRegister& r3, PPCRegister& r4) {
+  FM4_HOOK_CENSUS();
+  const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
+  const uint32_t control = frontend && r4.u32 == 7
+      ? fm4_static_recomp::FreePlayShowroomControl(LoadGuestWord(base, frontend + 0x10), r4.u32,
+                                                 LoadGuestWord(base, r3.u32 + 0xBC4))
+      : 0;
+  g_showroom_control.store(control, std::memory_order_relaxed);
+}
+
+void Fm4ShowroomViewAspect(PPCRegister& r30, PPCRegister& r31, PPCRegister& f31) {
+  FM4_HOOK_CENSUS();
+  const uint32_t control = g_showroom_control.load(std::memory_order_relaxed);
+  if (!control) return;
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const uint32_t slot = r31.u32;
+  if (!fm4_static_recomp::IsShowroomAspectSlot(
+          control, LoadGuestWord(base, slot + 0x5C), LoadGuestWord(base, slot + 0x60),
+          LoadGuestWord(base, slot + 0x64), LoadGuestWord(base, slot + 0x68),
+          LoadGuestWord(base, slot + 0x6C), base[slot + 0x78])) return;
+  g_showroom_view_seen.store(control, std::memory_order_relaxed);
+  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
+  if (scale == 1.0f) return;
+  f31.f64 = double(float(f31.f64) * scale);
+  if (scale < 1.0f) {
+    // The FOV setter has run; projection and the visibility volume both read this field.
+    constexpr float kRadiansPerDegree = std::numbers::pi_v<float> / 180.0f;
+    const float fov = std::bit_cast<float>(LoadGuestWord(base, slot + 0x50));
+    const float adapted = fm4_static_recomp::VertPlusFov(fov * kRadiansPerDegree, scale);
+    StoreGuestWord(base + r30.u32 + 0x104, std::bit_cast<uint32_t>(adapted / kRadiansPerDegree));
+  }
 }
 
 // Motion blur rebuilds the camera's projection with a fixed 9/16 for its X scale (Rev 1
@@ -1924,7 +1961,7 @@ void PlaceUiChildren(const uint8_t* base, UiScene& scene, uint32_t node, bool ve
 void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   using fm4_static_recomp::UiBox;
   using fm4_static_recomp::UiPlacement;
-  const float scale = g_race_aspect_scale.load(std::memory_order_relaxed);
+  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   const std::lock_guard lock(g_ui.mutex);
   if (g_ui.scale != scale) {
     g_ui.scale = scale;
@@ -2030,13 +2067,13 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
 // The UI geometry submit for one renderer element (Rev 1 8233E140, before its prologue): in
 // adapted race frames it skips quads lying wholly off the canvas along the expanded axis.
 bool Fm4UltrawideUiDraw(PPCRegister& r4) {
-  const float scale = g_race_aspect_scale.load(std::memory_order_relaxed);
+  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   return scale != 1.0f && OffUiCanvas(r4.u32, false, scale);
 }
 
 // The UI text draw (Rev 1 822FA110, before its prologue): the same for the measured text bounds.
 bool Fm4UltrawideUiText(PPCRegister& r4) {
-  const float scale = g_race_aspect_scale.load(std::memory_order_relaxed);
+  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   return scale != 1.0f && OffUiCanvas(r4.u32, true, scale);
 }
 
@@ -2056,7 +2093,7 @@ thread_local UiViewportQuery t_ui_viewport_query;
 // undo the element's placement so a control moved past the 16:9 edge is not clamped and refitted.
 void Fm4UltrawideUiViewportQuery(PPCRegister& r1, PPCRegister& r31) {
   UiViewportQuery& query = t_ui_viewport_query;
-  const float scale = g_race_aspect_scale.load(std::memory_order_relaxed);
+  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   query = {r31.u32, scale, {}};
   if (scale == 1.0f) return;
   const auto placed = FindPlacedUiElement(r31.u32, scale);
@@ -2080,7 +2117,7 @@ void Fm4UltrawideUiViewportQuery(PPCRegister& r1, PPCRegister& r31) {
 // draws and scissor about this viewport's centre.
 void Fm4UltrawideUiViewport(PPCRegister& r3, PPCRegister& r28, PPCRegister& r31) {
   UiViewportQuery& query = t_ui_viewport_query;
-  const float scale = g_race_aspect_scale.load(std::memory_order_relaxed);
+  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   if (query.element == r31.u32 && query.scale == scale && scale != 1.0f) {
     uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
     const bool vertical = scale < 1.0f;

@@ -24,6 +24,8 @@ kRaceVisibilityAspectReturn = 0x822CAE8C
 
 # Guest data the hooks read.
 [data]
+# Holds the front-end flow object (mode at +0x10).
+kFrontendFlowPointer = 0x82DC36E8
 # Holds the render scenario manager.
 kScenarioManagerPointer = 0x82DC3750
 # Each scenario control's offset, indexed by control id.

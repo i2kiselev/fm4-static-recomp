@@ -87,6 +87,8 @@ image = "rev1"
 0x824B0008 = { at = 0x824B3C48, fingerprint = "1acdb4bc6de2dff7", changed = "reviewed: only relocated addresses differ (base constructor, the CHudOptions vtable 0x820255CC from RTTI, a string, calls); the hook is the entry and reads only r3" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x824B0100 = { at = 0x824B3D40, fingerprint = "59e63f9ae9a5584c" }
+# hook Fm4ShowroomViewAspect: identical function
+0x824B81BC = { at = 0x824BC034, fingerprint = "f2d691e4b5652ba8" }
 # hook Fm4ShowroomCameraStep: identical function
 0x824B9D84 = { at = 0x824BDCE4, fingerprint = "66a87f7000537c3f" }
 # hook Fm4AutovistaCameraUpdate: identical function
@@ -97,6 +99,8 @@ image = "rev1"
 0x824CBD90 = { at = 0x824D0070, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4QuickRaceSetupLaps: identical function
 0x824D38BC = { at = 0x824D7FEC, fingerprint = "98e320c7d4b82ce7" }
+# hook Fm4ShowroomBackgroundMode: identical function
+0x824FB6F0 = { at = 0x824FFA48, fingerprint = "f70db89d861a12cf" }
 # hook Fm4AddGraphicsOption: identical function
 0x8256CCF4 = { at = 0x82572C0C, fingerprint = "9b13a0c5611cb98b" }
 # hook Fm4OpenGraphicsOption: identical function
@@ -217,5 +221,7 @@ image = "rev1"
 0x82C77CF8 = { at = 0x82C82C10, fingerprint = "97f3f29734d22b76" }
 # kControlOffsetTable: data, 103 references in identical functions
 0x82D59FF0 = { at = 0x82D59FE0, references = 103 }
+# kFrontendFlowPointer: data, 411 references in identical functions
+0x82DC36E8 = { at = 0x82DC3828, references = 518, changed = "reviewed: 522 references in 1.0, 518 in Rev 1; 411 equivalent sites agree on the global and the flow field is still at +0x10" }
 # kScenarioManagerPointer: data, 79 references in identical functions
 0x82DC3750 = { at = 0x82DC3890, references = 112 }

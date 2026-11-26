@@ -8,6 +8,25 @@
 
 #include "ultrawide.h"
 
+TEST_CASE("Only the Free Play color showroom selects its background control", "[ultrawide]") {
+  using fm4_static_recomp::FreePlayShowroomControl;
+  CHECK(FreePlayShowroomControl(5, 7, 101) == 101);
+  CHECK(FreePlayShowroomControl(5, 3, 101) == 0);
+  CHECK(FreePlayShowroomControl(11, 6, 101) == 0);
+  CHECK(FreePlayShowroomControl(7, 7, 101) == 0);
+}
+
+TEST_CASE("A showroom aspect applies only to its own fullscreen camera slot", "[ultrawide]") {
+  using fm4_static_recomp::IsShowroomAspectSlot;
+  CHECK(IsShowroomAspectSlot(101, 101, 0, 0, 1280, 720, 0));
+  CHECK_FALSE(IsShowroomAspectSlot(0, 0, 0, 0, 1280, 720, 0));
+  CHECK_FALSE(IsShowroomAspectSlot(101, 102, 0, 0, 1280, 720, 0));
+  CHECK_FALSE(IsShowroomAspectSlot(101, 101, 0, 0, 512, 512, 0));
+  CHECK_FALSE(IsShowroomAspectSlot(101, 101, 1, 0, 1280, 720, 0));
+  CHECK_FALSE(IsShowroomAspectSlot(101, 101, 0, 1, 1280, 720, 0));
+  CHECK_FALSE(IsShowroomAspectSlot(101, 101, 0, 0, 1280, 720, 1));
+}
+
 using fm4_static_recomp::PixelSpan;
 using fm4_static_recomp::PlaceUiSiblings;
 using fm4_static_recomp::PlaceUiViewportX;
@@ -106,6 +125,17 @@ TEST_CASE("Frames go back to 16:9 only after 30 ticks without the race view", "[
   CHECK(view.wide());
   CHECK(view.Tick(false));
   CHECK_FALSE(view.wide());
+}
+
+TEST_CASE("A missed showroom update does not flicker but leaving the showroom resets aspect", "[ultrawide]") {
+  WideViewSwitch view;
+  CHECK_FALSE(view.Tick(false, true));
+  CHECK(view.Tick(true, true));
+  for (int tick = 0; tick < 12; ++tick) CHECK_FALSE(view.Tick(false, true));
+  CHECK(view.wide());
+  CHECK(view.Tick(true, false));
+  CHECK_FALSE(view.wide());
+  CHECK_FALSE(view.Tick(false, true));
 }
 
 TEST_CASE("A short gap in the race view does not count towards going back", "[ultrawide]") {
