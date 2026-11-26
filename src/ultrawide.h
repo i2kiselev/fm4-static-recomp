@@ -44,6 +44,11 @@ inline constexpr uint32_t FreePlayShowroomControl(uint32_t flow, uint32_t backgr
   return flow == 5 && background_mode == 7 ? control : 0;
 }
 
+inline constexpr bool IsFreePlayCarPicker(uint32_t flow, uint32_t scene_vtable,
+                                           uint32_t picker_vtable, bool initialized) {
+  return flow == 5 && initialized && scene_vtable == picker_vtable;
+}
+
 inline constexpr bool IsShowroomAspectSlot(uint32_t control, uint32_t id,
                                            uint32_t x, uint32_t y, uint32_t width,
                                            uint32_t height, uint8_t mode) {
@@ -141,6 +146,20 @@ enum class UiPlacement {
 };
 
 inline constexpr float kUiCanvasHalfWidth = 640.0f;
+
+struct PickerWarehousePlacement {
+  XMap geometry;
+  XMap texture;
+};
+
+inline PickerWarehousePlacement PlacePickerWarehouse(XSpan source, float scale) {
+  if (scale <= 1.0f || source.hi <= source.lo) return {};
+  const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
+  const float extra = edge / (source.hi - source.lo);
+  const float width_scale = 1.0f + 2.0f * extra;
+  return {{width_scale, source.lo * (1.0f - width_scale) - edge}, {width_scale, -extra}};
+}
+
 // Content at least this wide spans the canvas (backdrops, bars, fades).
 inline constexpr float kUiFullWidth = 1150.0f;
 // UI this close belongs together (a border next to its panel).
@@ -262,7 +281,8 @@ inline std::vector<UiPlacement> PlaceUiSiblings(const std::vector<UiSibling>& si
   return placed;
 }
 
-inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float scale) {
+inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float scale,
+                           bool car_picker = false) {
   const float edge_shift = (scale - 1.0f) * kUiCanvasHalfWidth;
   switch (placement) {
     case UiPlacement::kLeft:
@@ -271,8 +291,10 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
       return {1.0f, edge_shift};
     case UiPlacement::kStretch: {
       // An end at a canvas edge moves with the window edge, an end inside the canvas stays.
-      const auto end = [edge_shift](float x) {
-        return x >= kUiQuadEdge ? x + edge_shift : x <= -kUiQuadEdge ? x - edge_shift : x;
+      // Picker plates start just right of the vertical title rail, at x = -525.
+      const float left_edge = car_picker ? -520.0f : -kUiQuadEdge;
+      const auto end = [edge_shift, left_edge](float x) {
+        return x >= kUiQuadEdge ? x + edge_shift : x <= left_edge ? x - edge_shift : x;
       };
       const float a = (end(content.hi) - end(content.lo)) / (content.hi - content.lo);
       return {a, end(content.lo) - a * content.lo};
@@ -304,7 +326,15 @@ inline std::vector<UiPlacement> PlaceUiSiblingsY(const std::vector<UiSibling>& s
   return placed;
 }
 
-inline XMap UiPlacementMapY(UiPlacement placement, const XSpan& content, float race_scale) {
+inline XMap UiPlacementMapY(UiPlacement placement, const XSpan& content, float race_scale,
+                            bool car_picker = false) {
+  // Keep the title plate attached to the preview when its upper edge moves.
+  if (car_picker && placement == UiPlacement::kRight && content.lo >= 185.0f &&
+      content.lo <= 197.0f && content.hi >= 303.0f && content.hi <= 313.0f) {
+    const float extra = (1.0f / race_scale - 1.0f) * kUiCanvasHalfHeight;
+    const float scale = 1.0f + extra / (content.hi - content.lo);
+    return {scale, content.lo * (1.0f - scale)};
+  }
   const auto map = UiPlacementMap(placement, {content.lo * kUiPlacementYUnits, content.hi * kUiPlacementYUnits},
                                   1.0f / race_scale);
   return {map.scale, map.offset / kUiPlacementYUnits};

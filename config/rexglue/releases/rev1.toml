@@ -45,6 +45,8 @@ image = "rev1"
 0x8233D594 = { at = 0x8233D04C, fingerprint = "a118772ebb9d9799" }
 # hook Fm4UltrawideUiDraw: identical function
 0x8233E688 = { at = 0x8233E140, fingerprint = "5086badaad66ac3f" }
+# hook Fm4CarPickerWarehouseTexture: identical function
+0x8233E898 = { at = 0x8233E350, fingerprint = "18cd6d4508d6ea31" }
 # hook Fm4TextElementUpdate: identical function
 0x8233FE4C = { at = 0x8233F904, fingerprint = "cfdee1e48e7be6d4" }
 # kTextSetupGetTextReturn: identical function
@@ -191,6 +193,8 @@ image = "rev1"
 0x82971220 = { at = 0x82479318, fingerprint = "5a66f80459b96770" }
 # hook Fm4MusicMovieStopped: identical function
 0x8297AA50 = { at = 0x82986018, fingerprint = "6b1a9754897b4f63" }
+# hook Fm4CarPickerScene: identical function
+0x8297F948 = { at = 0x8298AB00, fingerprint = "78e76083332da691" }
 # hook Fm4MusicMovieStarted: identical function
 0x829851AC = { at = 0x8298FF94, fingerprint = "6a89bc7dbeb283a1" }
 # exact_single_fma_functions: identical function
@@ -219,6 +223,8 @@ image = "rev1"
 0x82C77C98 = { at = 0x82C82BB0, fingerprint = "1d5499af1f5bc655" }
 # rexcrt SwitchToFiber: fragment, neighbours' shift
 0x82C77CF8 = { at = 0x82C82C10, fingerprint = "97f3f29734d22b76" }
+# kCarPickerSceneVtable: data, ForzaUI::CCarSelect RTTI and two code references in both images
+0x82034114 = { at = 0x820346B4, references = 2 }
 # kControlOffsetTable: data, 103 references in identical functions
 0x82D59FF0 = { at = 0x82D59FE0, references = 103 }
 # kFrontendFlowPointer: data, 411 references in identical functions

@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -40,6 +41,55 @@ using fm4_static_recomp::VertPlusFov;
 using fm4_static_recomp::XMap;
 using fm4_static_recomp::XSpan;
 using fm4_static_recomp::WideViewSwitch;
+
+TEST_CASE("Only the initialized Free Play car picker adapts its framing", "[ultrawide]") {
+  using fm4_static_recomp::IsFreePlayCarPicker;
+  CHECK(IsFreePlayCarPicker(5, 101, 101, true));
+  CHECK_FALSE(IsFreePlayCarPicker(5, 101, 101, false));
+  CHECK_FALSE(IsFreePlayCarPicker(5, 102, 101, true));
+  CHECK_FALSE(IsFreePlayCarPicker(5, 0, 101, true));
+  CHECK_FALSE(IsFreePlayCarPicker(11, 101, 101, true));
+}
+
+TEST_CASE("Picker warehouse coverage grows without moving its original texels", "[ultrawide]") {
+  using fm4_static_recomp::PlacePickerWarehouse;
+  constexpr XSpan source{-525.0f, 640.0f};
+  for (const auto& [scale, left, right] : {std::array{1.3125f, -725.0f, 840.0f},
+                                           std::array{2.0f, -1165.0f, 1280.0f}}) {
+    const auto [geometry, texture] = PlacePickerWarehouse(source, scale);
+    CHECK(geometry(source.lo) == Catch::Approx(left));
+    CHECK(geometry(source.hi) == Catch::Approx(right));
+    CHECK(texture((-525.0f - left) / (right - left)) == Catch::Approx(0.0f).margin(0.000001f));
+    CHECK(texture((57.5f - left) / (right - left)) == Catch::Approx(0.5f));
+    CHECK(texture((640.0f - left) / (right - left)) == Catch::Approx(1.0f));
+    CHECK(texture(0.0f) < 0.0f);
+    CHECK(texture(1.0f) > 1.0f);
+  }
+  for (const float scale : {1.0f, 0.9f}) {
+    const auto [geometry, texture] = PlacePickerWarehouse(source, scale);
+    CHECK(geometry.identity());
+    CHECK(texture.identity());
+  }
+}
+
+TEST_CASE("The picker stretches inset panel plates to their matching rail edges", "[ultrawide]") {
+  constexpr XSpan panel{-525.0f, 640.0f};
+  const XMap picker = UiPlacementMap(UiPlacement::kStretch, panel, 2.0f, true);
+  CHECK(picker(-525.0f) == Catch::Approx(-1165.0f));
+  CHECK(picker(640.0f) == Catch::Approx(1280.0f));
+  const XMap other = UiPlacementMap(UiPlacement::kStretch, panel, 2.0f);
+  CHECK(other(-525.0f) == Catch::Approx(-525.0f));
+}
+
+TEST_CASE("The tall picker's header fills its extra height without moving the preview", "[ultrawide]") {
+  using fm4_static_recomp::UiPlacementMapY;
+  const auto title = UiPlacementMapY(UiPlacement::kRight, {191.0f, 308.0f}, 0.9f, true);
+  CHECK(title(191.0f) == Catch::Approx(191.0f));
+  CHECK(title(308.0f) == Catch::Approx(348.0f));
+  CHECK(UiPlacementMapY(UiPlacement::kLeft, {-252.0f, -128.0f}, 0.9f, true)(-128.0f) == Catch::Approx(-168.0f));
+  CHECK(UiPlacementMapY(UiPlacement::kLeft, {-325.0f, -301.0f}, 0.9f, true)(-325.0f) == Catch::Approx(-365.0f));
+  CHECK(UiPlacementMapY(UiPlacement::kRight, {191.0f, 308.0f}, 0.9f)(191.0f) == Catch::Approx(231.0f));
+}
 
 TEST_CASE("The race view widens by the window's aspect over 16:9", "[ultrawide]") {
   CHECK(UltrawideScale(2560, 1080) == Catch::Approx(2560.0 / 1080.0 / (16.0 / 9.0)));

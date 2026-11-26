@@ -78,6 +78,12 @@ address = 0x822CAE7C
 name = "Fm4RaceCameraFov"
 registers = ["r31", "f1"]
 
+# Scene-list visitor: its last non-removing scene identifies the active car picker.
+[[midasm_hook]]
+address = 0x8297F948
+name = "Fm4CarPickerScene"
+registers = ["r3"]
+
 # CBackgroundMain selects the backdrop mode; only Free Play's color showroom selects its view.
 [[midasm_hook]]
 address = 0x824FB6F0
@@ -113,6 +119,13 @@ address = 0x8233E688
 name = "Fm4UltrawideUiDraw"
 registers = ["r4"]
 return_on_true = true
+
+# Before Anark copies the texture-stage descriptor into its by-value stack arguments.
+# r27 is the element; r31 is the texture.
+[[midasm_hook]]
+address = 0x8233E898
+name = "Fm4CarPickerWarehouseTexture"
+registers = ["r1", "r27", "r31"]
 
 # The UI text draw (r4 = renderer element), before its prologue: the same for text placed off
 # the canvas (the loading screen's FORZA MOTORSPORT).
