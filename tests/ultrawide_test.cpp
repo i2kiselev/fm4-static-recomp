@@ -70,6 +70,17 @@ using fm4_static_recomp::XMap;
 using fm4_static_recomp::XSpan;
 using fm4_static_recomp::WideViewSwitch;
 
+TEST_CASE("Only the extra full-height picker title fade is suppressed", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const UiBox fade{{-504, -486}, {-360, 362}};
+  CHECK(IsPickerTitleFade(FreePlayPicker::kManufacturer, fade, -517, 1));
+  CHECK(IsPickerTitleFade(FreePlayPicker::kTrack, fade, -517, 1));
+  CHECK_FALSE(IsPickerTitleFade(FreePlayPicker::kCar, fade, -517, 1));
+  CHECK_FALSE(IsPickerTitleFade(FreePlayPicker::kNone, fade, -517, 1));
+  CHECK_FALSE(IsPickerTitleFade(FreePlayPicker::kTrack, {{-554, -536}, {-361, 361}}, 95, -360));
+  CHECK_FALSE(IsPickerTitleFade(FreePlayPicker::kTrack, {{-103, -85}, {-250, -126}}, -119, 1));
+}
+
 TEST_CASE("Track divider overlay retains its native origin under the list", "[ultrawide]") {
   using fm4_static_recomp::IsTrackDividerOverlay;
   CHECK(IsTrackDividerOverlay(0, 0, 10, 25, -189));

@@ -2268,6 +2268,11 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
   if (placed && !span.empty()) span = {placed->map.Inverse(span.lo), placed->map.Inverse(span.hi)};
   const bool wide_picker_row = placed && placed->native_picker_row &&
                                g_picker_carousel_wide.load(std::memory_order_relaxed);
+  if (!text && placed && scale > 1.0f && fm4_static_recomp::IsPickerTitleFade(
+          g_picker_layout.load(std::memory_order_relaxed), box,
+          LoadGuestFloat(base, placed->node + 0x6C), LoadGuestFloat(base, placed->node + 0x70))) {
+    return true;
+  }
   return fm4_static_recomp::OffUiCanvasSpan(box, scale, wide_picker_row);
 }
 }  // namespace

@@ -346,6 +346,14 @@ inline XMap ManufacturerHistoryMap(float x, float y, float scale) {
   return {1.0f, (scale - 1.0f) * kUiCanvasHalfWidth};
 }
 
+inline bool IsPickerTitleFade(FreePlayPicker picker, const UiBox& box, float local_x, float local_y) {
+  // These scenes have a separate rotated title fade as well as the rail's own edge shadow.
+  return (picker == FreePlayPicker::kManufacturer || picker == FreePlayPicker::kTrack) &&
+         std::abs(local_x + 517.0f) < 0.5f && std::abs(local_y - 1.0f) < 0.5f &&
+         std::abs(box.x.hi - box.x.lo - 18.0f) < 0.5f &&
+         std::abs(box.y.lo + 360.0f) < 0.5f && std::abs(box.y.hi - 362.0f) < 0.5f;
+}
+
 inline bool IsTrackDividerOverlay(float x, float y, float z, float list_x, float list_y) {
   return std::abs(x) < 0.5f && std::abs(y) < 0.5f && std::abs(z - 10.0f) < 0.5f &&
          std::abs(list_x - 25.0f) < 0.5f && std::abs(list_y + 189.0f) < 0.5f;
