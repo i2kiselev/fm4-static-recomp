@@ -133,7 +133,15 @@ struct XMap {
   bool identity() const { return scale == 1.0f && offset == 0.0f; }
 };
 
-inline std::optional<XMap> NativePickerRowPlacement(const std::array<uint32_t, 9>& rows,
+inline constexpr uint32_t kExpandedBrandRows = 15;
+
+inline uint32_t PickerRowCount(FreePlayPicker picker, uint32_t bytes) {
+  if (picker == FreePlayPicker::kManufacturer && bytes == 4 * kExpandedBrandRows) return kExpandedBrandRows;
+  return bytes == 4 * 9 ? 9 : 0;
+}
+
+template <std::size_t N>
+inline std::optional<XMap> NativePickerRowPlacement(const std::array<uint32_t, N>& rows,
                                                     uint32_t packet, XMap inherited) {
   if (!packet || std::find(rows.begin(), rows.end(), packet) == rows.end()) return {};
   return inherited.Inverted();

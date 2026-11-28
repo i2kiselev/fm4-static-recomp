@@ -8,6 +8,24 @@
 #include <vector>
 
 #include "ultrawide.h"
+#include "ui/brand_assets.h"
+
+TEST_CASE("Brand expansion reconstructs all three verified scene members together", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const auto archive = hostui::UiArchive::Open(std::filesystem::path(FM4_TEST_GAME_ROOT) / "Media/UI.zip");
+  if (!archive) SKIP("Disc UI.zip not available");
+  const auto stock = archive->Read("scenes/ui4/115_c_buy_mfrselect.bgf");
+  REQUIRE(stock);
+  const auto assets = brand::Expand(*archive);
+  if (hostui::Crc32(*stock) == 0x80ce0a41) {
+    REQUIRE(assets);
+    CHECK(hostui::Crc32((*assets)[0]) == 0x6db55273);
+    CHECK(hostui::Crc32((*assets)[1]) == 0x72b66179);
+    CHECK(hostui::Crc32((*assets)[2]) == 0xd9e44804);
+  } else {
+    CHECK_FALSE(assets);
+  }
+}
 
 TEST_CASE("Only the Free Play color showroom selects its background control", "[ultrawide]") {
   using fm4_static_recomp::FreePlayShowroomControl;
@@ -119,6 +137,18 @@ TEST_CASE("Only a native carousel row cancels the changing parent anchor", "[ult
     CHECK_FALSE(NativePickerRowPlacement(rows, 0x300, inherited));
     CHECK_FALSE(NativePickerRowPlacement(rows, 0, inherited));
   }
+}
+
+TEST_CASE("Expanded Brand Select publishes the outer native rows", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  CHECK(PickerRowCount(FreePlayPicker::kManufacturer, 60) == 15);
+  CHECK(PickerRowCount(FreePlayPicker::kManufacturer, 36) == 9);
+  CHECK(PickerRowCount(FreePlayPicker::kCar, 60) == 0);
+  CHECK(PickerRowCount(FreePlayPicker::kCar, 36) == 9);
+  CHECK(PickerRowCount(FreePlayPicker::kManufacturer, 61) == 0);
+  std::array<uint32_t, 15> packets{};
+  packets.back() = 0x700;
+  CHECK(NativePickerRowPlacement(packets, 0x700, XMap{}).has_value());
 }
 
 TEST_CASE("Both native pickers extend their clip only on a supporting wide runtime", "[ultrawide]") {

@@ -197,6 +197,9 @@ image = "rev1"
 0x8297F948 = { at = 0x8298AB00, fingerprint = "78e76083332da691" }
 # hook Fm4MusicMovieStarted: identical function
 0x829851AC = { at = 0x8298FF94, fingerprint = "6a89bc7dbeb283a1" }
+# Brand resource byte-buffer allocation and read completion
+0x82A6FFE8 = { at = 0x82A7AB08, fingerprint = "4b69c4e272759c83" }
+0x82A70020 = { at = 0x82A7AB40, fingerprint = "ad0c33759bce1730" }
 # exact_single_fma_functions: identical function
 0x82B3FC08 = { at = 0x82B4A208, fingerprint = "f55ca4ffa79c0297" }
 # exact_single_fma_functions: identical function

@@ -53,6 +53,7 @@
 #include "shadow_map.h"
 #include "string_log.h"
 #include "ultrawide.h"
+#include "ui/brand_assets.h"
 
 REXCVAR_DEFINE_BOOL(fm4_road_detail_blur, true, "Forza Motorsport 4",
                     "Blur the road detail texture with camera motion, as the game does; off "
@@ -973,6 +974,60 @@ void Fm4RaceCameraFov(PPCRegister& r31, PPCRegister& f1) {
     return;
   }
   f1.f64 = double(fm4_static_recomp::VertPlusFov(float(f1.f64), scale));
+}
+
+namespace {
+std::optional<fm4_static_recomp::brand::Assets> g_brand_assets;
+}
+
+void fm4_static_recomp::PrepareBrandAssets(const std::filesystem::path& archive_path) {
+  if (!REXCVAR_GET(fm4_ultrawide) || rex::cvar::GetFlagByName("fm4_manufacturer_carousel_wide").empty()) return;
+  const auto archive = hostui::UiArchive::Open(archive_path);
+  if (archive) g_brand_assets = brand::Expand(*archive);
+}
+
+void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3) {
+  using namespace fm4_static_recomp::brand;
+  if (!g_brand_assets) return;
+  for (const auto& m : kMembers) {
+    if (r3.u32 != m.stock_size + 1 || r30.u32 != m.stock_size) continue;
+    const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
+    const uint8_t* resource = base + r31.u32;
+    const uint32_t size = LoadGuestWord(resource + 0x78), capacity = LoadGuestWord(resource + 0x7c);
+    if (size < m.name.size() || size > capacity || size > 1024 || resource[0x88] || resource[0x89]) return;
+    const std::string_view path(reinterpret_cast<const char*>(base + LoadGuestWord(resource + 0x68)), size);
+    const auto file = path.substr(path.find_last_of("/\\") + 1);
+    if (!std::equal(file.begin(), file.end(), m.name.begin(), m.name.end(), [](char a, char b) {
+      return (a >= 'A' && a <= 'Z' ? a + ('a' - 'A') : a) == b;
+    })) return;
+    // The three members can load on different threads or survive a resize in the scene cache.
+    static const bool wide = g_window_aspect_scale.load(std::memory_order_relaxed) > 1.0f;
+    if (!wide) return;
+    r3.u32 = m.expanded_size + 1;
+    // This path reads the stock length from the resource, not r30; keep the capacity until the read returns.
+    r30.u32 = m.expanded_size;
+    return;
+  }
+}
+
+void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
+  using namespace fm4_static_recomp::brand;
+  if (!g_brand_assets) return;
+  for (size_t i = 0; i < std::size(kMembers); ++i) {
+    const auto& m = kMembers[i];
+    if (r30.u32 != m.expanded_size) continue;
+    uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
+    uint8_t* resource = base + r31.u32;
+    if (LoadGuestWord(resource + 0x90) != m.stock_size || resource[0x88] || resource[0x89]) return;
+    uint8_t* buffer = base + LoadGuestWord(resource + 0x8c);
+    if (fm4_static_recomp::hostui::Crc32({buffer, m.stock_size}) != m.stock_crc) return;
+    const auto& data = (*g_brand_assets)[i];
+    std::memcpy(buffer, data.data(), data.size());
+    buffer[data.size()] = 0;
+    StoreGuestWord(resource + 0x90, m.expanded_size);
+    REXLOG_INFO("Brand Select: expanded {} to {} bytes", m.name, data.size());
+    return;
+  }
 }
 
 void Fm4CarPickerScene(PPCRegister& r3) {
@@ -1988,25 +2043,24 @@ struct UiPlacementState {
   uint64_t tick = 0;
   float scale = 1.0f;
   FreePlayPicker row_owner = FreePlayPicker::kNone;
-  std::array<uint32_t, 9> picker_rows{};
+  std::array<uint32_t, fm4_static_recomp::kExpandedBrandRows> picker_rows{};
   std::unordered_map<uint32_t, UiPlacedElement> elements, last_elements;
 };
 UiPlacementState g_ui;
 
 void PublishPickerRows(const uint8_t* base, uint32_t scene, FreePlayPicker picker) {
   const uint32_t list = LoadGuestWord(base, scene + (picker == FreePlayPicker::kCar ? 0x16C : 0x164));
-  std::array<uint32_t, 9> packets{};
+  decltype(g_ui.picker_rows) packets{};
   if (list) {
     const uint32_t begin = LoadGuestWord(base, list + 0x130);
     const uint32_t end = LoadGuestWord(base, list + 0x134);
-    if (end - begin == 4 * packets.size()) {
-      // The native row controls keep the same Anark packets when the data and animation change.
-      for (size_t i = 0; i < packets.size(); ++i) {
-        const uint32_t row = LoadGuestWord(base, begin + uint32_t(4 * i));
-        const uint32_t handle = row ? LoadGuestWord(base, row + 0x54) : 0;
-        const uint32_t native = handle ? LoadGuestWord(base, handle + 0x10) : 0;
-        if (native) packets[i] = LoadGuestWord(base, native + 4);
-      }
+    const auto count = fm4_static_recomp::PickerRowCount(picker, end - begin);
+    // The native row controls keep the same Anark packets when the data and animation change.
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint32_t row = LoadGuestWord(base, begin + 4 * i);
+      const uint32_t handle = row ? LoadGuestWord(base, row + 0x54) : 0;
+      const uint32_t native = handle ? LoadGuestWord(base, handle + 0x10) : 0;
+      if (native) packets[i] = LoadGuestWord(base, native + 4);
     }
   }
   const std::lock_guard lock(g_ui.mutex);

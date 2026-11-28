@@ -224,6 +224,7 @@ class Fm4App final : public rex::ReXApp {
           }
           return false;
         });
+    fm4_static_recomp::PrepareBrandAssets(game_data_root() / "Media" / "UI.zip");
     fm4_static_recomp::InstallPixelShaderSwitches();
     fm4_static_recomp::InstallAudioPopFix();
     fm4_static_recomp::InstallAudioCompatibility();

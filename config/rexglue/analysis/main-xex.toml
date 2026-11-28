@@ -78,6 +78,16 @@ address = 0x822CAE7C
 name = "Fm4RaceCameraFov"
 registers = ["r31", "f1"]
 
+[[midasm_hook]]
+address = 0x82A6FFE8
+name = "Fm4BrandAssetAllocation"
+registers = ["r31", "r30", "r3"]
+
+[[midasm_hook]]
+address = 0x82A70020
+name = "Fm4BrandAssetRead"
+registers = ["r31", "r30"]
+
 # Scene-list visitor: its last non-removing scene identifies the active car picker.
 [[midasm_hook]]
 address = 0x8297F948

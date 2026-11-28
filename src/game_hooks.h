@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
@@ -33,6 +34,8 @@ void InstallPixelShaderSwitches();
 // crossfade with the mix de-click; call once the command line is parsed.
 void InstallAudioPopFix();
 void InstallAudioCompatibility();
+
+void PrepareBrandAssets(const std::filesystem::path& archive_path);
 
 // The game window's client size in physical pixels, from the UI thread at start and on every
 // resize: fm4_ultrawide widens the race view by its aspect over 16:9.
