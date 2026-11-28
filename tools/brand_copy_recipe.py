@@ -83,21 +83,24 @@ def compressed(data):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stock', type=Path, help='directory of original 115_c_buy_mfrselect members')
-    parser.add_argument('expanded', type=Path, help='directory of verified expanded members')
+    parser.add_argument('stock', type=Path, help='directory of original Brand and Car Select members')
+    parser.add_argument('expanded', type=Path, help='directory of verified expanded Brand and Car Select members')
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     lines = ['// Copyright (c) 2026, i2kiselev', '// BSD 3-Clause License: see LICENSE in the repository root.',
              '// Generated source-offset/length pairs, compressed with LZX. No literal asset data.', '']
-    for ext, size in [('bgf', 145774), ('bsg', 37569), ('fbf', 183927)]:
-        name = '115_c_buy_mfrselect.' + ext
+    for scene, ext, size in [('115_c_buy_mfrselect', 'bgf', 145774), ('115_c_buy_mfrselect', 'bsg', 37569),
+                             ('115_c_buy_mfrselect', 'fbf', 183927), ('108_c_buy_carselect', 'bgf', 297693),
+                             ('108_c_buy_carselect', 'bsg', 74819), ('108_c_buy_carselect', 'fbf', 427612)]:
+        name = scene + '.' + ext
+        symbol = ('Car' if scene.startswith('108') else 'Brand') + ext.upper()
         stock = (args.stock / name).read_bytes()
         if len(stock) != size:
             parser.error(f'{name}: expected {size} original bytes, without padding')
         data = recipe(stock, (args.expanded / name).read_bytes())
         packed = compressed(data)
-        lines += [f'constexpr size_t k{ext.upper()}RecipeBytes = {len(data)};',
-                  f'inline constexpr uint8_t k{ext.upper()}Recipe[] = {{']
+        lines += [f'constexpr size_t k{symbol}RecipeBytes = {len(data)};',
+                  f'inline constexpr uint8_t k{symbol}Recipe[] = {{']
         lines += ['  ' + ', '.join(f'0x{b:02x}' for b in packed[i:i+16]) + ',' for i in range(0, len(packed), 16)]
         lines += ['};', '']
     args.output.write_text('\n'.join(lines), encoding='ascii', newline='\n')

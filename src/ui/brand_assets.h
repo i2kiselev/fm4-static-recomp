@@ -20,9 +20,12 @@ struct Member {
 };
 
 inline constexpr Member kMembers[] = {
-    {"115_c_buy_mfrselect.bgf", 145774, 0x80ce0a41, 154624, 0x6db55273, detail::kBGFRecipeBytes, detail::kBGFRecipe},
-    {"115_c_buy_mfrselect.bsg", 37569, 0xaa527dac, 40629, 0x72b66179, detail::kBSGRecipeBytes, detail::kBSGRecipe},
-    {"115_c_buy_mfrselect.fbf", 183927, 0x3d5d07fa, 193251, 0xd9e44804, detail::kFBFRecipeBytes, detail::kFBFRecipe},
+    {"115_c_buy_mfrselect.bgf", 145774, 0x80ce0a41, 155980, 0xaf59083c, detail::kBrandBGFRecipeBytes, detail::kBrandBGFRecipe},
+    {"115_c_buy_mfrselect.bsg", 37569, 0xaa527dac, 41235, 0x4949ee17, detail::kBrandBSGRecipeBytes, detail::kBrandBSGRecipe},
+    {"115_c_buy_mfrselect.fbf", 183927, 0x3d5d07fa, 194991, 0xce28121d, detail::kBrandFBFRecipeBytes, detail::kBrandFBFRecipe},
+    {"108_c_buy_carselect.bgf", 297693, 0x28f28766, 318183, 0x6fe2244d, detail::kCarBGFRecipeBytes, detail::kCarBGFRecipe},
+    {"108_c_buy_carselect.bsg", 74819, 0x48b08fe0, 82817, 0x50bd55e4, detail::kCarBSGRecipeBytes, detail::kCarBSGRecipe},
+    {"108_c_buy_carselect.fbf", 427612, 0xe22aa24e, 453844, 0x64f63519, detail::kCarFBFRecipeBytes, detail::kCarFBFRecipe},
 };
 using Assets = std::array<std::vector<uint8_t>, std::size(kMembers)>;
 

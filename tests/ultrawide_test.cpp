@@ -10,7 +10,7 @@
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
 
-TEST_CASE("Brand expansion reconstructs all three verified scene members together", "[ultrawide]") {
+TEST_CASE("Picker expansion reconstructs both verified scene trios together", "[ultrawide]") {
   using namespace fm4_static_recomp;
   const auto archive = hostui::UiArchive::Open(std::filesystem::path(FM4_TEST_GAME_ROOT) / "Media/UI.zip");
   if (!archive) SKIP("Disc UI.zip not available");
@@ -19,9 +19,13 @@ TEST_CASE("Brand expansion reconstructs all three verified scene members togethe
   const auto assets = brand::Expand(*archive);
   if (hostui::Crc32(*stock) == 0x80ce0a41) {
     REQUIRE(assets);
-    CHECK(hostui::Crc32((*assets)[0]) == 0x6db55273);
-    CHECK(hostui::Crc32((*assets)[1]) == 0x72b66179);
-    CHECK(hostui::Crc32((*assets)[2]) == 0xd9e44804);
+    REQUIRE(assets->size() == 6);
+    CHECK(hostui::Crc32((*assets)[0]) == 0xaf59083c);
+    CHECK(hostui::Crc32((*assets)[1]) == 0x4949ee17);
+    CHECK(hostui::Crc32((*assets)[2]) == 0xce28121d);
+    CHECK(hostui::Crc32((*assets)[3]) == 0x6fe2244d);
+    CHECK(hostui::Crc32((*assets)[4]) == 0x50bd55e4);
+    CHECK(hostui::Crc32((*assets)[5]) == 0x64f63519);
   } else {
     CHECK_FALSE(assets);
   }
@@ -135,11 +139,11 @@ TEST_CASE("Only a native carousel row cancels the changing parent anchor", "[ult
   }
 }
 
-TEST_CASE("Expanded Brand Select publishes the outer native rows", "[ultrawide]") {
+TEST_CASE("Both expanded pickers publish their outer native rows", "[ultrawide]") {
   using namespace fm4_static_recomp;
   CHECK(PickerRowCount(FreePlayPicker::kManufacturer, 60) == 15);
   CHECK(PickerRowCount(FreePlayPicker::kManufacturer, 36) == 9);
-  CHECK(PickerRowCount(FreePlayPicker::kCar, 60) == 0);
+  CHECK(PickerRowCount(FreePlayPicker::kCar, 60) == 15);
   CHECK(PickerRowCount(FreePlayPicker::kCar, 36) == 9);
   CHECK(PickerRowCount(FreePlayPicker::kManufacturer, 61) == 0);
   std::array<uint32_t, 15> packets{};

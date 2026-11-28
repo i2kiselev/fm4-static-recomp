@@ -133,10 +133,10 @@ struct XMap {
   bool identity() const { return scale == 1.0f && offset == 0.0f; }
 };
 
-inline constexpr uint32_t kExpandedBrandRows = 15;
+inline constexpr uint32_t kExpandedPickerRows = 15;
 
 inline uint32_t PickerRowCount(FreePlayPicker picker, uint32_t bytes) {
-  if (picker == FreePlayPicker::kManufacturer && bytes == 4 * kExpandedBrandRows) return kExpandedBrandRows;
+  if (picker != FreePlayPicker::kNone && bytes == 4 * kExpandedPickerRows) return kExpandedPickerRows;
   return bytes == 4 * 9 ? 9 : 0;
 }
 

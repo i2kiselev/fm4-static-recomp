@@ -1000,7 +1000,7 @@ void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3
     if (!std::equal(file.begin(), file.end(), m.name.begin(), m.name.end(), [](char a, char b) {
       return (a >= 'A' && a <= 'Z' ? a + ('a' - 'A') : a) == b;
     })) return;
-    // The three members can load on different threads or survive a resize in the scene cache.
+    // Scene members can load on different threads or survive a resize in the scene cache.
     static const bool wide = g_window_aspect_scale.load(std::memory_order_relaxed) > 1.0f;
     if (!wide) return;
     r3.u32 = m.expanded_size + 1;
@@ -1025,7 +1025,7 @@ void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
     std::memcpy(buffer, data.data(), data.size());
     buffer[data.size()] = 0;
     StoreGuestWord(resource + 0x90, m.expanded_size);
-    REXLOG_INFO("Brand Select: expanded {} to {} bytes", m.name, data.size());
+    REXLOG_INFO("Quick Race picker: expanded {} to {} bytes", m.name, data.size());
     return;
   }
 }
@@ -2043,7 +2043,7 @@ struct UiPlacementState {
   uint64_t tick = 0;
   float scale = 1.0f;
   FreePlayPicker row_owner = FreePlayPicker::kNone;
-  std::array<uint32_t, fm4_static_recomp::kExpandedBrandRows> picker_rows{};
+  std::array<uint32_t, fm4_static_recomp::kExpandedPickerRows> picker_rows{};
   std::unordered_map<uint32_t, UiPlacedElement> elements, last_elements;
 };
 UiPlacementState g_ui;
@@ -2146,6 +2146,17 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   if (!vertical && picker_layout && picker == g_ui.row_owner && kind == 1) {
     if (const auto native = fm4_static_recomp::NativePickerRowPlacement(g_ui.picker_rows, node, parent.map)) {
       own = *native;
+      placed = true;
+      native_picker_row = true;
+    }
+  }
+  if (!vertical && picker_layout && kind == 1 &&
+      std::abs(LoadGuestFloat(base, node + 0x6C) + 525.0f) < 0.5f &&
+      std::abs(LoadGuestFloat(base, node + 0x70) - 74.0f) < 0.5f) {
+    const uint32_t child = LoadGuestWord(base, node + 0xDC);
+    if (child && base[child + 0xA] == 1 && std::abs(LoadGuestFloat(base, child + 0x70) + 201.0f) < 0.5f) {
+      // The list dividers are stationary. Anchor their group once, not each line to its nearest screen edge.
+      own = parent.map.Inverted();
       placed = true;
       native_picker_row = true;
     }
