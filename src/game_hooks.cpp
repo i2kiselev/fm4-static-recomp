@@ -2266,10 +2266,8 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
   const auto placed = FindPlacedUiElement(r27.u32, scale);
   if (!placed || placed->texture.identity()) return;
   FM4_HOOK_CENSUS();
-  // Patch the copy: reflecting the edges avoids a black band from the art's last column.
-  MapUiMatrix(base, r1.u32 + 0x130, placed->texture, false);
-  using rex::graphics::xenos::ClampMode;
-  StoreGuestWord(base + r1.u32 + 0x180, uint32_t(ClampMode::kMirroredRepeat));
+  // Keep the authored horizontal crop; crop vertically to fill without reflecting the warehouse.
+  MapUiMatrix(base, r1.u32 + 0x130, placed->texture, true);
 }
 
 // The UI text draw (Rev 1 822FA110, before its prologue): the same for the measured text bounds.

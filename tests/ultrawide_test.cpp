@@ -76,16 +76,13 @@ TEST_CASE("The manufacturer spotlight extends to the moved rail and history edge
   constexpr XSpan source{-525.0f, 355.0f};
   for (const auto& [scale, left, right] : {std::array{1.3125f, -725.0f, 555.0f},
                                         std::array{2.0f, -1165.0f, 995.0f}}) {
-    const auto [geometry, texture] = PlacePickerBackdrop(source, scale);
+    const auto geometry = PlacePickerBackdrop(source, scale).geometry;
     CHECK(geometry(source.lo) == Catch::Approx(left));
     CHECK(geometry(source.hi) == Catch::Approx(right));
-    CHECK(texture((-525.0f - left) / (right - left)) == Catch::Approx(0.0f).margin(0.000001f));
-    CHECK(texture((-85.0f - left) / (right - left)) == Catch::Approx(0.5f));
-    CHECK(texture((355.0f - left) / (right - left)) == Catch::Approx(1.0f));
   }
 }
 
-TEST_CASE("Picker warehouse coverage grows without moving its original texels", "[ultrawide]") {
+TEST_CASE("Picker warehouse fills the widened panel with one aspect-preserving crop", "[ultrawide]") {
   using fm4_static_recomp::PlacePickerBackdrop;
   constexpr XSpan source{-525.0f, 640.0f};
   for (const auto& [scale, left, right] : {std::array{1.3125f, -725.0f, 840.0f},
@@ -93,11 +90,10 @@ TEST_CASE("Picker warehouse coverage grows without moving its original texels", 
     const auto [geometry, texture] = PlacePickerBackdrop(source, scale);
     CHECK(geometry(source.lo) == Catch::Approx(left));
     CHECK(geometry(source.hi) == Catch::Approx(right));
-    CHECK(texture((-525.0f - left) / (right - left)) == Catch::Approx(0.0f).margin(0.000001f));
-    CHECK(texture((57.5f - left) / (right - left)) == Catch::Approx(0.5f));
-    CHECK(texture((640.0f - left) / (right - left)) == Catch::Approx(1.0f));
-    CHECK(texture(0.0f) < 0.0f);
-    CHECK(texture(1.0f) > 1.0f);
+    CHECK(texture(0.8f) == Catch::Approx(0.8f));
+    CHECK(texture(0.0f) > 0.0f);
+    CHECK(texture(1.0f) < 1.0f);
+    CHECK(texture(1.0f) - texture(0.0f) == Catch::Approx((source.hi - source.lo) / (right - left)));
   }
   for (const float scale : {1.0f, 0.9f}) {
     const auto [geometry, texture] = PlacePickerBackdrop(source, scale);

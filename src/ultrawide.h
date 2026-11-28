@@ -183,7 +183,9 @@ inline PickerBackdropPlacement PlacePickerBackdrop(XSpan source, float scale) {
   const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
   const float extra = edge / (source.hi - source.lo);
   const float width_scale = 1.0f + 2.0f * extra;
-  return {{width_scale, source.lo * (1.0f - width_scale) - edge}, {width_scale, -extra}};
+  const float height_fraction = 1.0f / width_scale;
+  return {{width_scale, source.lo * (1.0f - width_scale) - edge},
+          {height_fraction, (1.0f - height_fraction) * 0.8f}};
 }
 
 // Content at least this wide spans the canvas (backdrops, bars, fades).
