@@ -2152,6 +2152,16 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       native_picker_row = true;
     }
   }
+  if (!vertical && picker == FreePlayPicker::kTrack && kind == 1 && parent.node &&
+      fm4_static_recomp::IsTrackDividerOverlay(LoadGuestFloat(base, node + 0x6C),
+          LoadGuestFloat(base, node + 0x70), LoadGuestFloat(base, node + 0x74),
+          parent.map.Inverse(LoadGuestFloat(base, parent.node + 0xAC)),
+          LoadGuestFloat(base, parent.node + 0xB0))) {
+    // Both track pickers flatten their stationary lines into the list overlay at runtime.
+    own = parent.map.Inverted();
+    placed = true;
+    native_picker_row = true;
+  }
   if (!vertical && picker_layout && kind == 1 &&
       std::abs(LoadGuestFloat(base, node + 0x6C) + 525.0f) < 0.5f &&
       std::abs(LoadGuestFloat(base, node + 0x70) - 74.0f) < 0.5f) {

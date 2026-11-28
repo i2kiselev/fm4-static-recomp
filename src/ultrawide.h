@@ -346,6 +346,11 @@ inline XMap ManufacturerHistoryMap(float x, float y, float scale) {
   return {1.0f, (scale - 1.0f) * kUiCanvasHalfWidth};
 }
 
+inline bool IsTrackDividerOverlay(float x, float y, float z, float list_x, float list_y) {
+  return std::abs(x) < 0.5f && std::abs(y) < 0.5f && std::abs(z - 10.0f) < 0.5f &&
+         std::abs(list_x - 25.0f) < 0.5f && std::abs(list_y + 189.0f) < 0.5f;
+}
+
 inline XMap PickerCarouselMap(const UiBox& box, float scale) {
   if (scale <= 1.0f || box.empty()) return {};
   const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;

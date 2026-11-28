@@ -70,6 +70,14 @@ using fm4_static_recomp::XMap;
 using fm4_static_recomp::XSpan;
 using fm4_static_recomp::WideViewSwitch;
 
+TEST_CASE("Track divider overlay retains its native origin under the list", "[ultrawide]") {
+  using fm4_static_recomp::IsTrackDividerOverlay;
+  CHECK(IsTrackDividerOverlay(0, 0, 10, 25, -189));
+  CHECK_FALSE(IsTrackDividerOverlay(0, 0, 0, 25, -189));
+  CHECK_FALSE(IsTrackDividerOverlay(0, 0, 10, 0, 0));
+  CHECK_FALSE(IsTrackDividerOverlay(220, 0, 10, 25, -189));
+}
+
 TEST_CASE("Only initialized Free Play pickers adapt with their own layouts", "[ultrawide]") {
   using fm4_static_recomp::FreePlayPicker;
   using fm4_static_recomp::FreePlayPickerForScene;
