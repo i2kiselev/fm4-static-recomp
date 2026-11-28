@@ -794,12 +794,14 @@ void UpdateUltrawide() {
   const uint32_t control = g_showroom_control.load(std::memory_order_relaxed);
   showroom_view.Tick(seen == control, on && control != 0);
   const bool showroom = showroom_view.wide();
+  static fm4_static_recomp::ShowroomOpening showroom_opening;
+  const bool loading_color = showroom_opening.Tick(on ? control : 0, seen);
   const auto picker_seen = g_picker_seen.exchange(FreePlayPicker::kNone, std::memory_order_relaxed);
   static constexpr const char* kCarouselWide = "fm4_manufacturer_carousel_wide";
   static const bool has_carousel_clip = !rex::cvar::GetFlagByName(kCarouselWide).empty();
   const bool unsupported = (picker_seen == FreePlayPicker::kManufacturer || picker_seen == FreePlayPicker::kTrack) && !has_carousel_clip;
   const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone : picker_seen;
-  const float requested = on && (showroom || picker != FreePlayPicker::kNone || race_view.wide())
+  const float requested = on && (loading_color || showroom || picker != FreePlayPicker::kNone || race_view.wide())
                               ? g_window_aspect_scale.load(std::memory_order_relaxed) : 1.0f;
   if (requested == 1.0f && applied == 1.0f) return;
   static const bool has_source_aspect = !rex::cvar::GetFlagByName("present_source_aspect").empty();
@@ -826,7 +828,7 @@ void UpdateUltrawide() {
   }
   if ((applied == 1.0f) != (scale == 1.0f)) {
     REXLOG_INFO("Ultrawide: {} (x{:.3f})",
-                scale == 1.0f ? "16:9 screens" : showroom ? "Free Play showroom"
+                scale == 1.0f ? "16:9 screens" : showroom || loading_color ? "Free Play showroom"
                 : picker == FreePlayPicker::kCar ? "Free Play car picker"
                 : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker"
                 : picker == FreePlayPicker::kTrack ? "Free Play track picker" : "race view",
@@ -2211,6 +2213,18 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       // The spotlight has an authored two-period mirror; a [0,1] clamp exposes its bright center.
       if (picker == FreePlayPicker::kCar) texture = backdrop.texture;
       placed = true;
+    }
+  }
+  if (!vertical && quad && (picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) &&
+      std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
+    auto box = QuadBox(base, node);
+    if (!box.empty()) {
+      box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
+      if (fm4_static_recomp::IsFullPickerFade(box)) {
+        // The first fade draw has no previous tick's bounds for sibling placement.
+        own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, 0.0f});
+        placed = true;
+      }
     }
   }
   if (!placed) {

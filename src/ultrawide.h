@@ -92,6 +92,22 @@ inline UltrawideOutputs UltrawideOutputsFor(float scale, bool has_source_aspect 
   return {1.0f, 1.0f, 1.0f, 0.0f, false};
 }
 
+class ShowroomOpening {
+ public:
+  bool Tick(uint32_t control, uint32_t drawn) {
+    if (control != control_) {
+      control_ = control;
+      pending_ = control != 0;
+    }
+    if (drawn == control) pending_ = false;
+    return pending_;
+  }
+
+ private:
+  uint32_t control_ = 0;
+  bool pending_ = false;
+};
+
 // Hold the view through a camera cut or a missed render, but not past a known screen exit.
 class WideViewSwitch {
  public:
@@ -335,6 +351,11 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 }
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
+
+inline bool IsFullPickerFade(const UiBox& box) {
+  return std::abs(box.x.lo + 640.0f) < 1.0f && std::abs(box.x.hi - 640.0f) < 1.0f &&
+         std::abs(box.y.lo + 361.0f) < 1.0f && std::abs(box.y.hi - 361.0f) < 1.0f;
+}
 
 inline bool IsTrackLayoutDescriptionAnchor(bool quad, float x, float y) {
   const auto at = [=](float cx, float cy) { return std::abs(x - cx) < 0.25f && std::abs(y - cy) < 0.25f; };

@@ -70,6 +70,25 @@ using fm4_static_recomp::XMap;
 using fm4_static_recomp::XSpan;
 using fm4_static_recomp::WideViewSwitch;
 
+TEST_CASE("Color Select presents wide before its first camera frame", "[ultrawide]") {
+  fm4_static_recomp::ShowroomOpening opening;
+  CHECK_FALSE(opening.Tick(0, 0));
+  CHECK(opening.Tick(123, 0));
+  CHECK(opening.Tick(123, 42));
+  CHECK_FALSE(opening.Tick(123, 123));
+  CHECK_FALSE(opening.Tick(123, 0));
+  CHECK_FALSE(opening.Tick(0, 123));
+  CHECK(opening.Tick(123, 0));
+  CHECK_FALSE(opening.Tick(0, 0));
+}
+
+TEST_CASE("Only the full picker fade covers the canvas before sibling bounds are known", "[ultrawide]") {
+  using fm4_static_recomp::IsFullPickerFade;
+  CHECK(IsFullPickerFade({{-640, 640}, {-361, 361}}));
+  CHECK_FALSE(IsFullPickerFade({{-525, 640}, {-361, 361}}));
+  CHECK_FALSE(IsFullPickerFade({{-640, 640}, {-250, -127}}));
+}
+
 TEST_CASE("Track layout description stays in its right column independently of the header", "[ultrawide]") {
   using fm4_static_recomp::IsTrackLayoutDescriptionAnchor;
   CHECK(IsTrackLayoutDescriptionAnchor(false, 370, 171));
