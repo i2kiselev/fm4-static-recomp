@@ -70,6 +70,17 @@ using fm4_static_recomp::XMap;
 using fm4_static_recomp::XSpan;
 using fm4_static_recomp::WideViewSwitch;
 
+TEST_CASE("Track layout description stays in its right column independently of the header", "[ultrawide]") {
+  using fm4_static_recomp::IsTrackLayoutDescriptionAnchor;
+  CHECK(IsTrackLayoutDescriptionAnchor(false, 370, 171));
+  CHECK(IsTrackLayoutDescriptionAnchor(false, 369, 139));
+  CHECK(IsTrackLayoutDescriptionAnchor(true, 506, 171));
+  CHECK(IsTrackLayoutDescriptionAnchor(true, 505, 150.5f));
+  CHECK_FALSE(IsTrackLayoutDescriptionAnchor(true, 370, 171));
+  CHECK_FALSE(IsTrackLayoutDescriptionAnchor(false, 15, -138));
+  CHECK_FALSE(IsTrackLayoutDescriptionAnchor(true, 151, -138));
+}
+
 TEST_CASE("Only the extra full-height picker title fade is suppressed", "[ultrawide]") {
   using namespace fm4_static_recomp;
   const UiBox fade{{-504, -486}, {-360, 362}};

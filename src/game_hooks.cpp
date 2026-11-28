@@ -2173,6 +2173,12 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       native_picker_row = true;
     }
   }
+  if (!vertical && picker == FreePlayPicker::kTrack && (quad || kind == 5) &&
+      fm4_static_recomp::IsTrackLayoutDescriptionAnchor(quad, LoadGuestFloat(base, node + 0x6C),
+                                                       LoadGuestFloat(base, node + 0x70))) {
+    own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kRight, {}, scale));
+    placed = true;
+  }
   if (kind == 5 && picker == FreePlayPicker::kManufacturer) {
     const float x = LoadGuestFloat(base, node + 0xAC), y = LoadGuestFloat(base, node + 0xB0);
     const float stock_x = vertical ? x : parent.map.Inverse(x);

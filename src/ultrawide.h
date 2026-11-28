@@ -336,6 +336,13 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
 
+inline bool IsTrackLayoutDescriptionAnchor(bool quad, float x, float y) {
+  const auto at = [=](float cx, float cy) { return std::abs(x - cx) < 0.25f && std::abs(y - cy) < 0.25f; };
+  // On layout select the caption, body, plate and underline are siblings of the full-width header.
+  return quad ? at(506.0f, 171.0f) || at(505.0f, 150.5f)
+              : at(370.0f, 171.0f) || at(369.0f, 139.0f);
+}
+
 inline bool IsManufacturerHistoryAnchor(float x, float y) {
   return std::abs(x - 365.0f) < 0.5f &&
          (std::abs(y - 139.0f) < 0.5f || std::abs(y - 171.0f) < 0.5f);
