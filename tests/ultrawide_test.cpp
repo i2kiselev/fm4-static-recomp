@@ -10,7 +10,7 @@
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
 
-TEST_CASE("Picker expansion reconstructs both verified scene trios together", "[ultrawide]") {
+TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[ultrawide]") {
   using namespace fm4_static_recomp;
   const auto archive = hostui::UiArchive::Open(std::filesystem::path(FM4_TEST_GAME_ROOT) / "Media/UI.zip");
   if (!archive) SKIP("Disc UI.zip not available");
@@ -19,13 +19,19 @@ TEST_CASE("Picker expansion reconstructs both verified scene trios together", "[
   const auto assets = brand::Expand(*archive);
   if (hostui::Crc32(*stock) == 0x80ce0a41) {
     REQUIRE(assets);
-    REQUIRE(assets->size() == 6);
+    REQUIRE(assets->size() == 12);
     CHECK(hostui::Crc32((*assets)[0]) == 0xaf59083c);
     CHECK(hostui::Crc32((*assets)[1]) == 0x4949ee17);
     CHECK(hostui::Crc32((*assets)[2]) == 0xce28121d);
     CHECK(hostui::Crc32((*assets)[3]) == 0x6fe2244d);
     CHECK(hostui::Crc32((*assets)[4]) == 0x50bd55e4);
     CHECK(hostui::Crc32((*assets)[5]) == 0x64f63519);
+    CHECK(hostui::Crc32((*assets)[6]) == 0xe735f17e);
+    CHECK(hostui::Crc32((*assets)[7]) == 0xef8f8595);
+    CHECK(hostui::Crc32((*assets)[8]) == 0x5cbb9641);
+    CHECK(hostui::Crc32((*assets)[9]) == 0x1de75c97);
+    CHECK(hostui::Crc32((*assets)[10]) == 0x6e573b77);
+    CHECK(hostui::Crc32((*assets)[11]) == 0x6d9c3da5);
   } else {
     CHECK_FALSE(assets);
   }
@@ -67,12 +73,18 @@ using fm4_static_recomp::WideViewSwitch;
 TEST_CASE("Only initialized Free Play pickers adapt with their own layouts", "[ultrawide]") {
   using fm4_static_recomp::FreePlayPicker;
   using fm4_static_recomp::FreePlayPickerForScene;
-  CHECK(FreePlayPickerForScene(5, 101, 101, 102, true) == FreePlayPicker::kCar);
-  CHECK(FreePlayPickerForScene(5, 102, 101, 102, true) == FreePlayPicker::kManufacturer);
-  CHECK(FreePlayPickerForScene(5, 101, 101, 102, false) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(5, 102, 101, 102, false) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(5, 103, 101, 102, true) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(11, 102, 101, 102, true) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(5, 101, 101, 102, 104, 105, true) == FreePlayPicker::kCar);
+  CHECK(FreePlayPickerForScene(5, 102, 101, 102, 104, 105, true) == FreePlayPicker::kManufacturer);
+  CHECK(FreePlayPickerForScene(5, 101, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(5, 102, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(5, 105, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(FreePlayPickerForScene(5, 105, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(11, 105, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(5, 103, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(5, 104, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(FreePlayPickerForScene(5, 104, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(11, 104, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(FreePlayPickerForScene(11, 102, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
 }
 
 TEST_CASE("The manufacturer spotlight extends to the moved rail and history edges", "[ultrawide]") {

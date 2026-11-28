@@ -83,20 +83,25 @@ def compressed(data):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stock', type=Path, help='directory of original Brand and Car Select members')
-    parser.add_argument('expanded', type=Path, help='directory of verified expanded Brand and Car Select members')
+    parser.add_argument('stock', type=Path, help='directory of original picker members')
+    parser.add_argument('expanded', type=Path, help='directory of verified expanded picker members')
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     lines = ['// Copyright (c) 2026, i2kiselev', '// BSD 3-Clause License: see LICENSE in the repository root.',
              '// Generated source-offset/length pairs, compressed with LZX. No literal asset data.', '']
     for scene, ext, size in [('115_c_buy_mfrselect', 'bgf', 145774), ('115_c_buy_mfrselect', 'bsg', 37569),
                              ('115_c_buy_mfrselect', 'fbf', 183927), ('108_c_buy_carselect', 'bgf', 297693),
-                             ('108_c_buy_carselect', 'bsg', 74819), ('108_c_buy_carselect', 'fbf', 427612)]:
+                             ('108_c_buy_carselect', 'bsg', 74819), ('108_c_buy_carselect', 'fbf', 427612),
+                             ('123_f_trk_trackselect', 'bgf', 50649), ('123_f_trk_trackselect', 'bsg', 13966),
+                             ('123_f_trk_trackselect', 'fbf', 79331), ('122_f_trk_locselect', 'bgf', 51149),
+                             ('122_f_trk_locselect', 'bsg', 18774), ('122_f_trk_locselect', 'fbf', 100245)]:
         name = scene + '.' + ext
-        symbol = ('Car' if scene.startswith('108') else 'Brand') + ext.upper()
+        symbol = {'108': 'Car', '115': 'Brand', '123': 'Track', '122': 'Environment'}[scene[:3]] + ext.upper()
         stock = (args.stock / name).read_bytes()
         if len(stock) != size:
             parser.error(f'{name}: expected {size} original bytes, without padding')
+        if name in ('123_f_trk_trackselect.bsg', '122_f_trk_locselect.bsg', '122_f_trk_locselect.fbf'):
+            stock += (args.stock / (scene + '.bgf')).read_bytes()
         data = recipe(stock, (args.expanded / name).read_bytes())
         packed = compressed(data)
         lines += [f'constexpr size_t k{symbol}RecipeBytes = {len(data)};',

@@ -797,7 +797,7 @@ void UpdateUltrawide() {
   const auto picker_seen = g_picker_seen.exchange(FreePlayPicker::kNone, std::memory_order_relaxed);
   static constexpr const char* kCarouselWide = "fm4_manufacturer_carousel_wide";
   static const bool has_carousel_clip = !rex::cvar::GetFlagByName(kCarouselWide).empty();
-  const bool unsupported = picker_seen == FreePlayPicker::kManufacturer && !has_carousel_clip;
+  const bool unsupported = (picker_seen == FreePlayPicker::kManufacturer || picker_seen == FreePlayPicker::kTrack) && !has_carousel_clip;
   const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone : picker_seen;
   const float requested = on && (showroom || picker != FreePlayPicker::kNone || race_view.wide())
                               ? g_window_aspect_scale.load(std::memory_order_relaxed) : 1.0f;
@@ -828,7 +828,8 @@ void UpdateUltrawide() {
     REXLOG_INFO("Ultrawide: {} (x{:.3f})",
                 scale == 1.0f ? "16:9 screens" : showroom ? "Free Play showroom"
                 : picker == FreePlayPicker::kCar ? "Free Play car picker"
-                : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker" : "race view",
+                : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker"
+                : picker == FreePlayPicker::kTrack ? "Free Play track picker" : "race view",
                 scale);
   }
   applied = scale;
@@ -1046,7 +1047,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   if (scene) {
     const auto picker = fm4_static_recomp::FreePlayPickerForScene(
         flow, LoadGuestWord(base, scene), fm4_guest::kCarPickerSceneVtable,
-        fm4_guest::kManufacturerPickerSceneVtable, base[scene + 0x4C] != 0);
+        fm4_guest::kManufacturerPickerSceneVtable, fm4_guest::kTrackPickerSceneVtable,
+        fm4_guest::kEnvironmentPickerSceneVtable, base[scene + 0x4C] != 0);
     if (picker != FreePlayPicker::kNone) {
       if (REXCVAR_GET(fm4_ultrawide)) PublishPickerRows(base, scene, picker);
       g_picker_seen.store(picker, std::memory_order_relaxed);
@@ -2049,7 +2051,7 @@ struct UiPlacementState {
 UiPlacementState g_ui;
 
 void PublishPickerRows(const uint8_t* base, uint32_t scene, FreePlayPicker picker) {
-  const uint32_t list = LoadGuestWord(base, scene + (picker == FreePlayPicker::kCar ? 0x16C : 0x164));
+  const uint32_t list = LoadGuestWord(base, scene + (picker == FreePlayPicker::kCar ? 0x16C : picker == FreePlayPicker::kTrack ? 0x160 : 0x164));
   decltype(g_ui.picker_rows) packets{};
   if (list) {
     const uint32_t begin = LoadGuestWord(base, list + 0x130);

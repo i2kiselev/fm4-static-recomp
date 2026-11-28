@@ -28,6 +28,10 @@ kRaceVisibilityAspectReturn = 0x822CAE8C
 kCarPickerSceneVtable = 0x82034114
 # ForzaUI::CManufacturerSelect.
 kManufacturerPickerSceneVtable = 0x8202C3CC
+# ForzaUI::CTrackSelect (not the Kinect or scoreboard scene).
+kTrackPickerSceneVtable = 0x82026FBC
+# ForzaUI::CEnvironmentSelect, the circuit-logo carousel before the layout picker.
+kEnvironmentPickerSceneVtable = 0x820269B4
 # Holds the front-end flow object (mode at +0x10).
 kFrontendFlowPointer = 0x82DC36E8
 # Holds the render scenario manager.
