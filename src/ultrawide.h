@@ -196,11 +196,10 @@ struct PickerBackdropPlacement {
   XMap texture;
 };
 
-inline PickerBackdropPlacement PlacePickerBackdrop(XSpan source, float scale) {
+inline PickerBackdropPlacement PlacePickerBackdrop(XSpan source, float scale, float covered_width = 0.0f) {
   if (scale <= 1.0f || source.hi <= source.lo) return {};
   const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
-  const float extra = edge / (source.hi - source.lo);
-  const float width_scale = 1.0f + 2.0f * extra;
+  const float width_scale = 1.0f + std::max(0.0f, 2.0f * edge - covered_width) / (source.hi - source.lo);
   const float height_fraction = 1.0f / width_scale;
   return {{width_scale, source.lo * (1.0f - width_scale) - edge},
           {height_fraction, (1.0f - height_fraction) * 0.8f}};

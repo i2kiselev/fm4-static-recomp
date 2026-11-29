@@ -2221,8 +2221,9 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   }
   if (quad && !vertical && picker_layout && IsPickerBackdropElement(base, LoadGuestWord(base, node), picker)) {
     const auto span = QuadBox(base, node).x;
+    // The stats cover the rightmost 285 units. Keep four underneath to hide the texture's dark edge.
     const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(
-        {parent.map.Inverse(span.lo), parent.map.Inverse(span.hi)}, scale);
+        {parent.map.Inverse(span.lo), parent.map.Inverse(span.hi)}, scale, picker == FreePlayPicker::kCar ? 281.0f : 0.0f);
     if (!backdrop.geometry.identity()) {
       own = parent.map.Inverted().Then(backdrop.geometry);
       // The spotlight has an authored two-period mirror; a [0,1] clamp exposes its bright center.

@@ -194,9 +194,13 @@ TEST_CASE("The manufacturer spotlight extends to the moved rail and history edge
 TEST_CASE("Picker warehouse fills the widened panel with one aspect-preserving crop", "[ultrawide]") {
   using fm4_static_recomp::PlacePickerBackdrop;
   constexpr XSpan source{-525.0f, 640.0f};
-  for (const auto& [scale, left, right] : {std::array{1.3125f, -725.0f, 840.0f},
-                                           std::array{2.0f, -1165.0f, 1280.0f}}) {
-    const auto [geometry, texture] = PlacePickerBackdrop(source, scale);
+  const auto [uncropped, full_height] = PlacePickerBackdrop(source, 1.2f, 281.0f);
+  CHECK(uncropped.scale == 1.0f);
+  CHECK(uncropped(source.lo) == Catch::Approx(-653.0f));
+  CHECK(full_height.identity());
+  for (const auto& [scale, left, right] : {std::array{1.3125f, -725.0f, 559.0f},
+                                           std::array{2.0f, -1165.0f, 999.0f}}) {
+    const auto [geometry, texture] = PlacePickerBackdrop(source, scale, 281.0f);
     CHECK(geometry(source.lo) == Catch::Approx(left));
     CHECK(geometry(source.hi) == Catch::Approx(right));
     CHECK(texture(0.8f) == Catch::Approx(0.8f));
