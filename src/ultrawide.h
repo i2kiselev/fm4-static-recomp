@@ -352,6 +352,15 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
 
+inline XMap SplashQuadMap(const UiBox& box, float scale) {
+  if (scale <= 1.0f || box.empty()) return {};
+  if (box.x.lo <= -639 && box.x.hi >= 639 && box.y.lo <= -359 && box.y.hi >= 359) return {scale, 0};
+  const float extra = (scale - 1.0f) * kUiCanvasHalfWidth;
+  if (std::abs(box.x.hi - 640.0f) < 1 && std::abs(box.x.lo + 9.0f) < 1 &&
+      std::abs(box.y.lo + 360.0f) < 1 && std::abs(box.y.hi - 360.0f) < 1) return {1, extra};
+  return {};
+}
+
 inline bool IsFullPickerFade(const UiBox& box) {
   return std::abs(box.x.lo + 640.0f) < 1.0f && std::abs(box.x.hi - 640.0f) < 1.0f &&
          std::abs(box.y.lo + 361.0f) < 1.0f && std::abs(box.y.hi - 361.0f) < 1.0f;

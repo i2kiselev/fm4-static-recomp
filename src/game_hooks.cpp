@@ -210,6 +210,8 @@ std::atomic<bool> g_race_view_seen{false};
 std::atomic<uint32_t> g_showroom_control{0};
 std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
+std::atomic<bool> g_splash_seen{false};
+std::atomic<bool> g_splash_layout{false};
 std::atomic<FreePlayPicker> g_picker_seen{FreePlayPicker::kNone};
 std::atomic<FreePlayPicker> g_picker_layout{FreePlayPicker::kNone};
 std::atomic<bool> g_picker_carousel_wide{false};
@@ -801,8 +803,11 @@ void UpdateUltrawide() {
   static const bool has_carousel_clip = !rex::cvar::GetFlagByName(kCarouselWide).empty();
   const bool unsupported = (picker_seen == FreePlayPicker::kManufacturer || picker_seen == FreePlayPicker::kTrack) && !has_carousel_clip;
   const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone : picker_seen;
-  const float requested = on && (loading_color || showroom || picker != FreePlayPicker::kNone || race_view.wide())
-                              ? g_window_aspect_scale.load(std::memory_order_relaxed) : 1.0f;
+  const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
+  const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale > 1.0f;
+  const float requested = on && (splash || loading_color || showroom || picker != FreePlayPicker::kNone || race_view.wide())
+                              ? window_scale : 1.0f;
+  g_splash_layout.store(on && splash, std::memory_order_relaxed);
   if (requested == 1.0f && applied == 1.0f) return;
   static const bool has_source_aspect = !rex::cvar::GetFlagByName("present_source_aspect").empty();
   static const bool has_hud_squeeze_y = !rex::cvar::GetFlagByName("fh1_hud_squeeze_y").empty();
@@ -828,7 +833,8 @@ void UpdateUltrawide() {
   }
   if ((applied == 1.0f) != (scale == 1.0f)) {
     REXLOG_INFO("Ultrawide: {} (x{:.3f})",
-                scale == 1.0f ? "16:9 screens" : showroom || loading_color ? "Free Play showroom"
+                scale == 1.0f ? "16:9 screens" : splash ? "start screen / main menu"
+                : showroom || loading_color ? "Free Play showroom"
                 : picker == FreePlayPicker::kCar ? "Free Play car picker"
                 : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker"
                 : picker == FreePlayPicker::kTrack ? "Free Play track picker" : "race view",
@@ -1038,15 +1044,19 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
   const uint32_t flow = frontend ? LoadGuestWord(base, frontend + 0x10) : 0;
-  if (flow != 5) return;
+  if (flow != 5 && flow != 0) return;
   const uint32_t sentinel = LoadGuestWord(base, r3.u32 + 0x20);
   uint32_t scene = 0;
   for (uint32_t node = LoadGuestWord(base, sentinel); node != sentinel;
        node = LoadGuestWord(base, node)) {
     const uint32_t candidate = LoadGuestWord(base, node + 8);
-    if (!base[candidate + 0x4D]) scene = candidate;
+    if (base[candidate + 0x4D]) continue;
+    scene = candidate;
+    if (flow == 0 && base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kSplashSceneVtable) {
+      g_splash_seen.store(true, std::memory_order_relaxed);
+    }
   }
-  if (scene) {
+  if (scene && flow == 5) {
     const auto picker = fm4_static_recomp::FreePlayPickerForScene(
         flow, LoadGuestWord(base, scene), fm4_guest::kCarPickerSceneVtable,
         fm4_guest::kManufacturerPickerSceneVtable, fm4_guest::kTrackPickerSceneVtable,
@@ -2229,6 +2239,19 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         // The first fade draw has no previous tick's bounds for sibling placement.
         own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, 0.0f});
         placed = true;
+      }
+    }
+  }
+  if (!vertical && g_splash_layout.load(std::memory_order_relaxed)) {
+    placed = true;
+    if (quad) {
+      const auto box = QuadBox(base, node);
+      own = fm4_static_recomp::SplashQuadMap(box, scale);
+      if (fm4_static_recomp::IsFullPickerFade(box)) {
+        // Keep the map artwork proportional and its horizon below the menu cards.
+        const fm4_static_recomp::XMap cover_y{scale, (scale - 1.0f) * 90.0f};
+        MapUiMatrix(base, node + 0x7C, cover_y, true);
+        MapUiMatrix(base, pushed, cover_y, true);
       }
     }
   }

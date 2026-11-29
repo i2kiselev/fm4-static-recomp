@@ -89,6 +89,20 @@ TEST_CASE("Only the full picker fade covers the canvas before sibling bounds are
   CHECK_FALSE(IsFullPickerFade({{-640, 640}, {-250, -127}}));
 }
 
+TEST_CASE("The title backdrop fills the window without stretching the car, prompt or menu tiles", "[ultrawide]") {
+  using fm4_static_recomp::SplashQuadMap;
+  for (float scale : {1.0f, 1.3125f, 2.0f}) {
+    const auto backdrop = SplashQuadMap({{-640, 640}, {-361, 361}}, scale);
+    CHECK(backdrop(640) == Catch::Approx(640 * scale));
+    const auto car = SplashQuadMap({{-9.5f, 639.5f}, {-360, 360}}, scale);
+    CHECK(car.scale == 1.0f);
+    CHECK(car(639.5f) == Catch::Approx(640 * scale - 0.5f));
+    CHECK(SplashQuadMap({{-640, -550}, {-239, -237}}, scale).identity());
+    CHECK(SplashQuadMap({{-294, 986}, {-239, -237}}, scale).identity());
+    CHECK(SplashQuadMap({{-465, -217}, {-235, 137}}, scale).identity());
+  }
+}
+
 TEST_CASE("Track layout description stays in its right column independently of the header", "[ultrawide]") {
   using fm4_static_recomp::IsTrackLayoutDescriptionAnchor;
   CHECK(IsTrackLayoutDescriptionAnchor(false, 370, 171));

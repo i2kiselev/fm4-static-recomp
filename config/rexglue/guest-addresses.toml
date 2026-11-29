@@ -24,6 +24,7 @@ kRaceVisibilityAspectReturn = 0x822CAE8C
 
 # Guest data the hooks read.
 [data]
+kSplashSceneVtable = 0x8204649C
 # ForzaUI::CCarSelect, shared by Free Play and other front-end flows.
 kCarPickerSceneVtable = 0x82034114
 # ForzaUI::CManufacturerSelect.
