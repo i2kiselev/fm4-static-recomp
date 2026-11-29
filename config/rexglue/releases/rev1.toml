@@ -47,6 +47,8 @@ image = "rev1"
 0x8233E688 = { at = 0x8233E140, fingerprint = "5086badaad66ac3f" }
 # hook Fm4CarPickerWarehouseTexture: identical function
 0x8233E898 = { at = 0x8233E350, fingerprint = "18cd6d4508d6ea31" }
+# hook Fm4SplashRailDraw: identical function and packed world-matrix loads
+0x8233EBD4 = { at = 0x8233E68C, fingerprint = "d8c9abd92a0f1271" }
 # hook Fm4TextElementUpdate: identical function
 0x8233FE4C = { at = 0x8233F904, fingerprint = "cfdee1e48e7be6d4" }
 # kTextSetupGetTextReturn: identical function

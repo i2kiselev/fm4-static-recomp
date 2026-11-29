@@ -2280,9 +2280,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     placed = true;
     if (quad) {
       const auto box = QuadBox(base, node);
-      const auto last = g_ui.last_elements.find(LoadGuestWord(base, node));
-      const float previous = last != g_ui.last_elements.end() && last->second.node == node ? last->second.map.scale : 1.0f;
-      own = fm4_static_recomp::SplashQuadMap(box, scale, previous);
+      own = fm4_static_recomp::SplashQuadMap(box, scale);
       if (fm4_static_recomp::IsSplashImage(box)) texture = fm4_static_recomp::SplashImageTextureMap();
       if (fm4_static_recomp::IsFullPickerFade(box)) {
         own = fm4_static_recomp::SplashWorldMap(scale);
@@ -2393,6 +2391,22 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
   if (!placed || placed->texture.identity()) return;
   FM4_HOOK_CENSUS();
   MapUiMatrix(base, r1.u32 + 0x130, placed->texture, !splash);
+}
+
+void Fm4SplashRailDraw(PPCRegister& r27, PPCRegister& r4, PPCRegister& r6, PPCRegister& r8, PPCRegister& r10) {
+  if (!g_splash_layout.load(std::memory_order_relaxed)) return;
+  const float y = std::bit_cast<float>(uint32_t(r10.u64));
+  if (std::abs(y + 238.0f) >= 2.0f) return;
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const auto map = fm4_static_recomp::SplashRailDrawMap(ElementBox(base, r27.u32, r27.u32 + 0x10),
+                                                        g_view_aspect_scale.load(std::memory_order_relaxed));
+  if (map.identity()) return;
+  // Only the upload's by-value X components change: the guest measures its original rail on the next layout.
+  const auto map_x = [&](PPCRegister& xy, float offset) {
+    const float x = std::bit_cast<float>(uint32_t(xy.u64 >> 32));
+    xy.u64 = (uint64_t(std::bit_cast<uint32_t>(map.scale * x + offset)) << 32) | uint32_t(xy.u64);
+  };
+  map_x(r4, 0); map_x(r6, 0); map_x(r8, 0); map_x(r10, map.offset);
 }
 
 // The UI text draw (Rev 1 822FA110, before its prologue): the same for the measured text bounds.

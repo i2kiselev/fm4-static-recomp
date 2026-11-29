@@ -385,21 +385,21 @@ inline XMap SplashImageTextureMap() {
   return {1.0f - inset, inset};
 }
 
-inline XMap SplashQuadMap(const UiBox& box, float scale, float previous_scale = 1.0f) {
+inline XMap SplashQuadMap(const UiBox& box, float scale) {
   if (scale <= 1.0f || box.empty()) return {};
   if (box.x.lo <= -639 && box.x.hi >= 639 && box.y.lo <= -359 && box.y.hi >= 359) return {scale, 0};
-  const float extra = (scale - 1.0f) * kUiCanvasHalfWidth;
-  if (IsSplashImage(box)) return {1, extra};
-  const float width = box.x.hi - box.x.lo;
-  if (std::abs(width - 1280) < 2 && std::abs(box.y.lo + 239) < 2 && std::abs(box.y.hi + 237) < 2) {
-    // The prompt's layout centers the rail using its previous rendered width. Undo that feedback.
-    const float start = box.x.lo - 0.5f * width * (1.0f - previous_scale);
-    if (start < -160 && start > -400) {
-      const float factor = (extra + 294.0f - start) / width;
-      return {factor, start - factor * box.x.lo};
-    }
-  }
+  if (IsSplashImage(box)) return {1, (scale - 1.0f) * kUiCanvasHalfWidth};
   return {};
+}
+
+inline XMap SplashRailDrawMap(const UiBox& box, float scale) {
+  if (scale <= 1.0f || box.empty()) return {};
+  const float start = box.x.lo, width = box.x.hi - start;
+  if (start >= -160 || start <= -400 || std::abs(width - 1280) >= 2 ||
+      std::abs(box.y.lo + 239) >= 2 || std::abs(box.y.hi + 237) >= 2) return {};
+  const float end = (scale - 1.0f) * kUiCanvasHalfWidth + 294.0f;
+  const float factor = (end - start) / width;
+  return {factor, start * (1.0f - factor)};
 }
 
 inline bool IsFullPickerFade(const UiBox& box) {

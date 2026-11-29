@@ -102,16 +102,12 @@ TEST_CASE("The title backdrop fills the window without stretching the car, promp
     CHECK(car(639.5f) == Catch::Approx(640 * scale - 0.5f));
     CHECK(SplashQuadMap({{-640, -550}, {-239, -237}}, scale).identity());
     for (float start : {-294.0f, -270.0f}) {
-      const auto rail = SplashQuadMap({{start, start + 1280}, {-239, -237}}, scale);
+      const fm4_static_recomp::UiBox box{{start, start + 1280}, {-239, -237}};
+      CHECK(SplashQuadMap(box, scale).identity());
+      const auto rail = fm4_static_recomp::SplashRailDrawMap(box, scale);
       CHECK(rail(start) == Catch::Approx(start));
       if (scale == 1.0f) CHECK(rail.identity());
-      else {
-        CHECK(rail(start + 1280) < car(305));
-        const float next = start + 640.0f * (1.0f - rail.scale);
-        const auto settled = SplashQuadMap({{next, next + 1280}, {-239, -237}}, scale, rail.scale);
-        CHECK(settled(next) == Catch::Approx(start));
-        CHECK(settled(next + 1280) == Catch::Approx(rail(start + 1280)));
-      }
+      else CHECK(rail(start + 1280) < car(305));
     }
     const auto map = fm4_static_recomp::SplashWorldMap(scale);
     CHECK(map(-640) == Catch::Approx(-640 * scale));

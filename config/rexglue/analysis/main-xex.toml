@@ -137,6 +137,12 @@ address = 0x8233E898
 name = "Fm4CarPickerWarehouseTexture"
 registers = ["r1", "r27", "r31"]
 
+# Quad world matrix by value, after loading its rows and before the renderer consumes them.
+[[midasm_hook]]
+address = 0x8233EBD4
+name = "Fm4SplashRailDraw"
+registers = ["r27", "r4", "r6", "r8", "r10"]
+
 # The UI text draw (r4 = renderer element), before its prologue: the same for text placed off
 # the canvas (the loading screen's FORZA MOTORSPORT).
 [[midasm_hook]]
