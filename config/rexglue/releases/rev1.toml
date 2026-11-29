@@ -231,6 +231,32 @@ image = "rev1"
 # ForzaUI::CCareerEventSelect and CWorldTour primary RTTI and code reference in both images
 0x82031FC4 = { at = 0x82032564, references = 1 }
 0x8204CBDC = { at = 0x8204D21C, references = 1 }
+# ForzaUI::CMyProfile primary RTTI and two code references in both images.
+0x8203E4C4 = { at = 0x8203EB04, references = 2 }
+# Profile option pages replace CMyProfile on the scene stack; primary RTTI in both images.
+0x82027724 = { at = 0x82027F44, references = 2 }
+0x8202507C = { at = 0x820255CC, references = 2 }
+0x82024A6C = { at = 0x82024FBC, references = 2 }
+0x820264D4 = { at = 0x82026CF4, references = 1 }
+0x82039AEC = { at = 0x8203A07C, references = 2 }
+0x82035234 = { at = 0x820357D4, references = 2 }
+0x8202C4DC = { at = 0x8202D29C, references = 2 }
+# Upgrade, tuning and livery scene primary RTTI tables in both images.
+0x82026DBC = { at = 0x820275DC, references = 1 }
+0x82027184 = { at = 0x820279A4, references = 1 }
+0x8202728C = { at = 0x82027AAC, references = 1 }
+0x8202738C = { at = 0x82027BAC, references = 1 }
+0x8202751C = { at = 0x82027D3C, references = 2 }
+0x82027824 = { at = 0x82028044, references = 1 }
+0x82027924 = { at = 0x82028144, references = 1 }
+0x82027F4C = { at = 0x8202876C, references = 1 }
+0x8202A524 = { at = 0x8202AEAC, references = 1 }
+0x8202ADDC = { at = 0x8202B764, references = 1 }
+0x8204736C = { at = 0x820479A4, references = 1 }
+0x82045D7C = { at = 0x820463BC, references = 1 }
+0x8202CC44 = { at = 0x8202BF04, references = 1 }
+0x8202CDDC = { at = 0x8202D02C, references = 1 }
+0x8203779C = { at = 0x82035BD4, references = 1 }
 # kSplashSceneVtable: ForzaUI::CSplash RTTI and constructor in both images
 0x8204649C = { at = 0x82046AD4, references = 1 }
 # kManufacturerPickerSceneVtable: data, ForzaUI::CManufacturerSelect RTTI and two code references in both images
@@ -239,6 +265,10 @@ image = "rev1"
 0x82026FBC = { at = 0x820277DC, references = 1 }
 # kEnvironmentPickerSceneVtable: ForzaUI::CEnvironmentSelect RTTI in both images
 0x820269B4 = { at = 0x820271D4, references = 2 }
+# CPopupMenu, CMyCars and CHomespaceSelect primary RTTI tables, each with one constructor reference.
+0x82027A24 = { at = 0x82028244, references = 1 }
+0x8203AA4C = { at = 0x8203AFFC, references = 1 }
+0x82026AB4 = { at = 0x820272D4, references = 1 }
 # kCarPickerSceneVtable: data, ForzaUI::CCarSelect RTTI and two code references in both images
 0x82034114 = { at = 0x820346B4, references = 2 }
 # kControlOffsetTable: data, 103 references in identical functions

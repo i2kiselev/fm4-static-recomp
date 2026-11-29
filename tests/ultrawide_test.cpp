@@ -10,6 +10,29 @@
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
 
+TEST_CASE("Profile keeps its sidebar and footer together while the preview and stats stay proportional", "[ultrawide]") {
+  using fm4_static_recomp::ProfileGroupMap;
+  CHECK(ProfileGroupMap(4, 3, -38, 2).offset == -640);
+  CHECK(ProfileGroupMap(4, -535, 310, 2).offset == -640);
+  CHECK(ProfileGroupMap(4, -640, 360, 2).offset == -640);
+  CHECK(ProfileGroupMap(4, 640, -293, 2).offset == 640);
+  CHECK(ProfileGroupMap(4, 254, 0, 2).offset == ProfileGroupMap(4, -640, 360, 2).offset);
+  CHECK(ProfileGroupMap(4, 635, -293, 2).offset == 640);
+  CHECK(ProfileGroupMap(5, 554, -376, 2).offset == 640);
+  CHECK(ProfileGroupMap(4, 215, 385, 2).offset == 320);
+  CHECK(ProfileGroupMap(4, 357, 136, 2).identity());
+  CHECK(ProfileGroupMap(5, 3, -38, 2).identity());
+  CHECK(ProfileGroupMap(4, -640, 360, 1).identity());
+  using fm4_static_recomp::ProfileStatMap;
+  CHECK(ProfileStatMap(5, 5, -629, -303, 2).offset == -640);
+  CHECK(ProfileStatMap(5, 5, -428, -278, 2).offset == ProfileStatMap(5, 2, -85.5f, -155.5f, 2).offset);
+  CHECK(ProfileStatMap(5, 5, -208, -303, 2).offset == ProfileStatMap(5, 2, 134.5f, -155.5f, 2).offset);
+  CHECK(ProfileStatMap(4, 1, 372, -140, 2).offset == ProfileStatMap(5, 2, 349.5f, -155.5f, 2).offset);
+  CHECK(ProfileStatMap(6, 2, -993.5f, -59, 2).offset == ProfileStatMap(5, 2, -85.5f, -155.5f, 2).offset);
+  CHECK(ProfileStatMap(6, 2, -1092, -58, 2).offset < ProfileStatMap(6, 2, -993.5f, -59, 2).offset);
+  CHECK(ProfileStatMap(5, 5, -208, -303, 1).identity());
+}
+
 TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[ultrawide]") {
   using namespace fm4_static_recomp;
   const auto archive = hostui::UiArchive::Open(std::filesystem::path(FM4_TEST_GAME_ROOT) / "Media/UI.zip");
@@ -47,8 +70,27 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(10, 0, 101) == 101);
   CHECK(FrontendShowroomControl(0, 0, 101) == 0);
   CHECK(FrontendShowroomControl(10, 7, 101) == 0);
-  CHECK(FrontendShowroomControl(11, 6, 101) == 0);
+  CHECK(FrontendShowroomControl(12, 9, 101) == 101);
+  CHECK(FrontendShowroomControl(12, 3, 101) == 0);
+  CHECK(FrontendShowroomControl(14, 1, 101) == 101);
+  CHECK(FrontendShowroomControl(15, 3, 101) == 0);
+  CHECK(FrontendShowroomControl(11, 6, 101) == 101);
+  CHECK(FrontendShowroomControl(11, 3, 101) == 0);
   CHECK(FrontendShowroomControl(7, 7, 101) == 0);
+}
+
+TEST_CASE("Workshop previews retain the rail and stats margins without moving the selected part", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  CHECK(UpgradePreviewViewport(1) == PixelSpan{115, 880});
+  CHECK(UpgradePreviewViewport(1.3125f) == PixelSpan{88, 975});
+  CHECK(UpgradePreviewViewport(2) == PixelSpan{58, 1079});
+  REQUIRE(WorkshopPickerMap(7, 2, 440, -156.5f, 2));
+  const auto map = *WorkshopPickerMap(7, 2, 440, -156.5f, 2);
+  CHECK(map(-525) == Catch::Approx(-1165));
+  CHECK(map(355) == Catch::Approx(995));
+  CHECK(WorkshopPickerMap(6, 1, 881, 0, 2)->offset == 640);
+  CHECK(WorkshopPickerMap(4, 1, 25, -189, 2)->identity());
+  CHECK_FALSE(WorkshopPickerMap(6, 2, 440, -152, 2));
 }
 
 TEST_CASE("Autovista keeps off-centre thumbnails and locks but not the strip backing on the row", "[ultrawide]") {
@@ -140,15 +182,29 @@ TEST_CASE("The title backdrop fills the window without stretching the car, promp
   }
 }
 
-TEST_CASE("Career calendar and poster share one board while its plates reach both edges", "[ultrawide]") {
+TEST_CASE("World Tour title and progress stay together through the rail animation", "[ultrawide]") {
+  using fm4_static_recomp::IsWorldTourTitleRail;
+  CHECK(IsWorldTourTitleRail(6, 360, -640, 0));
+  CHECK_FALSE(IsWorldTourTitleRail(5, 360, -640, 0));
+  CHECK_FALSE(IsWorldTourTitleRail(6, 360, 0, 0));
+  CHECK_FALSE(IsWorldTourTitleRail(6, -68, -640, 0));
+}
+
+TEST_CASE("Calendar and details use their columns without stretching tiles or poster", "[ultrawide]") {
   using fm4_static_recomp::CareerEventMap;
   for (float scale : {1.0f, 1.3125f, 2.0f}) {
     const float extra = 640 * (scale - 1);
-    for (const auto point : {std::pair{-482, 162}, {636, 311}, {197, 171}, {356, 307}, {-371, -286}}) {
-      REQUIRE(CareerEventMap(4, 1, point.first, point.second, scale).value().identity());
-    }
+    const auto grid = CareerEventMap(4, 1, -482, 162, scale).value();
+    const auto poster = CareerEventMap(4, 1, 197, 171, scale).value();
+    CHECK(grid.scale == 1);
+    CHECK(poster.scale == 1);
+    const float spread = fm4_static_recomp::CalendarColumnSpread(scale);
+    CHECK(poster(0) - grid(0) - spread == Catch::Approx(extra + grid(0)));
+    CHECK(extra + grid(0) == Catch::Approx(extra - poster(0)));
+    CHECK(CareerEventMap(5, 5, -135, 186, scale)->offset == grid.offset);
+    CHECK(CareerEventMap(4, 1, -371, -286, scale)->offset == poster.offset);
     const auto credit = CareerEventMap(5, 2, 88, -19.5f, scale).value();
-    CHECK(credit(151) == Catch::Approx(151));
+    CHECK(credit(151) == Catch::Approx(poster(151)));
     CHECK(credit(737) == Catch::Approx(737 + extra));
     const auto header = CareerEventMap(5, 2, 28.5f, 250, scale).value();
     CHECK(header(-525) == Catch::Approx(-525 - extra));
@@ -214,6 +270,21 @@ TEST_CASE("Only initialized Free Play pickers adapt with their own layouts", "[u
   CHECK(FreePlayPickerForScene(5, 104, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
   CHECK(FreePlayPickerForScene(11, 104, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
   CHECK(FreePlayPickerForScene(11, 102, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+}
+
+TEST_CASE("Career car pickers share the matching native carousel only", "[ultrawide]") {
+  using fm4_static_recomp::CareerCarsPickerForScene;
+  using fm4_static_recomp::FreePlayPicker;
+  const auto picker = [](uint32_t flow, uint32_t scene, bool initialized = true) {
+    return CareerCarsPickerForScene(flow, scene, 1, 2, 3, 4, initialized);
+  };
+  CHECK(picker(10, 1) == FreePlayPicker::kCar);
+  CHECK(picker(10, 2) == FreePlayPicker::kTrack);
+  CHECK(picker(11, 3) == FreePlayPicker::kManufacturer);
+  CHECK(picker(11, 4) == FreePlayPicker::kCar);
+  CHECK(picker(11, 2) == FreePlayPicker::kNone);
+  CHECK(picker(10, 3) == FreePlayPicker::kNone);
+  CHECK(picker(10, 1, false) == FreePlayPicker::kNone);
 }
 
 TEST_CASE("The manufacturer spotlight extends to the moved rail and history edges", "[ultrawide]") {

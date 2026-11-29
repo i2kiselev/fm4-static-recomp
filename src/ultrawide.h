@@ -44,7 +44,9 @@ inline float VertPlusFov(float fov, float scale) {
 inline constexpr uint32_t FrontendShowroomControl(uint32_t flow, uint32_t background_mode,
                                                   uint32_t control) {
   return ((flow == 2 && background_mode == 15) || (flow == 5 && background_mode == 7) ||
-          (flow == 10 && background_mode == 0)) ? control : 0;
+          (flow == 10 && background_mode == 0) || (flow == 11 && background_mode == 6) ||
+          (flow == 12 && background_mode == 9) ||
+          (flow == 14 && background_mode == 1)) ? control : 0;
 }
 
 enum class FreePlayPicker { kNone, kCar, kManufacturer, kTrack, kAutovista };
@@ -65,6 +67,17 @@ inline constexpr FreePlayPicker FreePlayPickerForScene(uint32_t flow, uint32_t s
   if (scene_vtable == car_vtable) return FreePlayPicker::kCar;
   if (scene_vtable == track_vtable || scene_vtable == environment_vtable) return FreePlayPicker::kTrack;
   if (scene_vtable == manufacturer_vtable) return FreePlayPicker::kManufacturer;
+  return FreePlayPicker::kNone;
+}
+
+inline constexpr FreePlayPicker CareerCarsPickerForScene(
+    uint32_t flow, uint32_t table, uint32_t my_cars, uint32_t homespace, uint32_t manufacturer,
+    uint32_t car, bool initialized) {
+  if (!initialized) return FreePlayPicker::kNone;
+  if (flow == 10 && table == my_cars) return FreePlayPicker::kCar;
+  if (flow == 10 && table == homespace) return FreePlayPicker::kTrack;
+  if (flow == 11 && table == manufacturer) return FreePlayPicker::kManufacturer;
+  if (flow == 11 && table == car) return FreePlayPicker::kCar;
   return FreePlayPicker::kNone;
 }
 
@@ -356,6 +369,47 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
 
+inline XMap ProfileGroupMap(uint32_t depth, float x, float y, float scale) {
+  if (scale <= 1.0f) return {};
+  const auto at = [=](float a, float b) { return std::abs(x - a) < 0.5f && std::abs(y - b) < 0.5f; };
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (depth == 4) {
+    if (at(3, -38) || at(-535, 310) || at(-640, 360) || at(254, 0) || at(2, 0)) return {1, -edge};
+    if (at(640, -293) || at(635, -293)) return {1, edge};
+    if (at(215, 385)) return {1, edge / 2};
+  }
+  if (depth == 5 && (at(554, -376) || at(568, -371))) return {1, edge};
+  return {};
+}
+
+inline XMap ProfileStatMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
+  const auto close_to = [](float a, float b) { return std::abs(a - b) < 0.5f; };
+  const auto column = [=](float left) -> XMap {
+    return {1, (2 * (left + 287) / 927 - 1) * (scale - 1) * kUiCanvasHalfWidth};
+  };
+  if (depth == 4 && kind == 1) {
+    if (close_to(x, 372) && close_to(y, -140)) return column(350);
+    if (close_to(x, -310) && close_to(y, 118)) return column(132.5f);
+  }
+  if (depth == 6 && (kind == 2 || kind == 9)) {
+    if (close_to(x, -1092) && close_to(y, -58)) return column(-184);
+    if (close_to(x, -993.5f) && close_to(y, -59)) return column(-85);
+  }
+  if (depth != 5) return {};
+  if (kind == 5) {
+    if (close_to(y, -303) || close_to(y, -278)) {
+      if (close_to(x, -629)) return column(-287);
+      if (close_to(x, -428)) return column(-85);
+      if (close_to(x, -208)) return column(135);
+    }
+    if ((close_to(x, -6) && close_to(y, -388)) || (close_to(x, -5) && close_to(y, -371))) return column(350);
+  } else if (kind == 2 || kind == 9) {
+    if (close_to(x, 156) && close_to(y, -292)) return column(350);
+    if (close_to(y, -155.5f) && (close_to(x, -85.5f) || close_to(x, 134.5f) || close_to(x, 349.5f))) return column(x + 0.5f);
+  }
+  return {};
+}
+
 inline XMap AutovistaGroupMap(uint32_t depth, float x, float y, float scale) {
   const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };
   if (scale < 1.0f) {
@@ -368,16 +422,31 @@ inline XMap AutovistaGroupMap(uint32_t depth, float x, float y, float scale) {
   return {};
 }
 
+inline bool IsWorldTourTitleRail(uint32_t depth, float y, float parent_x, float parent_y) {
+  // Each slide animates the rail's X, but its parent is the fixed origin of the tour panels.
+  return depth == 6 && std::abs(y - 360) < 0.25f && std::abs(parent_x + 640) < 0.25f && std::abs(parent_y) < 0.25f;
+}
+
+inline float CalendarColumnSpread(float scale) {
+  return std::min(250.0f, (scale - 1) * kUiCanvasHalfWidth * (2.0f / 3));
+}
+
 inline std::optional<XMap> CareerEventMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
   const bool quad = kind == 2 || kind == 9;
   const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };
-  // The calendar, its focus, and the poster/details form a single board; only the chrome reaches the edges.
-  if ((kind == 1 && depth == 4 && (at(-482, 162) || at(636, 311) || at(197, 171) ||
-                                    at(356, 307) || at(-371, -286))) ||
-      (depth == 5 && quad && (at(121.5f, 51) || at(332, 46)))) {
-    return XMap{};
+  const float extra = (scale - 1) * kUiCanvasHalfWidth;
+  // Share the space not used by columns between the two outer margins and the gutter.
+  const float spread = CalendarColumnSpread(scale);
+  const float details = (extra + spread) / 3, grid = -details;
+  if ((kind == 1 && depth == 4 && (at(-482, 162) || at(636, 311))) ||
+      (kind == 5 && depth == 5 && at(-135, 186))) {
+    return XMap{1, grid};
+  } else if ((kind == 1 && depth == 4 && (at(197, 171) || at(356, 307) || at(-371, -286))) ||
+             (depth == 5 && quad && (at(121.5f, 51) || at(332, 46)))) {
+    return XMap{1, details};
   } else if (quad && depth == 5 && at(88, -19.5f)) {
-    return UiPlacementMap(UiPlacement::kStretch, {151, 737}, scale);
+    const float factor = 1 + (extra - details) / (737 - 151);
+    return XMap{factor, details + 151 * (1 - factor)};
   } else if (quad && ((depth == 5 && (at(28.5f, 250) || at(28.5f, 191.5f) || at(28.5f, 308.5f))) ||
                       (at(-582.5f, 35.5f) || at(-582.5f, 18) || at(-582.5f, 0.5f)))) {
     return UiPlacementMap(UiPlacement::kStretch, {-525, 640}, scale, true);
@@ -427,6 +496,25 @@ inline bool IsFullPickerFade(const UiBox& box) {
 inline bool IsTrackHeaderPlate(float x, float y) {
   return std::abs(x + 582.5f) < 0.25f &&
          (std::abs(y + 59.0f) < 0.25f || std::abs(y + 0.5f) < 0.25f || std::abs(y + 117.5f) < 0.25f);
+}
+
+inline std::optional<XMap> WorkshopPickerMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
+  if (scale <= 1.0f) return {};
+  const auto at = [=](float a, float b) { return std::abs(x-a) < 0.25f && std::abs(y-b) < 0.25f; };
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (kind == 1) {
+    if (depth == 4 && (at(639,308) || at(640,309) || at(631,309) || at(22,0))) return XMap{1,-edge};
+    if ((depth == 4 && (at(355,309) || at(355,191))) || (depth == 6 && at(881,0))) return XMap{1,edge};
+    if (depth == 4 && (at(-525,191) || at(-525,74) || at(-525,75) || at(25,-189) || at(25,-171))) return XMap{};
+  } else if (kind == 2 || kind == 9) {
+    if (depth == 5 && at(355.5f,119)) return XMap{1,edge};
+    if (IsTrackHeaderPlate(x,y)) return UiPlacementMap(UiPlacement::kStretch, {-525,640}, scale, true);
+    if ((depth == 5 || depth == 7) && at(440,-156.5f)) {
+      const float stretch = 1 + 2 * edge / 880;
+      return XMap{stretch, -85 * (1 - stretch)};
+    }
+  }
+  return {};
 }
 
 inline bool IsTrackPanelDivider(float x, float y) {
@@ -560,6 +648,12 @@ struct PixelSpan {
   int32_t width = 0;
   bool operator==(const PixelSpan&) const = default;
 };
+
+inline PixelSpan UpgradePreviewViewport(float scale) {
+  const int32_t left = std::lround(115 / scale);
+  const int32_t right = 1280 - std::lround(285 / scale);
+  return {left, right - left};
+}
 
 inline PixelSpan PlaceUiViewportX(int32_t x, int32_t width, uint32_t base_x, uint32_t base_width,
                                   XMap map, float scale) {
