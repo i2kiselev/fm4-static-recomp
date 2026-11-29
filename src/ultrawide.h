@@ -357,10 +357,24 @@ inline bool IsFullPickerFade(const UiBox& box) {
          std::abs(box.y.lo + 361.0f) < 1.0f && std::abs(box.y.hi - 361.0f) < 1.0f;
 }
 
+inline bool IsTrackHeaderPlate(float x, float y) {
+  return std::abs(x + 582.5f) < 0.25f &&
+         (std::abs(y + 59.0f) < 0.25f || std::abs(y + 0.5f) < 0.25f || std::abs(y + 117.5f) < 0.25f);
+}
+
+inline bool IsTrackPanelDivider(float x, float y) {
+  return std::abs(x - 355.5f) < 0.25f && std::abs(y - 119.0f) < 0.25f;
+}
+
+inline XMap TrackPanelDividerMapY(float scale) {
+  const float stretch = 1.0f + (1.0f / scale - 1.0f) * 720.0f / 482.0f;
+  return {stretch, 119.0f * (1.0f - stretch)};
+}
+
 inline bool IsTrackLayoutDescriptionAnchor(bool quad, float x, float y) {
   const auto at = [=](float cx, float cy) { return std::abs(x - cx) < 0.25f && std::abs(y - cy) < 0.25f; };
-  // On layout select the caption, body, plate and underline are siblings of the full-width header.
-  return quad ? at(506.0f, 171.0f) || at(505.0f, 150.5f)
+  // The divider and description elements are siblings of the full-width header, not its value column.
+  return quad ? IsTrackPanelDivider(x, y) || at(506.0f, 171.0f) || at(505.0f, 150.5f)
               : at(370.0f, 171.0f) || at(369.0f, 139.0f);
 }
 

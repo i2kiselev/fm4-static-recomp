@@ -93,11 +93,23 @@ TEST_CASE("Track layout description stays in its right column independently of t
   using fm4_static_recomp::IsTrackLayoutDescriptionAnchor;
   CHECK(IsTrackLayoutDescriptionAnchor(false, 370, 171));
   CHECK(IsTrackLayoutDescriptionAnchor(false, 369, 139));
+  CHECK(IsTrackLayoutDescriptionAnchor(true, 355.5f, 119));
   CHECK(IsTrackLayoutDescriptionAnchor(true, 506, 171));
   CHECK(IsTrackLayoutDescriptionAnchor(true, 505, 150.5f));
   CHECK_FALSE(IsTrackLayoutDescriptionAnchor(true, 370, 171));
   CHECK_FALSE(IsTrackLayoutDescriptionAnchor(false, 15, -138));
   CHECK_FALSE(IsTrackLayoutDescriptionAnchor(true, 151, -138));
+}
+
+TEST_CASE("The taller track panel connects the header to the carousel without stretching its text", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const auto divider = TrackPanelDividerMapY(0.9f);
+  CHECK(divider(360) == Catch::Approx(400));
+  CHECK(divider(-122) == Catch::Approx(-162));
+  CHECK(IsTrackHeaderPlate(-582.5f, -0.5f));
+  CHECK(IsTrackHeaderPlate(-582.5f, -59));
+  CHECK(IsTrackHeaderPlate(-582.5f, -117.5f));
+  CHECK_FALSE(IsTrackHeaderPlate(355.5f, 119));
 }
 
 TEST_CASE("Only the extra full-height picker title fade is suppressed", "[ultrawide]") {

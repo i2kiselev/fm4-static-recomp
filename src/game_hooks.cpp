@@ -2175,11 +2175,16 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       native_picker_row = true;
     }
   }
-  if (!vertical && picker == FreePlayPicker::kTrack && (quad || kind == 5) &&
-      fm4_static_recomp::IsTrackLayoutDescriptionAnchor(quad, LoadGuestFloat(base, node + 0x6C),
-                                                       LoadGuestFloat(base, node + 0x70))) {
-    own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kRight, {}, scale));
-    placed = true;
+  if (picker == FreePlayPicker::kTrack && (quad || kind == 5)) {
+    const float x = LoadGuestFloat(base, node + 0x6C), y = LoadGuestFloat(base, node + 0x70);
+    if (fm4_static_recomp::IsTrackLayoutDescriptionAnchor(quad, x, y) ||
+        (vertical && quad && fm4_static_recomp::IsTrackHeaderPlate(x, y))) {
+      const auto column = vertical ? fm4_static_recomp::UiPlacementMapY(UiPlacement::kRight, {}, scale)
+                                   : fm4_static_recomp::UiPlacementMap(UiPlacement::kRight, {}, scale);
+      own = parent.map.Inverted().Then(vertical && quad && fm4_static_recomp::IsTrackPanelDivider(x, y)
+                                           ? fm4_static_recomp::TrackPanelDividerMapY(scale) : column);
+      placed = true;
+    }
   }
   if (kind == 5 && picker == FreePlayPicker::kManufacturer) {
     const float x = LoadGuestFloat(base, node + 0xAC), y = LoadGuestFloat(base, node + 0xB0);
@@ -2233,7 +2238,8 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     if (placement != UiPlacement::kUnknown && placement != UiPlacement::kContainer) {
       placed = true;
       const UiBox& box = scene.last[node];
-      own = vertical ? fm4_static_recomp::UiPlacementMapY(placement, box.y, scale, picker_layout)
+      own = vertical ? fm4_static_recomp::UiPlacementMapY(placement, box.y, scale,
+                                                          picker_layout && picker != FreePlayPicker::kTrack)
                      : fm4_static_recomp::UiPlacementMap(placement, box.x, scale, picker_layout);
     } else {
       PlaceUiChildren(base, scene, node, vertical);
