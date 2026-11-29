@@ -211,6 +211,9 @@ std::atomic<uint32_t> g_showroom_control{0};
 std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
+enum class CareerPage { kNone, kEventList, kWorldTour };
+std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
+std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
 std::atomic<bool> g_splash_layout{false};
 std::atomic<FreePlayPicker> g_picker_seen{FreePlayPicker::kNone};
 std::atomic<FreePlayPicker> g_picker_layout{FreePlayPicker::kNone};
@@ -797,7 +800,7 @@ void UpdateUltrawide() {
   showroom_view.Tick(seen == control, on && control != 0);
   const bool showroom = showroom_view.wide();
   static fm4_static_recomp::ShowroomOpening showroom_opening;
-  const bool loading_color = showroom_opening.Tick(on ? control : 0, seen);
+  const bool loading_showroom = showroom_opening.Tick(on ? control : 0, seen);
   const auto picker_seen = g_picker_seen.exchange(FreePlayPicker::kNone, std::memory_order_relaxed);
   static constexpr const char* kCarouselWide = "fm4_manufacturer_carousel_wide";
   static const bool has_carousel_clip = !rex::cvar::GetFlagByName(kCarouselWide).empty();
@@ -805,8 +808,11 @@ void UpdateUltrawide() {
   const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone : picker_seen;
   const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
   const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale > 1.0f;
-  const float requested = on && (splash || loading_color || showroom || picker != FreePlayPicker::kNone || race_view.wide())
+  const auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
+  const bool career_event = career_page != CareerPage::kNone && window_scale > 1.0f;
+  const float requested = on && (career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide())
                               ? window_scale : 1.0f;
+  g_career_event_layout.store(on && career_event ? career_page : CareerPage::kNone, std::memory_order_relaxed);
   g_splash_layout.store(on && splash, std::memory_order_relaxed);
   if (requested == 1.0f && applied == 1.0f) return;
   static const bool has_source_aspect = !rex::cvar::GetFlagByName("present_source_aspect").empty();
@@ -834,7 +840,7 @@ void UpdateUltrawide() {
   if ((applied == 1.0f) != (scale == 1.0f)) {
     REXLOG_INFO("Ultrawide: {} (x{:.3f})",
                 scale == 1.0f ? "16:9 screens" : splash ? "start screen / main menu"
-                : showroom || loading_color ? "Free Play showroom"
+                : career_event ? "Career events" : showroom || loading_showroom ? "frontend showroom"
                 : picker == FreePlayPicker::kCar ? "Free Play car picker"
                 : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker"
                 : picker == FreePlayPicker::kTrack ? "Free Play track picker" : "race view",
@@ -1044,18 +1050,30 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
   const uint32_t flow = frontend ? LoadGuestWord(base, frontend + 0x10) : 0;
-  if (flow != 5 && flow != 0) return;
+  static thread_local uint32_t home_scene = 0;
+  if (flow != 0 && flow != 5 && flow != 10 && flow != 16 && flow != 17) {
+    home_scene = 0;
+    return;
+  }
   const uint32_t sentinel = LoadGuestWord(base, r3.u32 + 0x20);
   uint32_t scene = 0;
+  bool splash = false;
   for (uint32_t node = LoadGuestWord(base, sentinel); node != sentinel;
        node = LoadGuestWord(base, node)) {
     const uint32_t candidate = LoadGuestWord(base, node + 8);
     if (base[candidate + 0x4D]) continue;
     scene = candidate;
-    if (flow == 0 && base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kSplashSceneVtable) {
-      g_splash_seen.store(true, std::memory_order_relaxed);
-    }
+    if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kSplashSceneVtable) splash = true;
   }
+  if (scene && base[scene + 0x4C] && (flow == 16 || flow == 17)) {
+    const auto table = LoadGuestWord(base, scene);
+    if (flow == 16 && table == fm4_guest::kCareerEventSelectVtable) g_career_event_seen.store(CareerPage::kEventList, std::memory_order_relaxed);
+    if (flow == 17 && table == fm4_guest::kWorldTourVtable) g_career_event_seen.store(CareerPage::kWorldTour, std::memory_order_relaxed);
+  }
+  // The flow changes before the outgoing Free Play or Play Career tile leaves the stack.
+  if (flow == 0) home_scene = splash ? scene : 0;
+  else if ((flow != 5 && flow != 10) || scene != home_scene || !splash) home_scene = 0;
+  if (home_scene) g_splash_seen.store(true, std::memory_order_relaxed);
   if (scene && flow == 5) {
     const auto picker = fm4_static_recomp::FreePlayPickerForScene(
         flow, LoadGuestWord(base, scene), fm4_guest::kCarPickerSceneVtable,
@@ -1072,8 +1090,8 @@ void Fm4ShowroomBackgroundMode(PPCRegister& r3, PPCRegister& r4) {
   FM4_HOOK_CENSUS();
   const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
-  const uint32_t control = frontend && r4.u32 == 7
-      ? fm4_static_recomp::FreePlayShowroomControl(LoadGuestWord(base, frontend + 0x10), r4.u32,
+  const uint32_t control = frontend && (r4.u32 == 7 || r4.u32 == 0)
+      ? fm4_static_recomp::FrontendShowroomControl(LoadGuestWord(base, frontend + 0x10), r4.u32,
                                                  LoadGuestWord(base, r3.u32 + 0xBC4))
       : 0;
   g_showroom_control.store(control, std::memory_order_relaxed);
@@ -2243,6 +2261,21 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       }
     }
   }
+  const auto career = g_career_event_layout.load(std::memory_order_relaxed);
+  if (!vertical && career == CareerPage::kEventList) {
+    const float x = LoadGuestFloat(base, node + 0x6C), y = LoadGuestFloat(base, node + 0x70);
+    if (const auto map = fm4_static_recomp::CareerEventMap(depth, kind, x, y, scale)) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
+    }
+  }
+  if (!vertical && career == CareerPage::kWorldTour) {
+    placed = true;
+    if (quad) {
+      const auto box = QuadBox(base, node);
+      if (!box.empty() && box.x.lo <= -639 && box.x.hi >= 639 && box.x.hi - box.x.lo <= 1282) own = {scale, 0};
+    }
+  }
   if (!vertical && g_splash_layout.load(std::memory_order_relaxed)) {
     placed = true;
     if (quad) {
@@ -2327,7 +2360,18 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
           LoadGuestFloat(base, placed->node + 0x6C), LoadGuestFloat(base, placed->node + 0x70))) {
     return true;
   }
-  return fm4_static_recomp::OffUiCanvasSpan(box, scale, wide_picker_row);
+  if (!fm4_static_recomp::OffUiCanvasSpan(box, scale, wide_picker_row)) return false;
+  if (!text && scale > 1 && span.hi >= -640 * scale && span.lo <= 640 * scale && g_career_event_layout.load(std::memory_order_relaxed) == CareerPage::kWorldTour) {
+    const auto mat = LoadGuestWord(base, element + 0x70);
+    const auto first = mat ? LoadGuestWord(base, mat + 0xDC) : 0;
+    if (first && first != LoadGuestWord(base, mat + 0xE0)) {
+      const auto res = LoadGuestWord(base, LoadGuestWord(base, first) + 0x110);
+      constexpr std::string_view dir = R"(game:\media\ui\textures\ui4\world_tour\wt-)";
+      if (res && LoadGuestWord(base, res + 0x80) >= dir.size() &&
+          std::memcmp(base + LoadGuestWord(base, res + 0x70), dir.data(), dir.size()) == 0) return false;
+    }
+  }
+  return true;
 }
 }  // namespace
 

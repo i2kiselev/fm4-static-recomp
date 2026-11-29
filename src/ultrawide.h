@@ -41,9 +41,9 @@ inline float VertPlusFov(float fov, float scale) {
   return 2.0f * std::atan(std::tan(0.5f * fov) / scale);
 }
 
-inline constexpr uint32_t FreePlayShowroomControl(uint32_t flow, uint32_t background_mode,
+inline constexpr uint32_t FrontendShowroomControl(uint32_t flow, uint32_t background_mode,
                                                   uint32_t control) {
-  return flow == 5 && background_mode == 7 ? control : 0;
+  return ((flow == 5 && background_mode == 7) || (flow == 10 && background_mode == 0)) ? control : 0;
 }
 
 enum class FreePlayPicker { kNone, kCar, kManufacturer, kTrack };
@@ -350,6 +350,24 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 }
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
+
+inline std::optional<XMap> CareerEventMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
+  const bool quad = kind == 2 || kind == 9;
+  const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };
+  // The calendar, its focus, and the poster/details form a single board; only the chrome reaches the edges.
+  if ((kind == 1 && depth == 4 && (at(-482, 162) || at(636, 311) || at(197, 171) ||
+                                    at(356, 307) || at(-371, -286))) ||
+      (depth == 5 && quad && (at(121.5f, 51) || at(332, 46)))) {
+    return XMap{};
+  } else if (quad && depth == 5 && at(88, -19.5f)) {
+    return UiPlacementMap(UiPlacement::kStretch, {151, 737}, scale);
+  } else if (quad && ((depth == 5 && (at(28.5f, 250) || at(28.5f, 191.5f) || at(28.5f, 308.5f))) ||
+                      (at(-582.5f, 35.5f) || at(-582.5f, 18) || at(-582.5f, 0.5f)))) {
+    return UiPlacementMap(UiPlacement::kStretch, {-525, 640}, scale, true);
+  }
+  if (depth == 4 && kind == 1 && at(1, 0)) return XMap{1, -(scale - 1) * kUiCanvasHalfWidth};
+  return {};
+}
 
 inline XMap SplashWorldMap(float scale) {
   const float overscan = 0.45f * (scale - 1.0f);

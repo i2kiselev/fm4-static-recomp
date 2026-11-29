@@ -37,12 +37,15 @@ TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[u
   }
 }
 
-TEST_CASE("Only the Free Play color showroom selects its background control", "[ultrawide]") {
-  using fm4_static_recomp::FreePlayShowroomControl;
-  CHECK(FreePlayShowroomControl(5, 7, 101) == 101);
-  CHECK(FreePlayShowroomControl(5, 3, 101) == 0);
-  CHECK(FreePlayShowroomControl(11, 6, 101) == 0);
-  CHECK(FreePlayShowroomControl(7, 7, 101) == 0);
+TEST_CASE("Career homespace and Free Play color showroom select their own background controls", "[ultrawide]") {
+  using fm4_static_recomp::FrontendShowroomControl;
+  CHECK(FrontendShowroomControl(5, 7, 101) == 101);
+  CHECK(FrontendShowroomControl(5, 3, 101) == 0);
+  CHECK(FrontendShowroomControl(10, 0, 101) == 101);
+  CHECK(FrontendShowroomControl(0, 0, 101) == 0);
+  CHECK(FrontendShowroomControl(10, 7, 101) == 0);
+  CHECK(FrontendShowroomControl(11, 6, 101) == 0);
+  CHECK(FrontendShowroomControl(7, 7, 101) == 0);
 }
 
 TEST_CASE("A showroom aspect applies only to its own fullscreen camera slot", "[ultrawide]") {
@@ -118,6 +121,23 @@ TEST_CASE("The title backdrop fills the window without stretching the car, promp
     CHECK(inset(0) > 0);
     CHECK(inset(1) == Catch::Approx(1));
     CHECK(SplashQuadMap({{-465, -217}, {-235, 137}}, scale).identity());
+  }
+}
+
+TEST_CASE("Career calendar and poster share one board while its plates reach both edges", "[ultrawide]") {
+  using fm4_static_recomp::CareerEventMap;
+  for (float scale : {1.0f, 1.3125f, 2.0f}) {
+    const float extra = 640 * (scale - 1);
+    for (const auto point : {std::pair{-482, 162}, {636, 311}, {197, 171}, {356, 307}, {-371, -286}}) {
+      REQUIRE(CareerEventMap(4, 1, point.first, point.second, scale).value().identity());
+    }
+    const auto credit = CareerEventMap(5, 2, 88, -19.5f, scale).value();
+    CHECK(credit(151) == Catch::Approx(151));
+    CHECK(credit(737) == Catch::Approx(737 + extra));
+    const auto header = CareerEventMap(5, 2, 28.5f, 250, scale).value();
+    CHECK(header(-525) == Catch::Approx(-525 - extra));
+    CHECK(header(640) == Catch::Approx(640 + extra));
+    CHECK_FALSE(CareerEventMap(3, 1, -482, 162, scale));
   }
 }
 
