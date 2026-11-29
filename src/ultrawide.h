@@ -392,6 +392,11 @@ inline XMap PickerCarouselMap(const UiBox& box, float scale) {
   const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
   const auto matches = [](float x, float expected) { return std::abs(x - expected) < 1.0f; };
   const float width = box.x.hi - box.x.lo;
+  if (matches(box.y.lo, -250.0f) && matches(box.y.hi, -127.0f) && std::abs(width - 1.0f) < 0.01f) {
+    // The wider canvas is still rasterized into the guest target; a stock hairline can miss every sample.
+    const float stroke = 2.0f * scale;
+    return {stroke, (box.x.lo + width * 0.5f) * (1.0f - stroke)};
+  }
   if (matches(box.y.lo, -250.0f) && matches(box.y.hi, -127.0f) && matches(width, 660.0f)) {
     const float stretch = 1.0f + edge / width;
     if (matches(box.x.hi, -85.0f)) return {stretch, box.x.hi * (1.0f - stretch)};

@@ -234,6 +234,16 @@ TEST_CASE("The carousel shade follows the new edges but stops at the selected ce
   CHECK(PickerCarouselMap({{-85.0f, 135.0f}, {-250.0f, -127.0f}}, 2.0f).identity());
 }
 
+TEST_CASE("Carousel separators cover a raster pixel without shifting their centers", "[ultrawide]") {
+  for (float scale : {1.0f, 1.241f, 1.3125f, 2.0f}) {
+    for (float left : {-526.0f, -306.0f, 355.0f, 575.0f}) {
+      const auto map = fm4_static_recomp::PickerCarouselMap({{left, left + 1}, {-250, -127}}, scale);
+      CHECK(map(left + 1) - map(left) == Catch::Approx(scale == 1.0f ? 1.0f : 2.0f * scale).margin(0.0002));
+      CHECK(map(left + 0.5f) == Catch::Approx(left + 0.5f));
+    }
+  }
+}
+
 TEST_CASE("The carousel progress thumb stays proportional through the widened track", "[ultrawide]") {
   using fm4_static_recomp::PickerCarouselMap;
   const XMap track = PickerCarouselMap({{-525.0f, 575.0f}, {-257.0f, -250.0f}}, 1.3125f);
