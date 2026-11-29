@@ -37,8 +37,11 @@ TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[u
   }
 }
 
-TEST_CASE("Career homespace and Free Play color showroom select their own background controls", "[ultrawide]") {
+TEST_CASE("Each frontend showroom selects only its fullscreen background control", "[ultrawide]") {
   using fm4_static_recomp::FrontendShowroomControl;
+  CHECK(FrontendShowroomControl(2, 15, 101) == 101);
+  CHECK(FrontendShowroomControl(2, 3, 101) == 0);
+  CHECK(FrontendShowroomControl(5, 15, 101) == 0);
   CHECK(FrontendShowroomControl(5, 7, 101) == 101);
   CHECK(FrontendShowroomControl(5, 3, 101) == 0);
   CHECK(FrontendShowroomControl(10, 0, 101) == 101);
@@ -46,6 +49,14 @@ TEST_CASE("Career homespace and Free Play color showroom select their own backgr
   CHECK(FrontendShowroomControl(10, 7, 101) == 0);
   CHECK(FrontendShowroomControl(11, 6, 101) == 0);
   CHECK(FrontendShowroomControl(7, 7, 101) == 0);
+}
+
+TEST_CASE("Autovista keeps off-centre thumbnails and locks but not the strip backing on the row", "[ultrawide]") {
+  using fm4_static_recomp::IsAutovistaTile;
+  CHECK(IsAutovistaTile({{905, 1125}, {-250, -127}}));
+  CHECK(IsAutovistaTile({{-840, -816}, {-215, -185}}));
+  CHECK_FALSE(IsAutovistaTile({{-525, 640}, {-250, -127}}));
+  CHECK_FALSE(IsAutovistaTile({{905, 1125}, {-126, 189}}));
 }
 
 TEST_CASE("A showroom aspect applies only to its own fullscreen camera slot", "[ultrawide]") {

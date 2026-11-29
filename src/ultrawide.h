@@ -43,10 +43,15 @@ inline float VertPlusFov(float fov, float scale) {
 
 inline constexpr uint32_t FrontendShowroomControl(uint32_t flow, uint32_t background_mode,
                                                   uint32_t control) {
-  return ((flow == 5 && background_mode == 7) || (flow == 10 && background_mode == 0)) ? control : 0;
+  return ((flow == 2 && background_mode == 15) || (flow == 5 && background_mode == 7) ||
+          (flow == 10 && background_mode == 0)) ? control : 0;
 }
 
-enum class FreePlayPicker { kNone, kCar, kManufacturer, kTrack };
+enum class FreePlayPicker { kNone, kCar, kManufacturer, kTrack, kAutovista };
+
+inline constexpr bool UsesCarPickerBackdrop(FreePlayPicker picker) {
+  return picker == FreePlayPicker::kCar || picker == FreePlayPicker::kAutovista;
+}
 
 inline constexpr bool PickerCarouselWide(FreePlayPicker picker, float scale, bool runtime_support) {
   return picker != FreePlayPicker::kNone && scale > 1.0f && runtime_support;
@@ -449,6 +454,11 @@ inline bool IsPickerTitleFade(FreePlayPicker picker, const UiBox& box, float loc
 inline bool IsTrackDividerOverlay(float x, float y, float z, float list_x, float list_y) {
   return std::abs(x) < 0.5f && std::abs(y) < 0.5f && std::abs(z - 10.0f) < 0.5f &&
          std::abs(list_x - 25.0f) < 0.5f && std::abs(list_y + 189.0f) < 0.5f;
+}
+
+inline bool IsAutovistaTile(const UiBox& box) {
+  return !box.empty() && box.y.lo >= -251.0f && box.y.hi <= -126.0f &&
+         box.x.hi - box.x.lo <= 221.0f;
 }
 
 inline XMap PickerCarouselMap(const UiBox& box, float scale) {

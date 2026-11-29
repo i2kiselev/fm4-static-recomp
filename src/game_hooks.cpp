@@ -208,6 +208,7 @@ std::atomic<float> g_view_aspect_scale{1.0f};
 std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
 std::atomic<uint32_t> g_showroom_control{0};
+std::atomic<bool> g_autovista_picker{false};
 std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
@@ -805,7 +806,8 @@ void UpdateUltrawide() {
   static constexpr const char* kCarouselWide = "fm4_manufacturer_carousel_wide";
   static const bool has_carousel_clip = !rex::cvar::GetFlagByName(kCarouselWide).empty();
   const bool unsupported = (picker_seen == FreePlayPicker::kManufacturer || picker_seen == FreePlayPicker::kTrack) && !has_carousel_clip;
-  const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone : picker_seen;
+  const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone
+                      : g_autovista_picker.load(std::memory_order_relaxed) ? FreePlayPicker::kAutovista : picker_seen;
   const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
   const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale > 1.0f;
   const auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
@@ -841,6 +843,7 @@ void UpdateUltrawide() {
     REXLOG_INFO("Ultrawide: {} (x{:.3f})",
                 scale == 1.0f ? "16:9 screens" : splash ? "start screen / main menu"
                 : career_event ? "Career events" : showroom || loading_showroom ? "frontend showroom"
+                : picker == FreePlayPicker::kAutovista ? "Autovista car picker"
                 : picker == FreePlayPicker::kCar ? "Free Play car picker"
                 : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker"
                 : picker == FreePlayPicker::kTrack ? "Free Play track picker" : "race view",
@@ -1090,10 +1093,10 @@ void Fm4ShowroomBackgroundMode(PPCRegister& r3, PPCRegister& r4) {
   FM4_HOOK_CENSUS();
   const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
-  const uint32_t control = frontend && (r4.u32 == 7 || r4.u32 == 0)
-      ? fm4_static_recomp::FrontendShowroomControl(LoadGuestWord(base, frontend + 0x10), r4.u32,
-                                                 LoadGuestWord(base, r3.u32 + 0xBC4))
-      : 0;
+  const uint32_t flow = frontend ? LoadGuestWord(base, frontend + 0x10) : 0;
+  g_autovista_picker.store(flow == 2 && r4.u32 == 3, std::memory_order_relaxed);
+  const uint32_t control = frontend && (r4.u32 == 7 || r4.u32 == 0 || r4.u32 == 15)
+      ? fm4_static_recomp::FrontendShowroomControl(flow, r4.u32, LoadGuestWord(base, r3.u32 + 0xBC4)) : 0;
   g_showroom_control.store(control, std::memory_order_relaxed);
 }
 
@@ -2002,7 +2005,7 @@ fm4_static_recomp::UiBox QuadBox(uint8_t* base, uint32_t node) {
 bool IsPickerBackdrop(const uint8_t* base, uint32_t texture, FreePlayPicker picker) {
   constexpr std::string_view kWarehouse = "game:\\media\\ui\\textures\\ui4\\buycar\\thumbnail_background.xds";
   constexpr std::string_view kSpotlight = "game:\\media\\ui\\textures\\ui4\\buycar\\manu_select_bg.xds";
-  const auto path = picker == FreePlayPicker::kCar ? kWarehouse : kSpotlight;
+  const auto path = UsesCarPickerBackdrop(picker) ? kWarehouse : kSpotlight;
   const uint32_t resource = LoadGuestWord(base, texture + 0x110);
   if (!resource || LoadGuestWord(base, resource + 0x80) != path.size()) return false;
   const uint32_t name = LoadGuestWord(base, resource + 0x70);
@@ -2223,6 +2226,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
+  if (!vertical && quad && picker == FreePlayPicker::kAutovista) {
+    auto box = QuadBox(base, node);
+    box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
+    if (fm4_static_recomp::IsAutovistaTile(box)) {
+      own = parent.map.Inverted();
+      native_picker_row = placed = true;
+    }
+  }
   if (quad && picker_layout && g_picker_carousel_wide.load(std::memory_order_relaxed)) {
     const float y = LoadGuestFloat(base, node + 0xB0);
     if (std::abs(y + 188.5f) < 1.0f || std::abs(y + 253.5f) < 1.0f) {
@@ -2245,7 +2256,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     if (!backdrop.geometry.identity()) {
       own = parent.map.Inverted().Then(backdrop.geometry);
       // The spotlight has an authored two-period mirror; a [0,1] clamp exposes its bright center.
-      if (picker == FreePlayPicker::kCar) texture = backdrop.texture;
+      if (UsesCarPickerBackdrop(picker)) texture = backdrop.texture;
       placed = true;
     }
   }
@@ -2382,7 +2393,7 @@ bool Fm4UltrawideUiDraw(PPCRegister& r4) {
 
 void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister& r31) {
   const bool splash = g_splash_layout.load(std::memory_order_relaxed);
-  if (!splash && g_picker_layout.load(std::memory_order_relaxed) != FreePlayPicker::kCar) return;
+  if (!splash && !UsesCarPickerBackdrop(g_picker_layout.load(std::memory_order_relaxed))) return;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   if (scale <= 1.0f) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
