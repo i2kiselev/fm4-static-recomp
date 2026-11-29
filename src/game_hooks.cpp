@@ -209,6 +209,7 @@ std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
 std::atomic<uint32_t> g_showroom_control{0};
 std::atomic<bool> g_autovista_picker{false};
+std::atomic<bool> g_autovista_walkaround{false};
 std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
@@ -1054,7 +1055,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
   const uint32_t flow = frontend ? LoadGuestWord(base, frontend + 0x10) : 0;
   static thread_local uint32_t home_scene = 0;
-  if (flow != 0 && flow != 5 && flow != 10 && flow != 16 && flow != 17) {
+  if (flow != 0 && flow != 2 && flow != 5 && flow != 10 && flow != 16 && flow != 17) {
     home_scene = 0;
     return;
   }
@@ -1073,9 +1074,9 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (flow == 16 && table == fm4_guest::kCareerEventSelectVtable) g_career_event_seen.store(CareerPage::kEventList, std::memory_order_relaxed);
     if (flow == 17 && table == fm4_guest::kWorldTourVtable) g_career_event_seen.store(CareerPage::kWorldTour, std::memory_order_relaxed);
   }
-  // The flow changes before the outgoing Free Play or Play Career tile leaves the stack.
+  // The flow changes before the outgoing main-menu tile leaves the stack.
   if (flow == 0) home_scene = splash ? scene : 0;
-  else if ((flow != 5 && flow != 10) || scene != home_scene || !splash) home_scene = 0;
+  else if ((flow != 2 && flow != 5 && flow != 10) || scene != home_scene || !splash) home_scene = 0;
   if (home_scene) g_splash_seen.store(true, std::memory_order_relaxed);
   if (scene && flow == 5) {
     const auto picker = fm4_static_recomp::FreePlayPickerForScene(
@@ -1095,6 +1096,7 @@ void Fm4ShowroomBackgroundMode(PPCRegister& r3, PPCRegister& r4) {
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
   const uint32_t flow = frontend ? LoadGuestWord(base, frontend + 0x10) : 0;
   g_autovista_picker.store(flow == 2 && r4.u32 == 3, std::memory_order_relaxed);
+  g_autovista_walkaround.store(flow == 2 && r4.u32 == 15, std::memory_order_relaxed);
   const uint32_t control = frontend && (r4.u32 == 7 || r4.u32 == 0 || r4.u32 == 15)
       ? fm4_static_recomp::FrontendShowroomControl(flow, r4.u32, LoadGuestWord(base, r3.u32 + 0xBC4)) : 0;
   g_showroom_control.store(control, std::memory_order_relaxed);
@@ -2280,6 +2282,25 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
+  if (g_autovista_walkaround.load(std::memory_order_relaxed)) {
+    // The world-space markers and animated diagrams share the camera's centre, not a menu edge.
+    placed = true;
+    if (kind == 1) {
+      own = fm4_static_recomp::AutovistaGroupMap(depth, LoadGuestFloat(base, node + 0x6C),
+                                                 LoadGuestFloat(base, node + 0x70), scale);
+    } else if (quad) {
+      const auto box = QuadBox(base, node);
+      if (!vertical && depth == 7 && std::abs(LoadGuestFloat(base, node + 0x6C) + 676) < 0.25f &&
+          std::abs(box.x.hi - box.x.lo - 1220) < 1) {
+        const float stretch = 1 + 2 * parent.map.offset / 1220;
+        own = {stretch, box.x.hi * (1 - stretch)};
+      }
+      if (!box.empty() && std::abs(box.x.lo + 640) <= 1 && std::abs(box.x.hi - 640) <= 1) {
+        if (!vertical) own = {scale, 0};
+        else if (box.y.lo <= -359 && box.y.hi >= 359) own = {1 / scale, 0};
+      }
+    }
+  }
   if (!vertical && career == CareerPage::kWorldTour) {
     placed = true;
     if (quad) {
@@ -2467,7 +2488,9 @@ void Fm4UltrawideUiViewportQuery(PPCRegister& r1, PPCRegister& r31) {
 void Fm4UltrawideUiViewport(PPCRegister& r3, PPCRegister& r28, PPCRegister& r31) {
   UiViewportQuery& query = t_ui_viewport_query;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
-  if (query.element == r31.u32 && query.scale == scale && scale != 1.0f) {
+  // Autovista also uses this query to cut UV rectangles from its 1280x720 infographic texture.
+  const bool authored = g_autovista_walkaround.load(std::memory_order_relaxed) && query.map.identity();
+  if (!authored && query.element == r31.u32 && query.scale == scale && scale != 1.0f) {
     uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
     const bool vertical = scale < 1.0f;
     const uint32_t offset = vertical ? 4 : 0;

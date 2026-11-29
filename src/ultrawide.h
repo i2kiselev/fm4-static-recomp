@@ -356,6 +356,18 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
 
+inline XMap AutovistaGroupMap(uint32_t depth, float x, float y, float scale) {
+  const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };
+  if (scale < 1.0f) {
+    if (depth == 4 && (at(0, -359) || at(0, -360))) return {1, (1 - 1 / scale) * kUiCanvasHalfHeight};
+    return {};
+  }
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (depth == 4 && (at(-535, 180) || at(-505, -313) || at(-640, 360))) return {1, -edge};
+  if (depth == 6 && (at(558, 46) || at(640, 66))) return {1, edge};
+  return {};
+}
+
 inline std::optional<XMap> CareerEventMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
   const bool quad = kind == 2 || kind == 9;
   const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };

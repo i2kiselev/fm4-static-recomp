@@ -59,6 +59,15 @@ TEST_CASE("Autovista keeps off-centre thumbnails and locks but not the strip bac
   CHECK_FALSE(IsAutovistaTile({{905, 1125}, {-126, 189}}));
 }
 
+TEST_CASE("Autovista anchors its sidebar and controls without moving world overlays", "[ultrawide]") {
+  using fm4_static_recomp::AutovistaGroupMap;
+  CHECK(AutovistaGroupMap(4, -535, 180, 2)(0) == -640);
+  CHECK(AutovistaGroupMap(6, 558, 46, 2)(0) == 640);
+  CHECK(AutovistaGroupMap(4, 0, -359, 0.9f)(0) == Catch::Approx(-40));
+  CHECK(AutovistaGroupMap(5, 409, -213, 2).identity());
+  CHECK(AutovistaGroupMap(4, -535, 180, 1).identity());
+}
+
 TEST_CASE("A showroom aspect applies only to its own fullscreen camera slot", "[ultrawide]") {
   using fm4_static_recomp::IsShowroomAspectSlot;
   CHECK(IsShowroomAspectSlot(101, 101, 0, 0, 1280, 720, 0));
