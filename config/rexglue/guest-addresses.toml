@@ -24,6 +24,7 @@ kRaceVisibilityAspectReturn = 0x822CAE8C
 
 # Guest data the hooks read.
 [data]
+kCareerMainMenuVtable = 0x8203E384
 kMyProfileSceneVtable = 0x8203E4C4
 kProfileControllerVtable = 0x82027724
 kProfileHudVtable = 0x8202507C

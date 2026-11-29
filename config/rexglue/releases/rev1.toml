@@ -233,6 +233,8 @@ image = "rev1"
 0x8204CBDC = { at = 0x8204D21C, references = 1 }
 # ForzaUI::CMyProfile primary RTTI and two code references in both images.
 0x8203E4C4 = { at = 0x8203EB04, references = 2 }
+# CMainMenu primary vtable
+0x8203E384 = { at = 0x8203E9C4, references = 1 }
 # Profile option pages replace CMyProfile on the scene stack; primary RTTI in both images.
 0x82027724 = { at = 0x82027F44, references = 2 }
 0x8202507C = { at = 0x820255CC, references = 2 }

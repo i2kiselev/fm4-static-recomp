@@ -208,12 +208,14 @@ std::atomic<float> g_view_aspect_scale{1.0f};
 std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
 std::atomic<uint32_t> g_showroom_control{0};
+std::atomic<uint32_t> g_showroom_background{0};
 std::atomic<bool> g_autovista_picker{false};
 std::atomic<bool> g_autovista_walkaround{false};
 std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
-enum class CareerPage { kNone, kEventList, kWorldTour, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop };
+enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop };
+std::atomic<CareerPage> g_paint_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
 std::atomic<bool> g_splash_layout{false};
@@ -811,7 +813,8 @@ void UpdateUltrawide() {
                       : g_autovista_picker.load(std::memory_order_relaxed) ? FreePlayPicker::kAutovista : picker_seen;
   const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
   const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale > 1.0f;
-  const auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
+  auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
+  if (career_page == CareerPage::kNone) career_page = g_paint_navigation.load(std::memory_order_relaxed);
   const bool career_event = career_page != CareerPage::kNone && window_scale > 1.0f;
   const float requested = on && (career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide())
                               ? window_scale : 1.0f;
@@ -1061,21 +1064,37 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   static thread_local bool profile_on_stack = false;
   if (!profile_on_stack && flow != 0 && flow != 2 && flow != 5 && !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
+    g_paint_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
     return;
   }
   const uint32_t sentinel = LoadGuestWord(base, r3.u32 + 0x20);
   uint32_t scene = 0, previous_scene = 0;
   bool splash = false;
   uint32_t profile = 0;
+  const uint32_t background = g_showroom_background.load(std::memory_order_relaxed);
+  auto paint_page = flow == 12 ? CareerPage::kWorkshop : CareerPage::kNone;
   for (uint32_t node = LoadGuestWord(base, sentinel); node != sentinel;
        node = LoadGuestWord(base, node)) {
     const uint32_t candidate = LoadGuestWord(base, node + 8);
     if (base[candidate + 0x4D]) continue;
+    if ((flow == 10 || flow == 12) && candidate == background) {
+      // Back can restore the background mode before the guest changes its flow.
+      const auto control = fm4_static_recomp::FrontendShowroomControl(flow, LoadGuestWord(base, candidate + 0xBC8),
+                                                                      LoadGuestWord(base, candidate + 0xBC4));
+      g_showroom_control.store(control, std::memory_order_relaxed);
+    }
+    const auto table = LoadGuestWord(base, candidate);
+    if (flow == 12 && table == fm4_guest::kPaintMenuVtable) paint_page = CareerPage::kWorkshopPicker;
+    if (flow == 10 && table == fm4_guest::kCareerMainMenuVtable) paint_page = CareerPage::kCareerMenu;
+    if (flow == 10 && (table == fm4_guest::kLiveryCatalogVtable || table == fm4_guest::kLoadSaveLiveryVtable ||
+                       table == fm4_guest::kLoadSaveLiveryGroupVtable)) paint_page = CareerPage::kWorkshop;
     previous_scene = scene;
     scene = candidate;
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kSplashSceneVtable) splash = true;
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kMyProfileSceneVtable) profile = candidate;
   }
+  // The presenter can tick without a scene update while Paint loads or the Career camera cuts.
+  g_paint_navigation.store(paint_page, std::memory_order_relaxed);
   if (flow >= 10 && flow <= 15 && scene && base[scene + 0x4C]) {
     constexpr std::array workshop_scenes{
         fm4_guest::kUpgradeShopVtable, fm4_guest::kQuickUpgradeVtable, fm4_guest::kTuneMenuVtable,
@@ -1141,6 +1160,7 @@ void Fm4ShowroomBackgroundMode(PPCRegister& r3, PPCRegister& r4) {
   const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
   const uint32_t flow = frontend ? LoadGuestWord(base, frontend + 0x10) : 0;
+  g_showroom_background.store(r3.u32, std::memory_order_relaxed);
   g_autovista_picker.store(flow == 2 && r4.u32 == 3, std::memory_order_relaxed);
   g_autovista_walkaround.store(flow == 2 && r4.u32 == 15, std::memory_order_relaxed);
   const uint32_t control = fm4_static_recomp::FrontendShowroomControl(flow, r4.u32, LoadGuestWord(base, r3.u32 + 0xBC4));
@@ -2303,7 +2323,8 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       }
     }
   }
-  if (quad && !vertical && picker_layout && UiElementTextureMatches(
+  const bool workshop = workshop_picker || career == CareerPage::kWorkshop;
+  if (quad && !vertical && (picker_layout || workshop) && UiElementTextureMatches(
           base, LoadGuestWord(base, node), UsesCarPickerBackdrop(picker) ? kPickerWarehouse : kPickerSpotlight)) {
     const auto span = QuadBox(base, node).x;
     // The stats cover the rightmost 285 units. Keep four underneath to hide the texture's dark edge.
@@ -2316,7 +2337,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
-  if (!vertical && quad && (picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) &&
+  if (!vertical && quad && (workshop || picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) &&
       std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
     auto box = QuadBox(base, node);
     if (!box.empty()) {
