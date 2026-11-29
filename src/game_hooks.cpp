@@ -789,7 +789,7 @@ void UpdateUltrawide() {
   static fm4_static_recomp::WideViewSwitch race_view, showroom_view;
   static float applied = 1.0f;
   static std::string letterbox;
-  const bool on = REXCVAR_GET(fm4_ultrawide);
+  const bool on = REXCVAR_GET(fm4_ultrawide) && !fm4_static_recomp::NativeMoviePlaying();
   g_ui_tick.fetch_add(1, std::memory_order_relaxed);
   race_view.Tick(g_race_view_seen.exchange(false, std::memory_order_relaxed) && on);
   const uint32_t seen = g_showroom_view_seen.exchange(0, std::memory_order_relaxed);
@@ -1443,12 +1443,12 @@ void Fm4MusicStreamPlaying(PPCRegister& r31, PPCRegister& r3) {
 
 void Fm4MusicMovieStarted(PPCRegister& r31) {
   FM4_HOOK_CENSUS();
-  fm4_static_recomp::SetCustomMusicMoviePlaying(r31.u32, true);
+  fm4_static_recomp::SetNativeMoviePlaying(r31.u32, true);
 }
 
 void Fm4MusicMovieStopped(PPCRegister& r31) {
   FM4_HOOK_CENSUS();
-  fm4_static_recomp::SetCustomMusicMoviePlaying(r31.u32, false);
+  fm4_static_recomp::SetNativeMoviePlaying(r31.u32, false);
 }
 
 void Fm4MainLoopSession(PPCRegister& r11) {
