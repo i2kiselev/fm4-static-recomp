@@ -214,6 +214,7 @@ std::atomic<bool> g_autovista_walkaround{false};
 std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
+std::atomic<bool> g_replay_theater{false};
 enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop };
 std::atomic<CareerPage> g_paint_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
@@ -816,7 +817,9 @@ void UpdateUltrawide() {
   auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
   if (career_page == CareerPage::kNone) career_page = g_paint_navigation.load(std::memory_order_relaxed);
   const bool career_event = career_page != CareerPage::kNone && window_scale > 1.0f;
-  const float requested = on && (career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide())
+  // Replay Theater drops the Profile scene before the first replay camera submits a view.
+  const bool replay_theater = window_scale > 1.0f && g_replay_theater.load(std::memory_order_relaxed);
+  const float requested = on && (replay_theater || career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide())
                               ? window_scale : 1.0f;
   g_career_event_layout.store(on && career_event ? career_page : CareerPage::kNone, std::memory_order_relaxed);
   g_splash_layout.store(on && splash, std::memory_order_relaxed);
@@ -1060,6 +1063,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
   const uint32_t flow = frontend ? LoadGuestWord(base, frontend + 0x10) : 0;
+  g_replay_theater.store(flow == 24, std::memory_order_relaxed);
   static thread_local uint32_t home_scene = 0;
   static thread_local bool profile_on_stack = false;
   if (!profile_on_stack && flow != 0 && flow != 2 && flow != 5 && !(flow >= 10 && flow <= 17)) {
@@ -2359,9 +2363,13 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     } else if (kind == 1) {
       own = fm4_static_recomp::ProfileGroupMap(depth, x, y, scale);
     } else if (quad) {
-      const auto span = QuadBox(base, node).x;
-      const fm4_static_recomp::XSpan stock{parent.map.Inverse(span.lo), parent.map.Inverse(span.hi)};
-      if (depth == 5 && std::abs(stock.hi - stock.lo - 1165) < 1.0f &&
+      const auto bounds = QuadBox(base, node);
+      const fm4_static_recomp::XSpan stock{parent.map.Inverse(bounds.x.lo), parent.map.Inverse(bounds.x.hi)};
+      if (career == CareerPage::kProfile && depth == 4 && std::abs(stock.hi - stock.lo - 1280) < 1 &&
+          std::abs(bounds.y.lo + 361) < 1 && std::abs(bounds.y.hi - 361) < 1) {
+        // The entrance fade is centered on the detail panel rather than the canvas.
+        own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, -scale * (stock.lo + stock.hi) / 2});
+      } else if (depth == 5 && std::abs(stock.hi - stock.lo - 1165) < 1.0f &&
           UiElementTextureMatches(base, LoadGuestWord(base, node), kPickerWarehouse)) {
         const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(stock, scale);
         own = parent.map.Inverted().Then(backdrop.geometry);
