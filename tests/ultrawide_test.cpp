@@ -196,15 +196,20 @@ TEST_CASE("Calendar and details use their columns without stretching tiles or po
     const float extra = 640 * (scale - 1);
     const auto grid = CareerEventMap(4, 1, -482, 162, scale).value();
     const auto poster = CareerEventMap(4, 1, 197, 171, scale).value();
-    CHECK(grid.scale == 1);
+    const float zoom = scale == 1 ? 1.f : 1.2f;
+    CHECK(grid.scale == Catch::Approx(zoom));
     CHECK(poster.scale == 1);
     const float spread = fm4_static_recomp::CalendarColumnSpread(scale);
-    CHECK(poster(0) - grid(0) - spread == Catch::Approx(extra + grid(0)));
-    CHECK(extra + grid(0) == Catch::Approx(extra - poster(0)));
-    CHECK(CareerEventMap(5, 5, -135, 186, scale)->offset == grid.offset);
+    const auto divider = CareerEventMap(5, 2, 121.5f, 51, scale).value();
+    CHECK(divider(151) == Catch::Approx(151 + extra));
+    if (scale > 1) {
+      CHECK(poster(362) == Catch::Approx((divider(151) + 640 + extra) / 2));
+      CHECK(grid(-512) - (-525 - extra) == Catch::Approx(divider(151) - grid(132 + spread)));
+    }
+    CHECK(CareerEventMap(5, 5, -135, 186, scale)->operator()(-512) == Catch::Approx(grid(-512)));
     CHECK(CareerEventMap(4, 1, -371, -286, scale)->offset == poster.offset);
     const auto credit = CareerEventMap(5, 2, 88, -19.5f, scale).value();
-    CHECK(credit(151) == Catch::Approx(poster(151)));
+    CHECK(credit(151) == Catch::Approx(divider(151)));
     CHECK(credit(737) == Catch::Approx(737 + extra));
     const auto header = CareerEventMap(5, 2, 28.5f, 250, scale).value();
     CHECK(header(-525) == Catch::Approx(-525 - extra));

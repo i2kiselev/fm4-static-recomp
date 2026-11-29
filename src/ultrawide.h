@@ -431,22 +431,27 @@ inline float CalendarColumnSpread(float scale) {
   return std::min(250.0f, (scale - 1) * kUiCanvasHalfWidth * (2.0f / 3));
 }
 
+inline float CalendarZoom(float scale) {
+  return 1 + std::clamp((scale - 1) * 0.64f, 0.f, 0.2f);
+}
+
 inline std::optional<XMap> CareerEventMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
   const bool quad = kind == 2 || kind == 9;
   const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };
   const float extra = (scale - 1) * kUiCanvasHalfWidth;
-  // Share the space not used by columns between the two outer margins and the gutter.
-  const float spread = CalendarColumnSpread(scale);
-  const float details = (extra + spread) / 3, grid = -details;
-  if ((kind == 1 && depth == 4 && (at(-482, 162) || at(636, 311))) ||
-      (kind == 5 && depth == 5 && at(-135, 186))) {
-    return XMap{1, grid};
-  } else if ((kind == 1 && depth == 4 && (at(197, 171) || at(356, 307) || at(-371, -286))) ||
-             (depth == 5 && quad && (at(121.5f, 51) || at(332, 46)))) {
-    return XMap{1, details};
-  } else if (quad && depth == 5 && at(88, -19.5f)) {
-    const float factor = 1 + (extra - details) / (737 - 151);
-    return XMap{factor, details + 151 * (1 - factor)};
+  const float zoom = CalendarZoom(scale), progress = (zoom - 1) / 0.2f;
+  // The tile bounds are [-512, 132] before column spacing; the pane runs from -525 to 151.
+  const XMap grid{zoom, -190 + 3 * progress - zoom * (-190 + CalendarColumnSpread(scale) / 2)};
+  if (kind == 1 && depth == 4 && at(-482, 162)) return grid;
+  if ((kind == 1 && depth == 4 && at(636, 311)) || (kind == 5 && depth == 5 && at(-135, 186))) {
+    return XMap{1, grid(-512) + 512};
+  } else if ((kind == 1 && depth == 4 && (at(197, 171) || at(-371, -286))) ||
+             (depth == 5 && quad && at(332, 46))) {
+    // The poster center is 362; the center between the divider and the right edge is 395.5.
+    return XMap{1, extra + 33.5f * progress};
+  } else if ((kind == 1 && depth == 4 && at(356, 307)) ||
+             (quad && depth == 5 && (at(121.5f, 51) || at(88, -19.5f)))) {
+    return XMap{1, extra};
   } else if (quad && ((depth == 5 && (at(28.5f, 250) || at(28.5f, 191.5f) || at(28.5f, 308.5f))) ||
                       (at(-582.5f, 35.5f) || at(-582.5f, 18) || at(-582.5f, 0.5f)))) {
     return UiPlacementMap(UiPlacement::kStretch, {-525, 640}, scale, true);

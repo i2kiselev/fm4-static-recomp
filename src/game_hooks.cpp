@@ -2362,9 +2362,17 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         std::abs(LoadGuestFloat(base, parent.node + 0x6C) + 20) < 0.25f &&
         std::abs(LoadGuestFloat(base, parent.node + 0x70) - 3) < 0.25f) {
       const float stock_x = parent.map.Inverse(LoadGuestFloat(base, node + 0xAC));
-      own = {1, fm4_static_recomp::CalendarColumnSpread(scale) * std::clamp((stock_x + 502) / 624, 0.f, 1.f)};
+      own = {1, parent.map.scale * fm4_static_recomp::CalendarColumnSpread(scale) * std::clamp((stock_x + 502) / 624, 0.f, 1.f)};
       placed = true;
     } else if (const auto map = fm4_static_recomp::CareerEventMap(depth, kind, x, y, scale)) {
+      const bool description = depth == 5 && kind == 5 && std::abs(x + 135) < 0.25f && std::abs(y - 186) < 0.25f;
+      if ((kind == 1 && map->scale > 1) || description) {
+        const float zoom = fm4_static_recomp::CalendarZoom(scale);
+        const fm4_static_recomp::XMap row = description ? fm4_static_recomp::XMap{1, -280 * (zoom - 1)}
+                                                        : fm4_static_recomp::XMap{zoom, 180 * (1 - zoom)};
+        MapUiMatrix(base, node + 0x7C, row, true);
+        MapUiMatrix(base, pushed, row, true);
+      }
       own = parent.map.Inverted().Then(*map);
       placed = true;
     }
