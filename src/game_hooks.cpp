@@ -2246,10 +2246,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     placed = true;
     if (quad) {
       const auto box = QuadBox(base, node);
-      own = fm4_static_recomp::SplashQuadMap(box, scale);
+      const auto last = g_ui.last_elements.find(LoadGuestWord(base, node));
+      const float previous = last != g_ui.last_elements.end() && last->second.node == node ? last->second.map.scale : 1.0f;
+      own = fm4_static_recomp::SplashQuadMap(box, scale, previous);
+      if (fm4_static_recomp::IsSplashImage(box)) texture = fm4_static_recomp::SplashImageTextureMap();
       if (fm4_static_recomp::IsFullPickerFade(box)) {
-        // Keep the map artwork proportional and its horizon below the menu cards.
-        const fm4_static_recomp::XMap cover_y{scale, (scale - 1.0f) * 90.0f};
+        own = fm4_static_recomp::SplashWorldMap(scale);
+        // Cover from the left edge, preserving the map proportions and its horizon below the cards.
+        const fm4_static_recomp::XMap cover_y{own.scale, (own.scale - 1.0f) * 90.0f};
         MapUiMatrix(base, node + 0x7C, cover_y, true);
         MapUiMatrix(base, pushed, cover_y, true);
       }
@@ -2334,17 +2338,16 @@ bool Fm4UltrawideUiDraw(PPCRegister& r4) {
 }
 
 void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister& r31) {
-  const auto picker = g_picker_layout.load(std::memory_order_relaxed);
-  if (picker != FreePlayPicker::kCar) return;
+  const bool splash = g_splash_layout.load(std::memory_order_relaxed);
+  if (!splash && g_picker_layout.load(std::memory_order_relaxed) != FreePlayPicker::kCar) return;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   if (scale <= 1.0f) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
-  if (!IsPickerBackdrop(base, r31.u32, picker)) return;
+  if (!splash && !IsPickerBackdrop(base, r31.u32, FreePlayPicker::kCar)) return;
   const auto placed = FindPlacedUiElement(r27.u32, scale);
   if (!placed || placed->texture.identity()) return;
   FM4_HOOK_CENSUS();
-  // Keep the authored horizontal crop; crop vertically to fill without reflecting the warehouse.
-  MapUiMatrix(base, r1.u32 + 0x130, placed->texture, true);
+  MapUiMatrix(base, r1.u32 + 0x130, placed->texture, !splash);
 }
 
 // The UI text draw (Rev 1 822FA110, before its prologue): the same for the measured text bounds.

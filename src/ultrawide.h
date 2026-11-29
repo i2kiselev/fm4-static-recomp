@@ -352,12 +352,36 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
 
-inline XMap SplashQuadMap(const UiBox& box, float scale) {
+inline XMap SplashWorldMap(float scale) {
+  const float overscan = 0.45f * (scale - 1.0f);
+  return {scale + overscan, overscan * kUiCanvasHalfWidth};
+}
+
+inline bool IsSplashImage(const UiBox& box) {
+  return !box.empty() && std::abs(box.x.hi - 640.0f) < 1 && std::abs(box.x.lo + 9.0f) < 1 &&
+         std::abs(box.y.lo + 360.0f) < 1 && std::abs(box.y.hi - 360.0f) < 1;
+}
+
+inline XMap SplashImageTextureMap() {
+  // The exposed left edge samples the opposite side of the wrapped car artwork.
+  constexpr float inset = 2.0f / 649.0f;
+  return {1.0f - inset, inset};
+}
+
+inline XMap SplashQuadMap(const UiBox& box, float scale, float previous_scale = 1.0f) {
   if (scale <= 1.0f || box.empty()) return {};
   if (box.x.lo <= -639 && box.x.hi >= 639 && box.y.lo <= -359 && box.y.hi >= 359) return {scale, 0};
   const float extra = (scale - 1.0f) * kUiCanvasHalfWidth;
-  if (std::abs(box.x.hi - 640.0f) < 1 && std::abs(box.x.lo + 9.0f) < 1 &&
-      std::abs(box.y.lo + 360.0f) < 1 && std::abs(box.y.hi - 360.0f) < 1) return {1, extra};
+  if (IsSplashImage(box)) return {1, extra};
+  const float width = box.x.hi - box.x.lo;
+  if (std::abs(width - 1280) < 2 && std::abs(box.y.lo + 239) < 2 && std::abs(box.y.hi + 237) < 2) {
+    // The prompt's layout centers the rail using its previous rendered width. Undo that feedback.
+    const float start = box.x.lo - 0.5f * width * (1.0f - previous_scale);
+    if (start < -160 && start > -400) {
+      const float factor = (extra + 294.0f - start) / width;
+      return {factor, start - factor * box.x.lo};
+    }
+  }
   return {};
 }
 
