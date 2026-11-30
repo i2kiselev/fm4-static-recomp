@@ -856,7 +856,7 @@ void UpdateUltrawide() {
                 : picker == FreePlayPicker::kAutovista ? "Autovista car picker"
                 : picker == FreePlayPicker::kCar ? "Free Play car picker"
                 : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker"
-                : picker == FreePlayPicker::kTrack ? "Free Play track picker" : "race view",
+                : picker == FreePlayPicker::kTrack ? "track picker" : "race view",
                 scale);
   }
   applied = scale;
@@ -1066,7 +1066,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   g_replay_theater.store(flow == 24, std::memory_order_relaxed);
   static thread_local uint32_t home_scene = 0;
   static thread_local bool profile_on_stack = false;
-  if (!profile_on_stack && flow != 0 && flow != 2 && flow != 5 && !(flow >= 10 && flow <= 17)) {
+  const bool race_picker_flow = flow == 5 || flow == fm4_static_recomp::kTestDriveFlow;
+  if (!profile_on_stack && flow != 0 && flow != 2 && !race_picker_flow && !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
     g_paint_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
     return;
@@ -1140,13 +1141,13 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   if (flow == 0) home_scene = splash ? scene : 0;
   else if ((flow != 2 && flow != 5 && flow != 10) || scene != home_scene || !splash) home_scene = 0;
   if (home_scene) g_splash_seen.store(true, std::memory_order_relaxed);
-  if (scene && (flow == 5 || flow == 10 || flow == 11)) {
+  if (scene && (race_picker_flow || flow == 10 || flow == 11)) {
     // The action sheet leaves My Cars visible underneath. Its own scene has no carousel rows.
     if (flow == 10 && previous_scene && LoadGuestWord(base, scene) == fm4_guest::kPopupMenuSceneVtable &&
         LoadGuestWord(base, previous_scene) == fm4_guest::kMyCarsSceneVtable) scene = previous_scene;
     const uint32_t table = LoadGuestWord(base, scene);
     const bool initialized = base[scene + 0x4C] != 0;
-    const auto picker = flow == 5 ? fm4_static_recomp::FreePlayPickerForScene(
+    const auto picker = race_picker_flow ? fm4_static_recomp::RacePickerForScene(
         flow, table, fm4_guest::kCarPickerSceneVtable, fm4_guest::kManufacturerPickerSceneVtable,
         fm4_guest::kTrackPickerSceneVtable, fm4_guest::kEnvironmentPickerSceneVtable, initialized)
         : fm4_static_recomp::CareerCarsPickerForScene(

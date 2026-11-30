@@ -263,19 +263,30 @@ TEST_CASE("Track divider overlay retains its native origin under the list", "[ul
 
 TEST_CASE("Only initialized Free Play pickers adapt with their own layouts", "[ultrawide]") {
   using fm4_static_recomp::FreePlayPicker;
-  using fm4_static_recomp::FreePlayPickerForScene;
-  CHECK(FreePlayPickerForScene(5, 101, 101, 102, 104, 105, true) == FreePlayPicker::kCar);
-  CHECK(FreePlayPickerForScene(5, 102, 101, 102, 104, 105, true) == FreePlayPicker::kManufacturer);
-  CHECK(FreePlayPickerForScene(5, 101, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(5, 102, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(5, 105, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
-  CHECK(FreePlayPickerForScene(5, 105, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(11, 105, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(5, 103, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(5, 104, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
-  CHECK(FreePlayPickerForScene(5, 104, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(11, 104, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
-  CHECK(FreePlayPickerForScene(11, 102, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  using fm4_static_recomp::RacePickerForScene;
+  CHECK(RacePickerForScene(5, 101, 101, 102, 104, 105, true) == FreePlayPicker::kCar);
+  CHECK(RacePickerForScene(5, 102, 101, 102, 104, 105, true) == FreePlayPicker::kManufacturer);
+  CHECK(RacePickerForScene(5, 101, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(5, 102, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(5, 105, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(RacePickerForScene(5, 105, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(11, 105, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(5, 103, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(5, 104, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(RacePickerForScene(5, 104, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(11, 104, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(11, 102, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+}
+
+TEST_CASE("Test Drive shares only the initialized environment and track layout pickers", "[ultrawide]") {
+  using fm4_static_recomp::FreePlayPicker;
+  using fm4_static_recomp::RacePickerForScene;
+  CHECK(RacePickerForScene(22, 105, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(RacePickerForScene(22, 104, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(RacePickerForScene(22, 105, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(22, 101, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(22, 102, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(22, 103, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
 }
 
 TEST_CASE("Career car pickers share the matching native carousel only", "[ultrawide]") {

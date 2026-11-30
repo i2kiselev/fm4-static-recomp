@@ -59,13 +59,17 @@ inline constexpr bool PickerCarouselWide(FreePlayPicker picker, float scale, boo
   return picker != FreePlayPicker::kNone && scale > 1.0f && runtime_support;
 }
 
-inline constexpr FreePlayPicker FreePlayPickerForScene(uint32_t flow, uint32_t scene_vtable,
-                                                       uint32_t car_vtable, uint32_t manufacturer_vtable,
-                                                       uint32_t track_vtable, uint32_t environment_vtable,
-                                                       bool initialized) {
-  if (flow != 5 || !initialized) return FreePlayPicker::kNone;
+inline constexpr uint32_t kTestDriveFlow = 22;
+
+inline constexpr FreePlayPicker RacePickerForScene(uint32_t flow, uint32_t scene_vtable,
+                                                   uint32_t car_vtable, uint32_t manufacturer_vtable,
+                                                   uint32_t track_vtable, uint32_t environment_vtable,
+                                                   bool initialized) {
+  if (!initialized) return FreePlayPicker::kNone;
+  if ((flow == 5 || flow == kTestDriveFlow) &&
+      (scene_vtable == track_vtable || scene_vtable == environment_vtable)) return FreePlayPicker::kTrack;
+  if (flow != 5) return FreePlayPicker::kNone;
   if (scene_vtable == car_vtable) return FreePlayPicker::kCar;
-  if (scene_vtable == track_vtable || scene_vtable == environment_vtable) return FreePlayPicker::kTrack;
   if (scene_vtable == manufacturer_vtable) return FreePlayPicker::kManufacturer;
   return FreePlayPicker::kNone;
 }
