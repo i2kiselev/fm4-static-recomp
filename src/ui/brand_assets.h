@@ -33,33 +33,52 @@ inline constexpr Member kMembers[] = {
     {"122_f_trk_locselect.bgf", 51149, 0x3463fa17, 69953, 0x1de75c97, detail::kEnvironmentBGFRecipeBytes, detail::kEnvironmentBGFRecipe},
     {"122_f_trk_locselect.bsg", 18774, 0xe8b8faf4, 27258, 0x6e573b77, detail::kEnvironmentBSGRecipeBytes, detail::kEnvironmentBSGRecipe, "122_f_trk_locselect.bgf"},
     {"122_f_trk_locselect.fbf", 100245, 0xacd26b2f, 122199, 0x6d9c3da5, detail::kEnvironmentFBFRecipeBytes, detail::kEnvironmentFBFRecipe, "122_f_trk_locselect.bgf"},
+    {"527_c_upg_upgrades.bgf", 158735, 0xe86d6df2, 159263, 0x6bfbbea0, detail::kUpgradeBGFRecipeBytes, detail::kUpgradeBGFRecipe},
+    {"527_c_upg_upgrades.bsg", 37307, 0xd7397a2f, 37610, 0x84e5b74a, detail::kUpgradeBSGRecipeBytes, detail::kUpgradeBSGRecipe},
+    {"527_c_upg_upgrades.fbf", 187308, 0x36e01a5e, 188178, 0xae1d03a4, detail::kUpgradeFBFRecipeBytes, detail::kUpgradeFBFRecipe},
+    {"509_c_liv_select.bgf", 35512, 0x33dc97c1, 36040, 0xe1fb445f, detail::kPaintBGFRecipeBytes, detail::kPaintBGFRecipe},
+    {"509_c_liv_select.bsg", 11239, 0xa8ed8b6e, 11542, 0xd286641e, detail::kPaintBSGRecipeBytes, detail::kPaintBSGRecipe, "509_c_liv_select.bgf"},
+    {"509_c_liv_select.fbf", 61336, 0xe8f8c273, 62206, 0x680c59ac, detail::kPaintFBFRecipeBytes, detail::kPaintFBFRecipe, "509_c_liv_select.bgf"},
 };
+inline constexpr size_t kWorkshopMemberStart = 12;
 using Assets = std::array<std::vector<uint8_t>, std::size(kMembers)>;
 
-inline std::optional<Assets> Expand(const hostui::UiArchive& archive) {
-  Assets out;
-  for (size_t i = 0; i < out.size(); ++i) {
-    const auto& m = kMembers[i];
+inline bool ExpandMembers(const hostui::UiArchive& archive, std::span<const Member> members,
+                          std::span<std::vector<uint8_t>> out) {
+  for (size_t i = 0; i < members.size(); ++i) {
+    const auto& m = members[i];
     auto stock = archive.Read("scenes/ui4/" + std::string(m.name));
-    if (!stock || stock->size() != m.stock_size || hostui::Crc32(*stock) != m.stock_crc) return {};
+    if (!stock || stock->size() != m.stock_size || hostui::Crc32(*stock) != m.stock_crc) return false;
     if (!m.extra_source.empty()) {
       // Some scene members lack byte values needed for their relocated row references.
       auto extra = archive.Read("scenes/ui4/" + std::string(m.extra_source));
-      if (!extra) return {};
+      if (!extra) return false;
       stock->insert(stock->end(), extra->begin(), extra->end());
     }
     auto ranges = hostui::DecompressXmem(m.compressed, m.recipe_bytes);
-    if (!ranges || ranges->size() % 8) return {};
+    if (!ranges || ranges->size() % 8) return false;
     const auto word = [](const uint8_t* p) {
       return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
     };
     out[i].reserve(m.expanded_size);
     for (size_t j = 0; j < ranges->size(); j += 8) {
       const auto pos = word(ranges->data() + j), len = word(ranges->data() + j + 4);
-      if (pos > stock->size() || len > stock->size() - pos || len > m.expanded_size - out[i].size()) return {};
+      if (pos > stock->size() || len > stock->size() - pos || len > m.expanded_size - out[i].size()) return false;
       out[i].insert(out[i].end(), stock->begin() + pos, stock->begin() + pos + len);
     }
-    if (out[i].size() != m.expanded_size || hostui::Crc32(out[i]) != m.expanded_crc) return {};
+    if (out[i].size() != m.expanded_size || hostui::Crc32(out[i]) != m.expanded_crc) return false;
+  }
+  return true;
+}
+
+inline std::optional<Assets> Expand(const hostui::UiArchive& archive) {
+  Assets out;
+  const std::span members{kMembers};
+  std::span assets{out};
+  if (!ExpandMembers(archive, members.first<kWorkshopMemberStart>(), assets.first<kWorkshopMemberStart>())) return {};
+  const auto workshop = assets.subspan<kWorkshopMemberStart>();
+  if (!ExpandMembers(archive, members.subspan<kWorkshopMemberStart>(), workshop)) {
+    for (auto& member : workshop) member.clear();
   }
   return out;
 }

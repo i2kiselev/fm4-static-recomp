@@ -94,13 +94,18 @@ if __name__ == '__main__':
                              ('108_c_buy_carselect', 'bsg', 74819), ('108_c_buy_carselect', 'fbf', 427612),
                              ('123_f_trk_trackselect', 'bgf', 50649), ('123_f_trk_trackselect', 'bsg', 13966),
                              ('123_f_trk_trackselect', 'fbf', 79331), ('122_f_trk_locselect', 'bgf', 51149),
-                             ('122_f_trk_locselect', 'bsg', 18774), ('122_f_trk_locselect', 'fbf', 100245)]:
+                             ('122_f_trk_locselect', 'bsg', 18774), ('122_f_trk_locselect', 'fbf', 100245),
+                             ('527_c_upg_upgrades', 'bgf', 158735), ('527_c_upg_upgrades', 'bsg', 37307),
+                             ('527_c_upg_upgrades', 'fbf', 187308), ('509_c_liv_select', 'bgf', 35512),
+                             ('509_c_liv_select', 'bsg', 11239), ('509_c_liv_select', 'fbf', 61336)]:
         name = scene + '.' + ext
-        symbol = {'108': 'Car', '115': 'Brand', '123': 'Track', '122': 'Environment'}[scene[:3]] + ext.upper()
+        symbol = {'108': 'Car', '115': 'Brand', '123': 'Track', '122': 'Environment',
+                  '527': 'Upgrade', '509': 'Paint'}[scene[:3]] + ext.upper()
         stock = (args.stock / name).read_bytes()
         if len(stock) != size:
             parser.error(f'{name}: expected {size} original bytes, without padding')
-        if name in ('123_f_trk_trackselect.bsg', '122_f_trk_locselect.bsg', '122_f_trk_locselect.fbf'):
+        if name in ('123_f_trk_trackselect.bsg', '122_f_trk_locselect.bsg', '122_f_trk_locselect.fbf',
+                    '509_c_liv_select.bsg', '509_c_liv_select.fbf'):
             stock += (args.stock / (scene + '.bgf')).read_bytes()
         data = recipe(stock, (args.expanded / name).read_bytes())
         packed = compressed(data)

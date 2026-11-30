@@ -42,7 +42,7 @@ TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[u
   const auto assets = brand::Expand(*archive);
   if (hostui::Crc32(*stock) == 0x80ce0a41) {
     REQUIRE(assets);
-    REQUIRE(assets->size() == 12);
+    REQUIRE(assets->size() == 18);
     CHECK(hostui::Crc32((*assets)[0]) == 0xaf59083c);
     CHECK(hostui::Crc32((*assets)[1]) == 0x4949ee17);
     CHECK(hostui::Crc32((*assets)[2]) == 0xce28121d);
@@ -55,6 +55,18 @@ TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[u
     CHECK(hostui::Crc32((*assets)[9]) == 0x1de75c97);
     CHECK(hostui::Crc32((*assets)[10]) == 0x6e573b77);
     CHECK(hostui::Crc32((*assets)[11]) == 0x6d9c3da5);
+    const auto shop = archive->Read("scenes/ui4/527_c_upg_upgrades.bgf");
+    const auto paint = archive->Read("scenes/ui4/509_c_liv_select.bgf");
+    if (shop && paint && hostui::Crc32(*shop) == 0xe86d6df2 && hostui::Crc32(*paint) == 0x33dc97c1) {
+      CHECK(hostui::Crc32((*assets)[12]) == 0x6bfbbea0);
+      CHECK(hostui::Crc32((*assets)[13]) == 0x84e5b74a);
+      CHECK(hostui::Crc32((*assets)[14]) == 0xae1d03a4);
+      CHECK(hostui::Crc32((*assets)[15]) == 0xe1fb445f);
+      CHECK(hostui::Crc32((*assets)[16]) == 0xd286641e);
+      CHECK(hostui::Crc32((*assets)[17]) == 0x680c59ac);
+    } else {
+      CHECK(std::ranges::all_of(std::span(*assets).subspan(12), [](const auto& member) { return member.empty(); }));
+    }
   } else {
     CHECK_FALSE(assets);
   }

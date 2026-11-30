@@ -570,12 +570,17 @@ inline bool IsAutovistaTile(const UiBox& box) {
          box.x.hi - box.x.lo <= 221.0f;
 }
 
+inline bool IsPickerCarouselDivider(const UiBox& box) {
+  return !box.empty() && std::abs(box.y.lo + 250.0f) < 1.0f && std::abs(box.y.hi + 127.0f) < 1.0f &&
+         std::abs(box.x.hi - box.x.lo - 1.0f) < 0.01f;
+}
+
 inline XMap PickerCarouselMap(const UiBox& box, float scale) {
   if (scale <= 1.0f || box.empty()) return {};
   const float edge = (scale - 1.0f) * kUiCanvasHalfWidth;
   const auto matches = [](float x, float expected) { return std::abs(x - expected) < 1.0f; };
   const float width = box.x.hi - box.x.lo;
-  if (matches(box.y.lo, -250.0f) && matches(box.y.hi, -127.0f) && std::abs(width - 1.0f) < 0.01f) {
+  if (IsPickerCarouselDivider(box)) {
     // The wider canvas is still rasterized into the guest target; a stock hairline can miss every sample.
     const float stroke = 2.0f * scale;
     return {stroke, (box.x.lo + width * 0.5f) * (1.0f - stroke)};

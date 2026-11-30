@@ -1017,8 +1017,9 @@ void fm4_static_recomp::PrepareBrandAssets(const std::filesystem::path& archive_
 void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3) {
   using namespace fm4_static_recomp::brand;
   if (!g_brand_assets) return;
-  for (const auto& m : kMembers) {
-    if (r3.u32 != m.stock_size + 1 || r30.u32 != m.stock_size) continue;
+  for (size_t i = 0; i < std::size(kMembers); ++i) {
+    const auto& m = kMembers[i];
+    if (r3.u32 != m.stock_size + 1 || r30.u32 != m.stock_size || (*g_brand_assets)[i].empty()) continue;
     const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
     const uint8_t* resource = base + r31.u32;
     const uint32_t size = LoadGuestWord(resource + 0x78), capacity = LoadGuestWord(resource + 0x7c);
@@ -1043,13 +1044,13 @@ void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
   if (!g_brand_assets) return;
   for (size_t i = 0; i < std::size(kMembers); ++i) {
     const auto& m = kMembers[i];
-    if (r30.u32 != m.expanded_size) continue;
+    const auto& data = (*g_brand_assets)[i];
+    if (r30.u32 != m.expanded_size || data.empty()) continue;
     uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
     uint8_t* resource = base + r31.u32;
     if (LoadGuestWord(resource + 0x90) != m.stock_size || resource[0x88] || resource[0x89]) return;
     uint8_t* buffer = base + LoadGuestWord(resource + 0x8c);
     if (fm4_static_recomp::hostui::Crc32({buffer, m.stock_size}) != m.stock_crc) return;
-    const auto& data = (*g_brand_assets)[i];
     std::memcpy(buffer, data.data(), data.size());
     buffer[data.size()] = 0;
     StoreGuestWord(resource + 0x90, m.expanded_size);
@@ -2324,6 +2325,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         if (!layout.identity()) {
           own = parent.map.Inverted().Then(layout);
           placed = true;
+          if (workshop_picker && fm4_static_recomp::IsPickerCarouselDivider(box)) native_picker_row = true;
         }
       }
     }
