@@ -31,6 +31,14 @@ TEST_CASE("Profile keeps its sidebar and footer together while the preview and s
   CHECK(ProfileStatMap(6, 2, -993.5f, -59, 2).offset == ProfileStatMap(5, 2, -85.5f, -155.5f, 2).offset);
   CHECK(ProfileStatMap(6, 2, -1092, -58, 2).offset < ProfileStatMap(6, 2, -993.5f, -59, 2).offset);
   CHECK(ProfileStatMap(5, 5, -208, -303, 1).identity());
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    const float left = -(scale - 1) * 640;
+    CHECK(ProfileGroupMap(4, -525, 84, scale).offset == left);
+    CHECK(ProfileGroupMap(4, -525, 186, scale).offset == left);
+    CHECK(ProfileStatMap(5, 5, -266, 168, scale).offset == left);
+    CHECK(ProfileStatMap(9, 5, -204, -1, scale).offset == left);
+    CHECK(ProfileStatMap(9, 5, 285, -1, scale).identity());
+  }
 }
 
 TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[ultrawide]") {

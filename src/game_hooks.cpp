@@ -2384,10 +2384,24 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         texture = backdrop.texture;
       } else if (depth == 6 && std::abs(x + 321) < 0.5f && std::abs(y) < 0.5f &&
                  UiElementTextureMatches(base, LoadGuestWord(base, node), R"(game:\media\ui\textures\ui4\logos\forza\fm_credits_back.xds)")) {
-        own = {1, -(scale - 1) * fm4_static_recomp::kUiCanvasHalfWidth / 2};
+        own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kLeft, {}, scale));
       } else if (depth == 5 && std::abs(x - 1270) < 0.5f && std::abs(y + 653) < 0.5f) {
         // The footer end cap is authored inside the left-anchored header.
         own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kRight, {}, scale));
+      } else if (depth == 5 && std::abs(x - 650) < 0.5f && std::abs(y + 122.5f) < 0.5f &&
+                 std::abs(stock.hi - stock.lo - 1300) < 1) {
+        // The badge grid's backing has transparent margins; stretching it exposes a repeated strip.
+        own = {};
+      } else if (career == CareerPage::kProfileChild && depth == 5 && std::abs(x + 517) < 0.5f && std::abs(y - 1) < 0.5f) {
+        own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kLeft, {}, scale));
+      } else if (!stock.empty() && career == CareerPage::kProfileChild && depth <= 7 &&
+                 stock.lo >= -540 && stock.lo <= -515 && stock.hi < 639) {
+        const auto placement = stock.hi < -490 ? UiPlacement::kLeft : UiPlacement::kStretch;
+        own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(placement, stock, scale, true));
+      } else if (!stock.empty() && career == CareerPage::kProfile &&
+                 std::abs(stock.lo + 283) < 1 && (depth == 7 || depth == 11) && stock.hi > 0 && stock.hi < 400) {
+        const float stretch = 1 + (scale - 1) * fm4_static_recomp::kUiCanvasHalfWidth / (stock.hi - stock.lo);
+        own = parent.map.Inverted().Then({stretch, stock.hi * (1 - stretch)});
       } else if (!stock.empty() && stock.lo <= -285 && stock.hi >= 639 && stock.hi - stock.lo >= 920) {
         own = parent.map.Inverted().Then(fm4_static_recomp::PlacePickerBackdrop(stock, scale).geometry);
       }

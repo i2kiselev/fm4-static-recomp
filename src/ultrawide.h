@@ -379,6 +379,7 @@ inline XMap ProfileGroupMap(uint32_t depth, float x, float y, float scale) {
   const float edge = (scale - 1) * kUiCanvasHalfWidth;
   if (depth == 4) {
     if (at(3, -38) || at(-535, 310) || at(-640, 360) || at(254, 0) || at(2, 0)) return {1, -edge};
+    if (at(-525, 84) || at(-525, 186)) return {1, -edge};
     if (at(640, -293) || at(635, -293)) return {1, edge};
     if (at(215, 385)) return {1, edge / 2};
   }
@@ -391,6 +392,8 @@ inline XMap ProfileStatMap(uint32_t depth, uint8_t kind, float x, float y, float
   const auto column = [=](float left) -> XMap {
     return {1, (2 * (left + 287) / 927 - 1) * (scale - 1) * kUiCanvasHalfWidth};
   };
+  if (kind == 5 && ((depth == 5 && close_to(x, -266) && (close_to(y, 168) || close_to(y, 170))) ||
+                    (depth == 9 && close_to(x, -204) && close_to(y, -1)))) return column(-287);
   if (depth == 4 && kind == 1) {
     if (close_to(x, 372) && close_to(y, -140)) return column(350);
     if (close_to(x, -310) && close_to(y, 118)) return column(132.5f);
