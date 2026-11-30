@@ -45,7 +45,7 @@ inline constexpr uint32_t FrontendShowroomControl(uint32_t flow, uint32_t backgr
                                                   uint32_t control) {
   return ((flow == 2 && background_mode == 15) || (flow == 5 && background_mode == 7) ||
           (flow == 10 && background_mode == 0) || (flow == 11 && background_mode == 6) ||
-          (flow == 12 && background_mode == 9) ||
+          (flow == 12 && (background_mode == 9 || background_mode == 10)) ||
           (flow == 14 && background_mode == 1)) ? control : 0;
 }
 
