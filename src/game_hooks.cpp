@@ -2341,15 +2341,20 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
-  if (!vertical && quad && (workshop || picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) &&
-      std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
-    auto box = QuadBox(base, node);
-    if (!box.empty()) {
-      box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
-      if (fm4_static_recomp::IsFullPickerFade(box)) {
-        // The first fade draw has no previous tick's bounds for sibling placement.
-        own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, 0.0f});
-        placed = true;
+  if (!vertical && quad && std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
+    const bool picker_fade = workshop || picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer;
+    // The Shop traverses its first fade before the presenter receives the new page.
+    const uint32_t frontend = !picker_fade && kind == 2 && depth == 4 &&
+                                      (career == CareerPage::kNone || career == CareerPage::kCareerMenu)
+                                  ? LoadGuestWord(base, fm4_guest::kFrontendFlowPointer) : 0;
+    if (picker_fade || (frontend && LoadGuestWord(base, frontend + 0x10) == 14)) {
+      auto box = QuadBox(base, node);
+      if (!box.empty()) {
+        box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
+        if (fm4_static_recomp::IsFullPickerFade(box)) {
+          own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, 0.0f});
+          placed = true;
+        }
       }
     }
   }
