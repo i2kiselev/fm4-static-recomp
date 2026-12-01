@@ -43,9 +43,6 @@ REXCVAR_DEFINE_STRING(fm4_online_network, "auto", "Forza Motorsport 4",
 REXCVAR_DEFINE_STRING(fm4_online_mode, "network", "Forza Motorsport 4",
                       "How to connect: network (home network or VPN), host (friends join with your code) or join");
 REXCVAR_DEFINE_STRING(fm4_online_join_code, "", "Forza Motorsport 4", "The code of the game to join");
-REXCVAR_DEFINE_BOOL(fm4_online_share_code, false, "Forza Motorsport 4",
-                    "Post my friend code's lookup note (so friends can add me by the short code); on once the "
-                    "code is copied from the ONLINE tab. Links (fm4friend:) work without it");
 REXCVAR_DEFINE_STRING(fm4_online_meeting_points, "", "Forza Motorsport 4",
                       "Meeting points (host:port, comma separated, at most 4): optional helpers anyone can run that list "
                       "public races and introduce players behind strict routers");

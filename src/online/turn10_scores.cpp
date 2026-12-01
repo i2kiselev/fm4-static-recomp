@@ -492,7 +492,10 @@ bool HandleScores(const Call& call, Answer& answer) {
     {
       std::lock_guard<std::mutex> lock(g_scores_lock);
       LoadScores();
-      if (type == 0 || type == 2) {  // 0: the LEADERBOARDS overview, 2: a RIVALS category (pivot)
+      // 0 with pivot -1: the LEADERBOARDS overview; 2: a RIVALS category (pivot). Type 0 with any other pivot is a
+      // career page (CIRCUIT, DRAG..., a class, a track: pivot and environmentId are those, NOT a Rivals category:
+      // category 0 = OPEN TIME ATTACK put the hot laps on every career board): no laps kept for those, empty.
+      if ((type == 0 && pivot == 0xFFFFFFFF) || type == 2) {
         std::map<std::pair<uint64_t, uint32_t>, const Score*> best;  // (player, board) -> their best lap
         for (const Score& sc : g_scores) {
           RivalsEvent e;

@@ -785,8 +785,6 @@ MenuRow MyCodeRow(const std::shared_ptr<Draft>& draft) {
     if (code.empty()) return;
     draft->Changed();
     draft->notice = online::CopyToClipboard(code) ? "FRIEND CODE COPIED." : "COULD NOT COPY THE CODE.";
-    // friends can now add me by this code: its lookup note goes up (this session)
-    rex::cvar::SetFlagByName("fm4_online_share_code", "true");
   };
   return row;
 }
