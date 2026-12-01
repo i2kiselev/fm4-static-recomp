@@ -2459,7 +2459,13 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     const float x = LoadGuestFloat(base, node + 0x6C), y = LoadGuestFloat(base, node + 0x70);
     if (kind == 1 && depth == 4 && std::abs(x - 25) < 0.25f &&
         (std::abs(y + 189) < 0.25f || std::abs(y + 171) < 0.25f)) native_picker_row = true;
-    const auto map = fm4_static_recomp::WorkshopPickerMap(depth, kind, x, y, scale);
+    auto map = fm4_static_recomp::WorkshopPickerMap(depth, kind, x, y, scale);
+    if (career == CareerPage::kUpgradeShop && depth == 4 && quad &&
+        std::abs(x - 640) < 0.25f && std::abs(y - 360) < 0.25f) {
+      auto box = QuadBox(base, node);
+      box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
+      map = fm4_static_recomp::UpgradeMaskMap(box, scale);
+    }
     if (map) {
       own = parent.map.Inverted().Then(*map);
       placed = true;

@@ -544,6 +544,13 @@ inline std::optional<XMap> TuneSetupMap(uint32_t depth, uint8_t kind, float x, f
   return {};
 }
 
+inline std::optional<XMap> UpgradeMaskMap(const UiBox& box, float scale) {
+  if (scale <= 1 || std::abs(box.x.lo + 525) >= 0.5f || std::abs(box.x.hi - 640) >= 0.5f ||
+      std::abs(box.y.lo + 286) >= 0.5f || std::abs(box.y.hi - 360) >= 0.5f) return {};
+  // The cutout ends at the interior vertex column, not at the mesh's outer edge.
+  return PlacePickerBackdrop({-525, 355}, scale).geometry;
+}
+
 inline bool IsTrackPanelDivider(float x, float y) {
   return std::abs(x - 355.5f) < 0.25f && std::abs(y - 119.0f) < 0.25f;
 }

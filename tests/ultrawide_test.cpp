@@ -119,6 +119,17 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
 
 TEST_CASE("Workshop previews retain the rail and stats margins without moving the selected part", "[ultrawide]") {
   using namespace fm4_static_recomp;
+  const UiBox mask{{-525, 640}, {-286, 360}};
+  CHECK_FALSE(UpgradeMaskMap(mask, 1));
+  CHECK_FALSE(UpgradeMaskMap({{-525, 640}, {-361, 361}}, 2));
+  for (float scale : {1.3125f, 2.f}) {
+    const auto mask_map = UpgradeMaskMap(mask, scale);
+    REQUIRE(mask_map);
+    const float edge = (scale - 1) * 640;
+    CHECK((*mask_map)(-525) == Catch::Approx(-525 - edge));
+    CHECK((*mask_map)(355) == Catch::Approx(355 + edge));
+    CHECK((*mask_map)(640) >= 640 + edge);
+  }
   CHECK(UpgradePreviewViewport(1) == PixelSpan{115, 880});
   CHECK(UpgradePreviewViewport(1.3125f) == PixelSpan{88, 975});
   CHECK(UpgradePreviewViewport(2) == PixelSpan{58, 1079});
