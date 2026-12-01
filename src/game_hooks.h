@@ -36,11 +36,50 @@ void InstallAudioCompatibility();
 
 // Every guest file open, on the opening guest thread: the game's saving of a car
 // thumbnail ends the readback hold its render began.
+// Puts the guest clock back and ends the monitor: before the runtime goes away.
+void StopFastPostRace();
 void NoteGuestFileOpen(std::string_view guest_path);
 
+// True while the race render scenario is the last one pushed: the race itself, not the
+// pre-race screen or the intro camera.
+bool RaceViewActive();
+// The race view is the start sequence (3, 2, 1), not yet the race after GO.
+bool RaceCountdownActive();
+
+// QUICK RESTART: asks the UI thread to run the pause menu's "restart confirmed" handler as soon
+// as the pause menu is up; false cancels a request still waiting.
+void RequestPauseMenuRestart(bool on);
+bool PauseMenuRestartDone();
+// Likewise START RACE on the pre-race screen as soon as it is up.
+void RequestPreRaceStart(bool on);
+// The pre-race screen has been up a while despite RequestPreRaceStart (A is pressed then).
+bool PreRaceScreenStuck();
+// Another race menu (not the pre-race screen) waiting on the player a while: a restart's loading went
+// somewhere it cannot finish by itself.
+bool RaceMenuWaiting();
+// Any race menu scene up (none: the front-end menus).
+bool RaceMenuSceneUp();
+// The newest race menu screen is the pre-race screen (up, or left behind by its START RACE).
+bool PreRaceScreenUp();
+
+// QUICK RESTART's short start sequence (in the parsed 321Tuning/321Cams values); false puts the
+// game's own back. False when they are not the disc's values (nothing changed).
+bool SetQuickStartSequence(bool on);
 // Plays one of the game's UI sounds: `id_address` is the guest global holding its id
 // (fm4_guest::kUiSound*). Queued from any thread; the UI thread plays it on its next text
 // update, through a UI element of the scene up then.
 void PlayUiSound(uint32_t id_address);
+// String keys the game leaves empty, answered EXIT TO DESKTOP, its question and EXIT (the main menu's Back, main_menu.h).
+inline constexpr uint16_t kExitToDesktopStringKey = 0x7159;
+inline constexpr uint16_t kExitToDesktopQuestionKey = 0x715A;
+inline constexpr uint16_t kExitStringKey = 0x715B;  // the main menu's prompt: EXIT
+// The race invite box (main_menu::AskInvite): RACE INVITE and '<NAME> invited you to race. Join now?'.
+inline constexpr uint16_t kInviteTitleKey = 0x715C;
+inline constexpr uint16_t kInviteQuestionKey = 0x715D;
+
+// AUTO RESTART ON DIRTY LAP: the game has marked the player's lap dirty (off the track, into a
+// wall or contact: the lap timer's warning), in a session asked for: `alone` with no AI cars on
+// track (Hot Lap), `against_ai` in a race with them.
+bool PlayerLapDirty(bool alone, bool against_ai);
 
 }  // namespace fm4_static_recomp

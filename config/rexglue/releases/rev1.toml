@@ -5,6 +5,66 @@
 image = "rev1"
 
 [addresses]
+# kPromptGap: data, 407 references in identical functions
+0x82000F28 = { at = 0x82000F30, references = 479 }
+# kPlayerControllerVtable: data, 6 references in identical functions
+0x8200265C = { at = 0x8200267C, references = 7 }
+# kHelpButtonsTable: data, 145 references in identical functions
+0x8200A364 = { at = 0x8200A344, references = 147 }
+# kPhotoCameraVtable: data, 2 references in identical functions
+0x8202695C = { at = 0x8202717C, references = 2 }
+# kLiveryColorSelectVtable: data, 1 references in identical functions
+0x82027184 = { at = 0x820279A4, references = 1 }
+# kLiveryLayerSelectVtable: data, 1 references in identical functions
+0x8202728C = { at = 0x82027AAC, references = 1 }
+# kCarColorVtable: data, found by hand
+0x82027614 = { at = 0x82027E34, references = 1, reviewed = "CCarColorSelect's vtable: no reference in an identical function; every neighbouring vtable moved +0x820, and the table at 0x82027E34 holds the same functions (slots 2, 4, 5 match through the function map)" }
+# kLiveryPlacementVtable2: data, 1 references in identical functions
+0x82027918 = { at = 0x82028138, references = 1 }
+# kLiveryPlacementVtable: data, 1 references in identical functions
+0x82027924 = { at = 0x82028144, references = 1 }
+# kButtonTextVtable: data, 1 references in identical functions
+0x820295A4 = { at = 0x82029DC4, references = 1 }
+# kButtonTextureVtable: data, 1 references in identical functions
+0x8202969C = { at = 0x82029EBC, references = 1 }
+# kTuneSliderVtable: data, 1 references in identical functions
+0x8202A15C = { at = 0x8202A97C, references = 1 }
+# kButtonTextAndTextureVtable: data, 1 references in identical functions
+0x8202A6B4 = { at = 0x8202B03C, references = 1 }
+# kWalkaroundCameraVtable: data, 2 references in identical functions
+0x8202D9CC = { at = 0x8202DF1C, references = 2 }
+# kGroupVtable: data, 1 references in identical functions
+0x8202DA0C = { at = 0x8202DF60, references = 2 }
+# kMainMenuVtable: data, 1 references in identical functions
+0x8203E384 = { at = 0x8203E9C4, references = 1 }
+# kMainMenuInputVtable: data, 1 references in identical functions
+0x8203E478 = { at = 0x8203EAB8, references = 1 }
+# kHomespaceVtable: data, 1 references in identical functions
+0x8203F7EC = { at = 0x8203FE24, references = 1 }
+# kRacePhotoVtable: data, 1 references in identical functions
+0x820421A4 = { at = 0x820427DC, references = 1 }
+# kPreRaceVtable: data, 1 references in identical functions
+0x820438FC = { at = 0x82043F3C, references = 2 }
+# kSplashVtable: data, 1 references in identical functions
+0x8204649C = { at = 0x82046AD4, references = 1 }
+# kListVtable: data, 1 references in identical functions
+0x8204D1EC = { at = 0x8204D82C, references = 1 }
+# kButtonVtable: data, 1 references in identical functions
+0x8204D5B4 = { at = 0x8204DBF4, references = 1 }
+# kCarPartAnimateVtable: data, 1 references in identical functions
+0x8204D78C = { at = 0x8204DDCC, references = 1 }
+# kCarPartVtable: data, 1 references in identical functions
+0x8204D9B4 = { at = 0x8204DFF4, references = 1 }
+# kGridVtable: data, 2 references in identical functions
+0x82050B4C = { at = 0x8205118C, references = 2 }
+# kHelpButtonVtable: data, 1 references in identical functions
+0x82050E1C = { at = 0x8205145C, references = 1 }
+# kBarVtable: data, 1 references in identical functions
+0x82050F9C = { at = 0x820515DC, references = 1 }
+# kSpinnerVtable: data, 2 references in identical functions
+0x82052F1C = { at = 0x8205355C, references = 2 }
+# kSliderVtable: data, 1 references in identical functions
+0x82053E2C = { at = 0x8205446C, references = 1 }
 # hook Fm4UiSceneStep: identical function
 0x822A46D0 = { at = 0x822A48E0, fingerprint = "e9974b79bace224f" }
 # hook Fm4MusicUpdate: identical function
@@ -15,6 +75,8 @@ image = "rev1"
 0x822BC340 = { at = 0x822BBE70, fingerprint = "10c2c708eb082dc0" }
 # hook Fm4AngleSpringCut jump_address_on_true: identical function
 0x822BC348 = { at = 0x822BBE78, fingerprint = "1ec4f263cfebd711" }
+# kTimerRestart: identical function
+0x822D59C0 = { at = 0x822D5478, fingerprint = "304139d47b5d1f26" }
 # hook Fm4MainLoopSession: changed function, aligned
 0x822F7C30 = { at = 0x822F76D0, fingerprint = "a10a38dfed0f4a75", changed = "reviewed: only a vtable slot far after the hooks moved (+0x114 became +0x118 at 0x822F8128); the hooks' code and registers are unchanged" }
 # hook Fm4MainLoopStep: changed function, aligned
@@ -25,12 +87,18 @@ image = "rev1"
 0x82338DBC = { at = 0x82338874, fingerprint = "43ddd63cb7472886" }
 # hook Fm4TextElementUpdate: identical function
 0x8233FE4C = { at = 0x8233F904, fingerprint = "cfdee1e48e7be6d4" }
+# kGameTicks: fragment, neighbours' shift
+0x8234BD70 = { at = 0x8234B888, fingerprint = "bfb5d9e01b8b5738" }
 # kTextSetupGetTextReturn: identical function
 0x8234FDA4 = { at = 0x8234F8BC, fingerprint = "179f13f7aa8ec498" }
 # kTextAssign: identical function
 0x82360E98 = { at = 0x823609D0, fingerprint = "7ff1991ab3445723" }
 # hook Fm4CameraLookSpringStep: identical function
 0x8236560C = { at = 0x8236513C, fingerprint = "c81b5941282eb28b" }
+# kSetElementX: fragment, neighbours' shift
+0x8237B428 = { at = 0x8237AF98, fingerprint = "7fe6edc8d9d9871c" }
+# hook Fm4UiCursorFrame: identical function
+0x8238DE90 = { at = 0x8238D990, fingerprint = "f9b2d6166a65c273" }
 # hook Fm4CommandBufferClipRect: identical function
 0x82390B94 = { at = 0x82390694, fingerprint = "c7526e334b2f9c46" }
 # kStringLookup: identical function
@@ -43,6 +111,12 @@ image = "rev1"
 0x823C6AF4 = { at = 0x823C7154, fingerprint = "1a3fff1bd3c8a727" }
 # hook Fm4ThumbnailRenderDone: identical function
 0x823C6BA0 = { at = 0x823C7200, fingerprint = "fdcee8e5a396a703" }
+# kLiveryEditsGroup: fragment, neighbours' shift
+0x823E98D8 = { at = 0x823EC310, fingerprint = "f70b02e5574d3f0e" }
+# kLiveryAdjustGroup: identical function
+0x823F7CE8 = { at = 0x823FA6A0, fingerprint = "b601f13ec7fff67a" }
+# kLiveryAdjust: identical function
+0x823FCE08 = { at = 0x823FF768, fingerprint = "ab7219638006d9e1" }
 # hook Fm4DpadSteeringTelemetry: identical function
 0x82406D74 = { at = 0x824099DC, fingerprint = "b5e954e7998e9658" }
 # hook Fm4DpadSteeringTelemetry jump_address_on_true: identical function
@@ -63,16 +137,48 @@ image = "rev1"
 0x824B0008 = { at = 0x824B3C48, fingerprint = "1acdb4bc6de2dff7", changed = "reviewed: only relocated addresses differ (base constructor, the CHudOptions vtable 0x820255CC from RTTI, a string, calls); the hook is the entry and reads only r3" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x824B0100 = { at = 0x824B3D40, fingerprint = "59e63f9ae9a5584c" }
+# hook Fm4TitleSceneCreated: identical function through its vtables
+0x824B4EE8 = { at = 0x824B8DB0, fingerprint = "686aad04dcb14b1b" }
 # hook Fm4ShowroomCameraStep: identical function
 0x824B9D84 = { at = 0x824BDCE4, fingerprint = "66a87f7000537c3f" }
+# hook Fm4LiveryColorSelectCreated: identical function
+0x824BAA18 = { at = 0x824BE978, fingerprint = "1b6baf7bc6d3bb34" }
+# hook Fm4LiveryLayerSelectCreated: identical function
+0x824BAB3C = { at = 0x824BEA9C, fingerprint = "1b6baf7bc6d3bb34" }
+# hook Fm4IdleScreenCreated2: most similar function, aligned
+0x824BCDBC = { at = 0x824C0D34, fingerprint = "2b8e126745c550b6", changed = "reviewed: the constructor stores the same fields at the same offsets (0x1F4..0x20B, the idle timer 0x1F8 and hidden flag 0x201 the mouse reads) and adds two after them (0x20C, 0x210); the hooked epilogue and r31 are unchanged" }
+# hook Fm4LiveryPlacementCreated: identical function
+0x824BD078 = { at = 0x824C1120, fingerprint = "3de7f2a8059a3705" }
+# kGroupSetFocus: identical function
+0x824C2B10 = { at = 0x824C6BA0, fingerprint = "e4fbce0d535d894e" }
+# hook Fm4IdleScreenDestroyed2: identical function through its vtables
+0x824C41BC = { at = 0x824C824C, fingerprint = "567928576667365f" }
 # hook Fm4AutovistaCameraUpdate: identical function
 0x824C7308 = { at = 0x824CB4E8, fingerprint = "09c697f081670e17" }
+# hook Fm4PhotoModeCameraUpdate: identical function
+0x824C8A00 = { at = 0x824CCBE0, fingerprint = "bd197665bf6f3e6d" }
 # hook Fm4RaceSubmenuSceneCreated: identical function
 0x824CAAB0 = { at = 0x824CED18, fingerprint = "c19484aecd0e229b" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x824CBD90 = { at = 0x824D0070, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4QuickRaceSetupLaps: identical function
 0x824D38BC = { at = 0x824D7FEC, fingerprint = "98e320c7d4b82ce7" }
+# hook Fm4XpScreenDestroyed: identical function through its vtables
+0x824D88C8 = { at = 0x824DCDE8, fingerprint = "59e63f9ae9a5584c" }
+# hook Fm4XpScreenCreated: identical function
+0x824D8D70 = { at = 0x824DD3F0, fingerprint = "686aad04dcb14b1b" }
+# hook Fm4FocusGroupCreated: fragment, neighbours' shift
+0x824DF3D4 = { at = 0x824E2F7C, fingerprint = "f332ea5b5437103c" }
+# hook Fm4FocusGroupDestroyed: identical function
+0x824DF3EC = { at = 0x824E2F94, fingerprint = "b534fed01eb2c7b9" }
+# hook Fm4ScreenAnswer: identical function
+0x824E48B8 = { at = 0x824E85F0, fingerprint = "13f92c157680902b" }
+# kScreenWake: identical function
+0x824E4A60 = { at = 0x824E8798, fingerprint = "8afe00ab240361db" }
+# kMakeScreenCallback: identical function
+0x824EDDE8 = { at = 0x824F1DD0, fingerprint = "aacce03581425507" }
+# kShowYesNo: identical function
+0x824EF660 = { at = 0x824F3588, fingerprint = "b2435a953e4a58ed" }
 # hook Fm4CommunityClubItem: identical function
 0x8250F510 = { at = 0x825146F8, fingerprint = "52ab6a76977c47cd" }
 # hook Fm4CommunityClubItem jump_address_on_true: identical function
@@ -97,8 +203,30 @@ image = "rev1"
 0x8250F70C = { at = 0x825148F4, fingerprint = "8cfaa0a7011f8a3c" }
 # hook Fm4CommunityMessageCenterItem jump_address_on_true: identical function
 0x8250F710 = { at = 0x825148F8, fingerprint = "576a3b1d4456512b" }
+# kLiveryShowChange: identical function
+0x82515030 = { at = 0x8251A400, fingerprint = "3ec3b6d1b8f8a9e2" }
+# hook Fm4ScreenMessage: identical function
+0x82518C30 = { at = 0x824EBA80, fingerprint = "91afaf6e0449f889" }
+# kLiveryChanged: identical function
+0x825221D0 = { at = 0x82527490, fingerprint = "dbffe5a67e24ea38" }
+# hook Fm4CreateLayerMenu: identical function
+0x82522698 = { at = 0x82527958, fingerprint = "32e9ef38c25fe1f1" }
+# hook Fm4EditLayerMenu: identical function
+0x825234F4 = { at = 0x825287B4, fingerprint = "8e171ae4cacffd4c" }
+# hook Fm4XpBarsDone: identical function
+0x82537E8C = { at = 0x8253D1D4, fingerprint = "aab093449ef1a75e" }
+# hook Fm4OnlineInviteFriends: identical function
+0x8253D564 = { at = 0x82542774, fingerprint = "2bf7b1bb4f6a6acd" }
+# hook Fm4OnlineInviteFriends jump_address_on_true: identical function
+0x8253D570 = { at = 0x82542780, fingerprint = "3e583b7a6d5f4e5e" }
+# hook Fm4OnlinePartyButton: identical function
+0x82540B98 = { at = 0x82545FE0, fingerprint = "a75232cd5e5a835a" }
+# hook Fm4OnlinePartyButton jump_address_on_true: identical function
+0x82540CDC = { at = 0x82546124, fingerprint = "90afaadc02fad90f" }
 # hook Fm4AddGraphicsOption: identical function
 0x8256CCF4 = { at = 0x82572C0C, fingerprint = "9b13a0c5611cb98b" }
+# hook Fm4MainMenuCreated: identical function
+0x8257BC58 = { at = 0x82581E40, fingerprint = "0666167ae65cf57e" }
 # hook Fm4CareerRivalsItem: most similar function, aligned
 0x825838C0 = { at = 0x82589B80, fingerprint = "f3f486ab28beba15", changed = "reviewed: the hooked call and its arguments are unchanged; only call targets and string keys moved" }
 # hook Fm4CareerRivalsItem jump_address_on_true: most similar function, aligned
@@ -121,18 +249,30 @@ image = "rev1"
 0x825A90A8 = { at = 0x825AF638, fingerprint = "53f6a43c2f460734" }
 # hook Fm4RaceMenuSceneDestroyed: identical function
 0x825A9100 = { at = 0x825AF690, fingerprint = "477c4ecd604792d3" }
+# kPauseMenuRestartConfirmed: identical function
+0x825A9C40 = { at = 0x825B0220, fingerprint = "433499a2c49c08ba" }
+# hook Fm4IdleScreenDestroyed: identical function through its vtables
+0x825BEC90 = { at = 0x825C5798, fingerprint = "a7dbc6524569385a" }
+# kPreRaceShow: identical function
+0x825BED40 = { at = 0x825C5848, fingerprint = "4833c03b66668096" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x825BF700 = { at = 0x825C6278, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4RaceMenuSceneCreated: identical function
 0x825BF750 = { at = 0x825C62C8, fingerprint = "5d3a03bfaca4b0a2" }
+# hook Fm4IdleScreenCreated: identical function
+0x825BF7D0 = { at = 0x825C6348, fingerprint = "8743eb01a476ef83" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x825BF7E0 = { at = 0x825C6358, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4RaceMenuSceneCreated: identical function
 0x825BFA28 = { at = 0x825C65A0, fingerprint = "1acdb4bc6de2dff7" }
 # hook Fm4RaceMenuSceneDestroyed: identical function
 0x825BFAC0 = { at = 0x825C6638, fingerprint = "9a139160c2a88151" }
+# hook Fm4MenuItemChosen: identical function
+0x825C0730 = { at = 0x825C72A8, fingerprint = "a8374dbdb3b0fef0" }
 # hook Fm4RaceMenuSceneCreated: identical function
 0x825C10B0 = { at = 0x825C7AB8, fingerprint = "6b4589107dcc75a4" }
+# kPreRaceStartRace: identical function
+0x825C1630 = { at = 0x825C8038, fingerprint = "da6f25f2104cbcd3" }
 # switch 0x825CAB50: most similar function, aligned
 0x825CAB50 = { at = 0x825D1350, fingerprint = "e505a6b675c3b370", changed = "reviewed: only a field after the switch moved (0x2F5C became 0x2F6C at 0x825CAC48); the switch, its byte table and labels are unchanged" }
 # switch 0x825CAB50 label: most similar function, aligned
@@ -159,6 +299,12 @@ image = "rev1"
 0x825DB968 = { at = 0x825E2268, fingerprint = "6b4589107dcc75a4" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x825DE0F0 = { at = 0x825E4818, fingerprint = "59e63f9ae9a5584c" }
+# hook Fm4SplashCreated: identical function
+0x825DF968 = { at = 0x825E6138, fingerprint = "9967980448dd68ce" }
+# hook Fm4OfflineStringVerify: identical function
+0x825E057C = { at = 0x825E6ADC, fingerprint = "f9d79b54593bac41" }
+# hook Fm4TitleSceneDestroyed: identical function through its vtables
+0x825E3EEC = { at = 0x825EA55C, fingerprint = "5a013ad05b0ba2a7" }
 # hook Fm4MainMenuCommunityItem: changed function, aligned
 0x825E409C = { at = 0x825EA70C, fingerprint = "44a14d635e12f463", changed = "reviewed: the hooked AddItem call and its arguments are unchanged; only call targets, string keys and a later call moved" }
 # hook Fm4MainMenuCommunityItem jump_address_on_true: changed function, aligned
@@ -169,8 +315,38 @@ image = "rev1"
 0x825E41A8 = { at = 0x825EA818, fingerprint = "16c4b6209661a516", changed = "reviewed: the hooked AddItem call and its arguments are unchanged; only call targets, string keys and a later call moved" }
 # hook Fm4QuickRaceTrackQuery: identical function
 0x825E7BB0 = { at = 0x825EE220, fingerprint = "bb2f4c0ea3bc95eb" }
+# hook Fm4MainMenuBack: identical function
+0x826114D0 = { at = 0x82617950, fingerprint = "754ad12347d48056" }
+# hook Fm4MainMenuBack jump_address_on_true: identical function
+0x826114F0 = { at = 0x82617970, fingerprint = "354f17b79eacf663" }
+# hook Fm4WorldTourIntroEnter: identical function
+0x8261D8A8 = { at = 0x82623D28, fingerprint = "4815e76e5c69402e" }
+# kListSetFocus: identical function
+0x826209F0 = { at = 0x82626E28, fingerprint = "80c7b412c6eb7723" }
+# hook Fm4WorldTourSceneEvent: identical function
+0x826351D4 = { at = 0x8263AEB4, fingerprint = "699f5ab252ee1a31" }
+# hook Fm4WorldTourPostRaceAnimate: changed function, aligned
+0x8263544C = { at = 0x8263B12C, fingerprint = "e6fca43c257a4190", changed = "reviewed: the hooked call and r31 are unchanged; an event id before it moved (0xF6 to 0xF7) but the hooks compare events by name hash, and the awards fields (0x2B0/0x2B4) and the state flag (+0x315) are at the same offsets" }
+# hook Fm4WorldTourIntroPostRace: changed function, aligned
+0x826355BC = { at = 0x8263B29C, fingerprint = "1bb1e39f6855e82d", changed = "reviewed: the hooked call and r31 are unchanged; an event id before it moved (0xF6 to 0xF7) but the hooks compare events by name hash, and the awards fields (0x2B0/0x2B4) and the state flag (+0x315) are at the same offsets" }
+# hook Fm4UiContainerCreated: identical function
+0x82635920 = { at = 0x8263B600, fingerprint = "601556b814d90082" }
+# hook Fm4UiContainerDestroyed: identical function
+0x82635948 = { at = 0x8263B628, fingerprint = "04a4abb03162d598" }
+# kGridGoTo: identical function
+0x82641858 = { at = 0x82647600, fingerprint = "197979cce3d87b16" }
+# kSliderSteps: identical function
+0x82649340 = { at = 0x8264F168, fingerprint = "f119a370abc2321a" }
+# kPromptSourceRemove: identical function
+0x8266FB20 = { at = 0x82675388, fingerprint = "a0bc9a4d3492bcd7" }
 # kMenuAddItem: identical function
 0x8266FF00 = { at = 0x82675768, fingerprint = "45ef72de459a5a8c" }
+# kListAddItem: identical function
+0x82672C40 = { at = 0x82678460, fingerprint = "ff60c554b29af146" }
+# kPromptSourceInsert: identical function
+0x82673AD8 = { at = 0x826792F8, fingerprint = "e850f872ddd0eb01" }
+# hook Fm4OnlineLobbyOpen: identical function
+0x82693FB8 = { at = 0x82699258, fingerprint = "4d350bd001d2e71d" }
 # hook Fm4SkipVblankCallback: identical function
 0x826CB760 = { at = 0x826D1938, fingerprint = "1e84f7b7b0bc725c" }
 # hook Fm4SplashIntroOption: most similar function, aligned
@@ -183,6 +359,14 @@ image = "rev1"
 0x828223C4 = { at = 0x828289A4, fingerprint = "3b141171cf1a9caf" }
 # hook Fm4PhysicsLogCar: identical function
 0x82822D28 = { at = 0x828292F0, fingerprint = "a7fb129dbb9c7ea2" }
+# hook Fm4OfflineStringNoResponse: identical function
+0x8282FF84 = { at = 0x82836304, fingerprint = "15e2253e1e750c17" }
+# hook Fm4OfflineStringResult: identical function
+0x8282FFA4 = { at = 0x82836324, fingerprint = "eacfaafc06239540" }
+# hook Fm4OfflineStringNoResponse jump_address_on_true: identical function
+0x8282FFAC = { at = 0x8283632C, fingerprint = "5070a2dd59397b05" }
+# kDatabaseQuery: identical function
+0x82856880 = { at = 0x8285DC68, fingerprint = "3480a100d0cacc52" }
 # hook Fm4ReflectionCubeSetup: identical function
 0x828D15B0 = { at = 0x828DC988, fingerprint = "4892515488a5bb94" }
 # hook Fm4ReflectionCubeMemory: identical function
@@ -207,6 +391,8 @@ image = "rev1"
 0x8297AA50 = { at = 0x82986018, fingerprint = "6b1a9754897b4f63" }
 # hook Fm4MusicMovieStarted: identical function
 0x829851AC = { at = 0x8298FF94, fingerprint = "6a89bc7dbeb283a1" }
+# kSetElementY: fragment, neighbours' shift
+0x8298DF70 = { at = 0x82998D60, fingerprint = "7fe6edc8d9d9871c" }
 # exact_single_fma_functions: identical function
 0x82B3FC08 = { at = 0x82B4A208, fingerprint = "f55ca4ffa79c0297" }
 # exact_single_fma_functions: identical function
@@ -235,10 +421,30 @@ image = "rev1"
 0x82C77CF8 = { at = 0x82C82C10, fingerprint = "97f3f29734d22b76" }
 # kControlOffsetTable: data, 103 references in identical functions
 0x82D59FF0 = { at = 0x82D59FE0, references = 103 }
+# kPromptIcons: data, 1 references in identical functions
+0x82D6EDC0 = { at = 0x82D6EEA8, references = 2 }
 # kUiManagerPointer: data, 10 references in identical functions
 0x82DC36CC = { at = 0x82DC380C, references = 23, changed = "reviewed: all 10 references in identical functions agree; the count differs in functions Rev 1 changed. Neighbouring pointers moved +0x140" }
+# kRaceDriversOwner: data, 144 references in identical functions
+0x82DC3704 = { at = 0x82DC3844, references = 207, changed = "reviewed: all 144 references in identical functions agree; the count differs in functions Rev 1 changed. Neighbouring pointers moved +0x140" }
 # kScenarioManagerPointer: data, 79 references in identical functions
 0x82DC3750 = { at = 0x82DC3890, references = 112 }
+# kStartControllerSlot: data, 8 references in identical functions
+0x82DDB12C = { at = 0x82DDB27C, references = 13 }
+# kStartDuration: data, 3 references in identical functions
+0x82DDB130 = { at = 0x82DDB280, references = 5 }
+# kAiRevKeyframes: data, 1 references in identical functions
+0x82DDB1A4 = { at = 0x82DDB2F4, references = 3 }
+# kPreRaceCamsFade: data, 1 references in identical functions
+0x82DDB1D0 = { at = 0x82DDB320, references = 7, changed = "reviewed: the one reference in an identical function and the start cameras beside it (+0x150) agree; the count differs in functions Rev 1 changed" }
+# kHumanRevKeyframes: data, 1 references in identical functions
+0x82DDB24C = { at = 0x82DDB39C, references = 3 }
+# kWorldTourReadyForTrophy: data, 3 references in identical functions
+0x82DDEEDC = { at = 0x82DDEFC0, references = 3 }
+# kStartCams: data, found by hand
+0x82DDF344 = { at = 0x82DDF494, references = 0, reviewed = "the start cameras' pointer: no reference in an identical function; every neighbouring address referenced (0x82DDF308..0x82DDF380) moved +0x150" }
+# kBackStringKey: data, found by hand
+0x82DE05C4 = { at = 0x82DE0720, references = 67, changed = "reviewed: 65 of the 66 references in identical functions agree (the other splits its lis/addi); the count differs in functions Rev 1 changed", reviewed = "IDS_Back's key: every identical function referencing it agrees on 0x82DE0720 but one, whose lis/addi pair is split; the neighbours moved +0x15C" }
 # kUiSoundSliderUp: data, 2 references in identical functions
 0x82E02148 = { at = 0x82E022C8, references = 2 }
 # kUiSoundMove: data, 3 references in identical functions
@@ -247,7 +453,7 @@ image = "rev1"
 0x82E02334 = { at = 0x82E024B4, references = 2, changed = "reviewed: both references in identical functions agree, as the other UI sounds (+0x180); the count differs in functions Rev 1 changed" }
 # kUiSoundCancel: data, 70 references in identical functions
 0x82E023A8 = { at = 0x82E02528, references = 72 }
-# kUiSoundTabRight: data, 4 references in identical functions
+# kMoveForward: data, 4 references in identical functions
 0x82E023B4 = { at = 0x82E02534, references = 4 }
 # kUiSoundAccept: data, 63 references in identical functions
 0x82E024A0 = { at = 0x82E02620, references = 64 }
@@ -257,7 +463,11 @@ image = "rev1"
 0x82E024F4 = { at = 0x82E02674, references = 3 }
 # kUiSoundError: data, 8 references in identical functions
 0x82E024F8 = { at = 0x82E02678, references = 9 }
-# kUiSoundTabLeft: data, 4 references in identical functions
+# kMoveBack: data, 4 references in identical functions
 0x82E025B4 = { at = 0x82E02734, references = 4 }
 # kUiSoundSpinner: data, 4 references in identical functions
 0x82E025C0 = { at = 0x82E02740, references = 4 }
+# kYesNoSound: data, 21 references in identical functions
+0x82E025D4 = { at = 0x82E02754, references = 22 }
+# kNatalCursorPointer: data, 62 references in identical functions
+0x82E10C1C = { at = 0x82E10D9C, references = 70 }
