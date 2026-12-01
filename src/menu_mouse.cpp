@@ -1,6 +1,7 @@
 // Copyright (c) 2026, i2kiselev
 // BSD 3-Clause License: see LICENSE in the repository root.
 #include "menu_mouse.h"
+#include "main_menu.h"
 
 #include <algorithm>
 #include <array>
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -29,6 +31,10 @@
 #include "input/wheel_taps.h"
 
 REXCVAR_DECLARE(bool, fm4_menu_mouse);
+REXCVAR_DEFINE_STRING(fm4_menu_focus_file, "", "Forza Motorsport 4",
+                      "Test scripts: a file the menu focus line is written to at once on each change");
+REXCVAR_DEFINE_BOOL(fm4_menu_focus_log, false, "Forza Motorsport 4",
+                    "Test scripts: log each change of the active menu lists' selected items");
 REXCVAR_DEFINE_BOOL(fm4_menu_mouse_log, false, "Forza Motorsport 4",
                     "Log what the mouse in menus sees on each pointer move: the UI containers, the lists and "
                     "prompt bars on screen (layer, frame), the active ones and the item under the pointer");
@@ -1027,6 +1033,13 @@ bool CarViewUp() {
                      [&](uint32_t screen) { return GuestPointer(screen) && Word(base, screen) == kCarColorVtable; });
 }
 
+std::atomic<uint32_t> g_active_screen{0};  // the active list's scene (last frame), 0 under a dialog
+// Screens that sent a message lately (0x82518C30: popups shown on them, the player menu's choices, ...), newest last:
+// the screen of the active list is the one holding its scene at +8, with a code vtable, so a screen gone is never used.
+constexpr uint32_t kScreenScene = 0x08;
+std::mutex g_message_screens_mutex;
+std::vector<uint32_t> g_message_screens;
+
 // The scene (screen) a control belongs to.
 uint32_t ScreenOfControl(const uint8_t* base, uint32_t container) {
   if (SliderGroup(base, container)) container = Word(base, Word(base, container + kGroupControlsBegin));
@@ -1824,6 +1837,27 @@ uint32_t SceneOf(const uint8_t* base, uint32_t container) {
   return GuestPointer(object) ? Word(base, object + kObjectScene) : 0;
 }
 
+uint32_t ActiveScreen() {
+  const uint32_t scene = g_active_screen;
+  if (!scene) return 0;
+  const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  std::lock_guard lock(g_message_screens_mutex);
+  for (auto it = g_message_screens.rbegin(); it != g_message_screens.rend(); ++it) {
+    const uint32_t vtable = Word(base, *it);
+    if (vtable >= 0x82000000 && vtable < 0x83000000 && Word(base, *it + kScreenScene) == scene) return *it;
+  }
+  return 0;
+}
+
+void ScreenMessage(uint32_t screen, uint32_t) {
+  if (!GuestPointer(screen)) return;
+  std::lock_guard lock(g_message_screens_mutex);
+  if (!g_message_screens.empty() && g_message_screens.back() == screen) return;
+  g_message_screens.erase(std::remove(g_message_screens.begin(), g_message_screens.end(), screen), g_message_screens.end());
+  g_message_screens.push_back(screen);
+  if (g_message_screens.size() > 16) g_message_screens.erase(g_message_screens.begin());
+}
+
 void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   if (!REXCVAR_GET(fm4_menu_mouse) || input::CurrentInputContext() != input::InputContext::kMenu) return;
   g_pages.frame.fetch_add(1, std::memory_order_relaxed);  // pages are looked up afresh each frame
@@ -2049,6 +2083,43 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     candidates.push_back(candidate);
   }
   const input::Active active = input::ChooseActive(candidates);
+  {
+    uint32_t screen = 0;  // the active list's screen (the one opened last when two are active)
+    uint64_t opened = 0;
+    for (size_t i = 0; i < candidates.size(); ++i)
+      if (active.active[i] && candidates[i].list && candidates[i].screen && candidates[i].opened >= opened)
+        screen = candidates[i].screen, opened = candidates[i].opened;
+    g_active_screen = active.modal ? 0 : screen;  // not while a dialog is up
+  }
+  // fm4_menu_focus_log (test scripts: press, then wait for the item wanted): each change of what the active lists
+  // have selected, one line: "Menu focus: <list> <item>/<count> y<row y> | ...".
+  if (REXCVAR_GET(fm4_menu_focus_log)) {
+    std::string line;
+    for (size_t i = 0; i < controls.size(); ++i) {
+      if (!active.active[i] || !controls[i].list) continue;
+      const input::MenuList& l = *controls[i].list;
+      float y = 0;
+      for (const input::MenuItem& item : l.items) {
+        const int index = item.index >= 0 ? item.index : int(&item - l.items.data());
+        if (item.shown && index == l.focus) y = (item.min_y + item.max_y) / 2;
+      }
+      line += fmt::format("{}{:08X} {}/{} y{:.0f}", line.empty() ? "" : " | ", controls[i].container, l.focus,
+                          l.items.size(), y);
+    }
+    static std::string last;
+    if (line != last) {
+      last = line;
+      REXLOG_INFO("Menu focus: {}", line.empty() ? std::string("none") : line);
+      // the same at once (the log is written in batches): fm4_menu_focus_file holds the latest line only
+      if (const std::string file = REXCVAR_GET(fm4_menu_focus_file); !file.empty()) {
+        if (FILE* f = std::fopen(file.c_str(), "wb")) {
+          const std::string text = (line.empty() ? std::string("none") : line) + "\n";
+          std::fwrite(text.data(), 1, text.size(), f);
+          std::fclose(f);
+        }
+      }
+    }
+  }
   {
     bool viewer_list = false;
     for (size_t i = 0; i < controls.size(); ++i) {
@@ -2461,6 +2532,9 @@ void Fm4UiContainerCreated(PPCRegister& r31) {
 }
 
 // CSplash's constructor, at its end (r31 = the main menu).
+// A screen's message, as it starts (r3 = the screen, r4 = the message: 155 shows a popup, 177 the player menu's).
+void Fm4ScreenMessage(PPCRegister& r3, PPCRegister& r4) { fm4_static_recomp::menu_mouse::ScreenMessage(r3.u32, r4.u32); }
+
 void Fm4SplashCreated(PPCRegister& r31) {
   fm4_static_recomp::menu_mouse::SplashCreated(r31.u32);
 }
@@ -2502,5 +2576,6 @@ void Fm4UiContainerDestroyed(PPCRegister& r3) {
 
 // The Natal cursor's update, once a UI frame on the game thread (r1: its caller's stack).
 void Fm4UiCursorFrame(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
+  fm4_static_recomp::main_menu::Frame(ctx, base, r1.u32);  // #126's hook here: one hook per address
   fm4_static_recomp::menu_mouse::Frame(ctx, base, r1.u32);
 }

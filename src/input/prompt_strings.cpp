@@ -19,7 +19,7 @@ struct PromptStringKey {
 // From the EN string tables: CarExperience (Autovista), InGame (race
 // tutorials), Lobby, Main (Rivals, the tab strips' LB/RB), MainMenu (title
 // screen), MyProfile (rewind help), Storefront, Telemetry, Tuning, UpgradeAreas.
-constexpr std::array<PromptStringKey, 24> kKeys = {{
+constexpr std::array<PromptStringKey, 25> kKeys = {{
     {0x3D74, false},  // CarExperience IDS_Explore_Description
     {0x42FB, false},  // CarExperience IDS_Interact_Description1
     {0x437B, false},  // CarExperience IDS_Interact_Description2
@@ -32,6 +32,7 @@ constexpr std::array<PromptStringKey, 24> kKeys = {{
     {0x76B3, true},   // InGame IDS_View_Message
     {0xF762, true},   // InGame IDS_Steering_Message
     {0xFC27, false},  // Lobby IDS_OptionBucketNameDesc
+    {0xD0DC, false},  // Lobby "INVITE Xbox LIVE Party" (Y): FRIENDS with online play (online::PartyPromptText)
     {0x5222, false},  // Main IDS_LB
     {0xD225, false},  // Main IDS_RB
     {0xC0F5, false},  // Main IDS_Rivals_Message

@@ -13,7 +13,7 @@
 namespace fm4_static_recomp::input {
 
 // The string keys (16-bit, the same in every table) of the English strings
-// that name pad buttons in prose.
+// that name pad buttons in prose, and of the party lobby's Y prompt (renamed with online play).
 std::span<const uint16_t> PromptStringKeys();
 bool IsPromptStringKey(uint16_t key);
 

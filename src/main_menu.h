@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string>
 
 #include <rex/input/input.h>
 #include <rex/ppc/context.h>
@@ -40,6 +41,19 @@ bool ScreenAnswer(uint32_t screen, uint32_t id);
 
 // What YES does (closes the window).
 void SetQuit(std::function<void()> quit);
+
+// A friend's race invite (presence notes): asked in the same box on the main menu, '<NAME> invited you to race.
+// Join now?'. answer(true) on YES. While one is showing, a new invite waits for the next reading of the note.
+void AskInvite(const std::string& from, std::function<void(bool)> answer);
+// Any other online question in the same box (YES / NO), e.g. CAN'T CONNECT; answer(true) on YES. Not while one shows.
+void AskOnline(const std::string& title, const std::string& question, std::function<void(bool)> answer);
+// The box's title and question (the string hook answers kInviteTitleKey and kInviteQuestionKey with them).
+// Takes back a box still waiting for the main menu (not one on screen): true when it was taken back.
+bool CancelOnline();
+// The same box over the screen the player is on (any screen with a list, e.g. a leaderboard), at once.
+void AskOnScreen(const std::string& title, const std::string& question, std::function<void(bool)> answer);
+std::u16string InviteTitle();
+std::u16string InviteQuestion();
 // A pad was used last: the main menu's prompt shows the pad's BACK button (the keyboard's shows Esc).
 void SetPadPrompts(bool pad);
 

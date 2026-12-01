@@ -94,4 +94,10 @@ void LiveryLayerSelectCreated(uint32_t screen);
 void ContainerCreated(uint32_t container);
 void ContainerDestroyed(uint32_t container);
 
+// The screen of the list the player is on (last UI frame), 0 under a dialog or when not known.
+uint32_t ActiveScreen();
+// A screen's message (a popup shown on it, a choice in one): ActiveScreen picks, among the screens that sent one
+// lately, the one holding the active list's scene.
+void ScreenMessage(uint32_t screen, uint32_t id);
+
 }  // namespace fm4_static_recomp::menu_mouse

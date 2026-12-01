@@ -2,10 +2,6 @@
 // BSD 3-Clause License: see LICENSE in the repository root.
 // How PC OPTIONS lays out its game settings. Nothing here shows in the game but the layout chosen: to try another,
 // change kActiveSettingsLayout; to add one, add an entry to SettingsLayouts().
-//
-// Every setting has its place here, also those of features not in this build yet (open PRs): a row this build
-// does not make (ui/gameplay_page.cpp, kRows) is left out, and so is a heading or a tab left with no rows. A
-// feature brings its row with one kRows entry; its place is already here.
 #pragma once
 
 #include <array>
@@ -42,7 +38,7 @@ struct SettingsTab {
   const char* title;
   std::vector<SettingsSection> sections;
 };
-// `mod` with no rows this build makes: no MODS tab, and no switch for it.
+// `mod` with no sections: no MOD MENU tab.
 struct SettingsLayout {
   SettingsTab game;
   SettingsTab mod;

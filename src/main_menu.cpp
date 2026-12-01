@@ -6,11 +6,13 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cctype>
 #include <cstring>
 #include <initializer_list>
 #include <mutex>
 #include <utility>
 
+#include <fmt/format.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/ppc/func.h>
@@ -20,6 +22,7 @@
 
 #include "game_hooks.h"
 #include "guest_addresses.h"
+#include "menu_mouse.h"
 
 REXCVAR_DEFINE_BOOL(fm4_skip_title_screen, true, "Forza Motorsport 4",
                     "Goes past the title screen (\"Press A to start the game\") on its own, and the main "
@@ -64,6 +67,7 @@ using fm4_guest::kYesNoSound;
 constexpr uint32_t kScreenPopup = 0xB4;
 constexpr uint32_t kCallbackHolder = 0x20, kHolderReference = 0x1C;
 constexpr uint32_t kExitYes = 0x7E570001, kExitNo = 0x7E570002;
+constexpr uint32_t kInviteYes = 0x7E570003, kInviteNo = 0x7E570004;
 
 std::atomic<uint32_t> g_splash{0};        // the screen while it lives
 std::atomic<uint32_t> g_title_splash{0};  // the session's first, while A is still to be pressed on it
@@ -77,6 +81,16 @@ bool g_pad_back_down = false;  // pad thread
 // Frame thread: what the bar's BACK slot says now.
 uint32_t g_labelled_bar = 0;
 bool g_label_exit = false, g_label_pad = false;
+std::mutex g_invite_mutex;
+// The online box (a friend's invite, or a join that can't connect): waiting to be shown, then on screen.
+bool g_box_waiting = false;
+std::string g_box_title_text, g_box_question_text;  // waiting
+std::u16string g_invite_title = u"RACE INVITE", g_invite_question;  // on screen (the string hook reads them)
+std::string g_box_log = "RACE INVITE";  // on screen, for the log
+std::function<void(bool)> g_invite_answer;
+bool g_invite_showing = false;
+bool g_on_screen = false;           // waiting: for the active screen (not the main menu)
+std::atomic<uint32_t> g_box_screen{0};  // the screen our box is on (its answers come back with it)
 std::mutex g_quit_mutex;
 std::function<void()> g_quit;
 
@@ -214,17 +228,17 @@ void SetBackPrompt(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32
 }
 
 // The game's YES / NO box over the main menu: EXIT TO DESKTOP and its question.
-void ShowBox(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32_t splash) {
+void ShowBox(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32_t splash, bool invite = false) {
   const uint32_t stack = caller_stack - 0x1C0, s = stack;  // scratch [s, s + 0x60)
   std::memset(base + s, 0, 0x60);
   const uint32_t yes = s, no = s + kCallbackHolder, yes_arg = s + 0x40, no_arg = s + 0x48;
   const uint32_t title = s + 0x50, message = s + 0x58;  // each: string, label
   StoreWord(base, yes_arg, splash);
-  StoreWord(base, yes_arg + 4, kExitYes);
+  StoreWord(base, yes_arg + 4, invite ? kInviteYes : kExitYes);
   StoreWord(base, no_arg, splash);
-  StoreWord(base, no_arg + 4, kExitNo);
-  MakeLabel(ctx, base, stack, title, kExitToDesktopStringKey);
-  MakeLabel(ctx, base, stack, message, kExitToDesktopQuestionKey);
+  StoreWord(base, no_arg + 4, invite ? kInviteNo : kExitNo);
+  MakeLabel(ctx, base, stack, title, invite ? kInviteTitleKey : kExitToDesktopStringKey);
+  MakeLabel(ctx, base, stack, message, invite ? kInviteQuestionKey : kExitToDesktopQuestionKey);
   for (const auto& [holder, arg] : {std::pair{yes, yes_arg}, std::pair{no, no_arg}}) {
     CallGuest(ctx, base, stack, kMakeScreenCallback, [&](PPCContext& c) {
       c.r3.u64 = holder;
@@ -241,7 +255,7 @@ void ShowBox(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32_t spl
     c.r9.u64 = 0;
   });
   Release(ctx, base, stack, {title + 4, title, message + 4, message, yes + kHolderReference, no + kHolderReference});
-  REXLOG_INFO("Main menu: EXIT TO DESKTOP box");
+  REXLOG_INFO("Main menu: {} box", invite ? g_box_log : std::string("EXIT TO DESKTOP"));
 }
 
 }  // namespace
@@ -305,6 +319,25 @@ bool BackPressed(uint32_t splash) {
 }
 
 void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
+  // a box for the screen the player is on (VIEW GAMER CARD's HIDE PLAYER): on it as soon as it has no popup
+  {
+    const uint32_t screen = menu_mouse::ActiveScreen();
+    bool show = false;
+    if (GuestPointer(screen) && Word(base, screen + kScreenPopup) == 0) {
+      std::lock_guard lock(g_invite_mutex);
+      if (g_box_waiting && g_on_screen && !g_invite_showing) {
+        g_invite_title.assign(g_box_title_text.begin(), g_box_title_text.end());
+        g_invite_question.assign(g_box_question_text.begin(), g_box_question_text.end());
+        g_box_log = g_box_title_text;
+        g_box_waiting = g_on_screen = false;
+        g_invite_showing = show = true;
+      }
+    }
+    if (show) {
+      g_box_screen = screen;
+      ShowBox(ctx, base, stack, screen, true);
+    }
+  }
   const uint32_t splash = g_splash;
   if (!Enabled() || !GuestPointer(splash) || Word(base, splash) != kSplashVtable) return;
   const uint32_t bar = Word(base, splash + kBar);
@@ -324,9 +357,46 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     g_box_shown = Clock();
     ShowBox(ctx, base, stack, splash);
   }
+  // the online box (a friend's invite, a join that can't connect), once the main menu is free
+  bool invite = false;
+  {
+    std::lock_guard lock(g_invite_mutex);
+    if (g_box_waiting && !g_on_screen && top && !g_box_open) {
+      g_invite_title.assign(g_box_title_text.begin(), g_box_title_text.end());
+      g_invite_question.assign(g_box_question_text.begin(), g_box_question_text.end());
+      g_box_log = g_box_title_text;
+      g_box_waiting = false;
+      g_invite_showing = invite = true;
+    }
+  }
+  if (invite) {
+    g_box_screen = splash;
+    g_box_open = true;
+    g_box_shown = Clock();
+    ShowBox(ctx, base, stack, splash, true);
+  }
 }
 
 bool ScreenAnswer(uint32_t screen, uint32_t id) {
+  if ((id == kInviteYes || id == kInviteNo) && screen == g_box_screen) {
+    g_box_open = false;
+    g_box_screen = 0;
+    std::function<void(bool)> answer;
+    std::string box;
+    {
+      std::lock_guard lock(g_invite_mutex);
+      answer = g_invite_answer;
+      box = g_box_log;
+      g_invite_showing = false;
+    }
+    if (box == "RACE INVITE") {
+      REXLOG_INFO("Main menu: RACE INVITE: {}", id == kInviteYes ? "JOIN" : "NOT NOW");
+    } else {
+      REXLOG_INFO("Main menu: {}: {}", box, id == kInviteYes ? "YES" : "NO");
+    }
+    if (answer) answer(id == kInviteYes);
+    return true;
+  }
   if ((id != kExitYes && id != kExitNo) || screen != g_splash) return false;
   g_box_open = false;
   if (id == kExitYes) {
@@ -347,5 +417,55 @@ void SetQuit(std::function<void()> quit) {
 }
 
 void SetPadPrompts(bool pad) { g_pad_prompts = pad; }
+
+void AskOnScreen(const std::string& title, const std::string& question, std::function<void(bool)> answer) {
+  std::lock_guard lock(g_invite_mutex);
+  if (g_invite_showing || g_box_waiting) return;
+  g_box_title_text = title;
+  g_box_question_text = question;
+  g_invite_answer = std::move(answer);
+  g_on_screen = g_box_waiting = true;
+  REXLOG_INFO("Main menu: {} box waiting for the screen the player is on", title);
+}
+
+void AskOnline(const std::string& title, const std::string& question, std::function<void(bool)> answer) {
+  std::lock_guard lock(g_invite_mutex);
+  if (g_invite_showing) return;
+  g_on_screen = false;
+  g_box_title_text = title;
+  g_box_question_text = question;
+  g_invite_answer = std::move(answer);
+  g_box_waiting = true;
+}
+
+void AskInvite(const std::string& from, std::function<void(bool)> answer) {
+  const std::string name = from.empty() ? std::string("A friend") : from;
+  std::string upper = name;
+  for (char& c : upper) c = char(std::toupper(static_cast<unsigned char>(c)));
+  {
+    std::lock_guard lock(g_invite_mutex);
+    if (g_invite_showing) return;
+  }
+  AskOnline("RACE INVITE", upper + " invited you to race. Join now?", std::move(answer));
+  REXLOG_INFO("Main menu: invite from {} waiting for the main menu", name);
+}
+
+bool CancelOnline() {
+  std::lock_guard lock(g_invite_mutex);
+  if (!g_box_waiting) return false;
+  g_box_waiting = false;
+  g_invite_answer = nullptr;
+  return true;
+}
+
+std::u16string InviteTitle() {
+  std::lock_guard lock(g_invite_mutex);
+  return g_invite_title;
+}
+
+std::u16string InviteQuestion() {
+  std::lock_guard lock(g_invite_mutex);
+  return g_invite_question;
+}
 
 }  // namespace fm4_static_recomp::main_menu

@@ -271,7 +271,9 @@ bool HostUi::Open(std::vector<MenuTab> tabs, size_t tab) {
   }
   tabs_ = std::move(tabs);
   tab_ = tab;
+  ClearParents();
   screen_ = std::move(screen);
+  WirePages(*screen_);
   pointer_first_.reset();
   opened_at_ = std::chrono::steady_clock::now();
   const auto device = input_system_ ? input_system_->ActiveDevice(0) : std::nullopt;
@@ -295,6 +297,18 @@ void HostUi::SetTabs(std::vector<MenuTab> tabs) {
   RequestPaint();
 }
 
+void HostUi::WirePages(MenuScreen& screen) {
+  screen.set_page_opener([this](MenuScreen::PageMaker page) { pending_page_ = std::move(page); });
+}
+
+void HostUi::ClearParents() {
+  while (!parents_.empty()) {
+    parents_.back()->Update(true);
+    parents_.pop_back();
+  }
+  pending_page_ = nullptr;
+}
+
 void HostUi::Close() {
   if (applying_) {
     // A row's adjust is running; destroying its screen now would destroy the
@@ -305,7 +319,9 @@ void HostUi::Close() {
   if (screen_) {
     screen_->Update(true);
   }
+  ClearParents();
   screen_.reset();
+  picture_textures_.clear();  // the drawer releases them once the frames using them are done
   row_rects_.clear();
   pointer_first_.reset();
   tab_rects_.clear();
@@ -383,7 +399,7 @@ void HostUi::PacePaint() {
 }
 
 std::optional<bool> HostUi::SwitchTab(size_t tab) {
-  if (tab == tab_ || tab >= tabs_.size() || screen_->capturing()) {
+  if (tab == tab_ || tab >= tabs_.size() || screen_->capturing() || screen_->typing()) {
     return std::nullopt;
   }
   if (!screen_->MayLeave()) {
@@ -395,7 +411,9 @@ std::optional<bool> HostUi::SwitchTab(size_t tab) {
     return std::nullopt;
   }
   screen_->Update(true);
+  ClearParents();
   screen_ = std::move(screen);
+  WirePages(*screen_);
   tab_ = tab;
   row_rects_.clear();
   pointer_first_.reset();
@@ -447,7 +465,7 @@ void HostUi::Apply(NavCommand command) {
   }
   pointer_first_.reset();
   if (command == NavCommand::kPreviousTab || command == NavCommand::kNextTab) {
-    if (tabs_.size() > 1) {
+    if (tabs_.size() > 1 && !screen_->typing()) {
       SwitchTabWithSound(
           (tab_ + (command == NavCommand::kNextTab ? 1 : tabs_.size() - 1)) % tabs_.size(),
           command == NavCommand::kNextTab ? MenuSound::kTabRight : MenuSound::kTabLeft);
@@ -472,8 +490,34 @@ void HostUi::Apply(NavCommand command) {
     outcome.focus_moved = after.focus != before.focus;
     outcome.value_changed = !outcome.focus_moved && after != before;
     if (outcome.focus_moved) slide_at_end_ = false;  // another slider: its end sounds again
+    // (for tests and tools: where the focus went, as the game's menus log theirs)
+    if (outcome.focus_moved || command == NavCommand::kAccept)
+      REXLOG_INFO("Host UI: focus {} {}/{}", after.focus < screen_->rows().size() ? screen_->rows()[after.focus].label : "",
+                  after.focus, screen_->rows().size());
   }
   PlaySound(NavSound(outcome));
+  // A page a row asked to open goes over this one.
+  if (auto page = std::exchange(pending_page_, nullptr); page && !close_pending_) {
+    if (std::unique_ptr<MenuScreen> next = page()) {
+      WirePages(*next);
+      parents_.push_back(std::move(screen_));
+      screen_ = std::move(next);
+      row_rects_.clear();
+      pointer_first_.reset();
+      RequestPaint();
+      return;
+    }
+  }
+  // Back on a page opened over another: that one again.
+  if (command == NavCommand::kBack && result == MenuScreen::Result::kBack && !parents_.empty() && !close_pending_) {
+    screen_->Update(true);
+    screen_ = std::move(parents_.back());
+    parents_.pop_back();
+    row_rects_.clear();
+    pointer_first_.reset();
+    RequestPaint();
+    return;
+  }
   if (std::exchange(close_pending_, false) || result == MenuScreen::Result::kBack) {
     Close();
     return;
@@ -819,6 +863,20 @@ void HostUi::RecordLayout(const std::string& title, size_t first_batch, size_t f
               inside ? 1 : 0);
 }
 
+ImmediateTexture* HostUi::PictureTexture(const MenuPicture& picture) {
+  if (!picture.rgba || picture.rgba->size() < size_t(picture.width) * picture.height * 4) {
+    return nullptr;
+  }
+  auto& slot = picture_textures_[picture.rgba.get()];
+  if (!slot.texture) {
+    slot.pixels = picture.rgba;
+    slot.texture = drawer_.CreateTexture(picture.width, picture.height, ImmediateTextureFilter::kLinear,
+                                         false, picture.rgba->data());
+  }
+  slot.used = picture_frame_;
+  return slot.texture.get();
+}
+
 void HostUi::Flush() {
   for (const Batch& batch : batches_) {
     if (batch.indices.empty()) {
@@ -1016,7 +1074,7 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
         const bool here = focused && s == focused_slot;
         DrawText(Face::kCondensed, kTextSize + 1.0f, slots[s], slot_x, baseline,
                  !enabled ? kDisabled
-                 : here   ? (screen.capturing() ? kRed : kWhite)
+                 : here   ? (screen.capturing() || screen.typing() ? kRed : kWhite)
                           : kValue);
         if (here) {
           DrawRect(slot_x, top + kBarHeight - 8.0f, kSlotPitch - 30.0f, 2.0f, kRed);
@@ -1049,16 +1107,54 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
     }
     DrawRect(kPanelX - 5.0f, accent_top, 4.0f, kPanelAccentHeight, kRed);
     float baseline = kPanelFirstBaseline;
+    // The row's pictures first (previews), each as wide as the text at most, its caption under it.
+    ++picture_frame_;
+    if (row.pictures) {
+      bool drew_picture = false;
+      constexpr float kPictureMaxHeight = 96.0f;
+      float top = kPanelFirstBaseline - kTextSize * 0.8f;
+      for (const MenuPicture& picture : row.pictures()) {
+        ImmediateTexture* texture = PictureTexture(picture);
+        if (!texture || !picture.width || !picture.height) {
+          continue;
+        }
+        const float max_width = kPanelTextRight - kPanelTextLeft;
+        float width = max_width;
+        float height = width * float(picture.height) / float(picture.width);
+        if (height > kPictureMaxHeight) {
+          height = kPictureMaxHeight;
+          width = height * float(picture.width) / float(picture.height);
+        }
+        DrawRect(kPanelTextLeft - 1.0f, top - 1.0f, width + 2.0f, height + 2.0f, kLine);
+        DrawRect(kPanelTextLeft, top, width, height, 0xFFFFFFFFu, texture);
+        drew_picture = true;
+        top += height + kPanelLinePitch * 0.9f;
+        if (!picture.caption.empty()) {
+          DrawText(Face::kMedium, kTextSize * 0.85f, picture.caption, kPanelTextLeft, top - 4.0f, kHeader);
+          top += kPanelLinePitch * 0.6f;
+        }
+      }
+      if (drew_picture) baseline = std::max(baseline, top + kPanelLinePitch);
+    }
+    // Pictures not shown for a while give their textures back, whichever row has the focus.
+    for (auto it = picture_textures_.begin(); it != picture_textures_.end();) {
+      it = picture_frame_ - it->second.used > 600 ? picture_textures_.erase(it) : std::next(it);
+    }
     const auto paragraph = [&](const std::string& text, uint32_t color) {
       if (text.empty()) {
         return;
       }
-      for (const std::string& line :
-           WrapText(Face::kMedium, kTextSize, text, kPanelTextRight - kPanelTextLeft)) {
-        DrawText(Face::kMedium, kTextSize, line, kPanelTextLeft, baseline, color);
-        baseline += kPanelLinePitch;
+      // A line break starts a new paragraph.
+      for (size_t at = 0; at <= text.size();) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        for (const std::string& line : WrapText(Face::kMedium, kTextSize, text.substr(at, end - at),
+                                                kPanelTextRight - kPanelTextLeft)) {
+          DrawText(Face::kMedium, kTextSize, line, kPanelTextLeft, baseline, color);
+          baseline += kPanelLinePitch;
+        }
+        baseline += kPanelLinePitch * 0.5f;
+        at = end + 1;
       }
-      baseline += kPanelLinePitch * 0.5f;
     };
     paragraph(row.description, kLabel);
     paragraph(row.note ? row.note() : std::string(), kLabel);
@@ -1076,7 +1172,11 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
   std::vector<Help> help;
   // Escape is a key like any other while a key is awaited.
   std::string clear_label;
-  if (screen.capturing()) {
+  if (screen.typing()) {
+    help.push_back({nullptr, "ENTER: OK"});
+    help.push_back({nullptr, "CTRL+V: PASTE"});
+    help.push_back({nullptr, "ESC: CANCEL"});
+  } else if (screen.capturing()) {
     help.push_back(keyboard_prompts_ ? Help{nullptr, "CLICK TO CANCEL"}
                                      : Help{button_b_.get(), "CANCEL"});
   } else {
@@ -1213,6 +1313,26 @@ void HostUi::DrawSliderSection(const MenuRow& row, bool focused) {
   }
 }
 
+// The character a key types in a text field (the window has no text input running), or 0.
+static char TypedChar(uint32_t key, bool shift) {
+  if (key >= 'A' && key <= 'Z') return char(shift ? key : key - 'A' + 'a');
+  if (key >= '0' && key <= '9' && !shift) return char(key);
+  if (key >= 0x60 && key <= 0x69) return char('0' + (key - 0x60));  // numpad digits
+  switch (key) {
+    case 0x20:  // Space
+      return ' ';
+    case 0xBE:  // .
+    case 0x6E:  // numpad .
+      return '.';
+    case 0xBD:  // - and _
+      return shift ? '_' : '-';
+    case 0xBA:  // ; and : (an IPv6 address)
+      return shift ? ':' : 0;
+    default:
+      return 0;
+  }
+}
+
 void HostUi::OnKeyDown(rex::ui::KeyEvent& e) {
   const VirtualKey key = e.virtual_key();
   if (key >= VirtualKey::kF1 && key <= VirtualKey::kF24) {
@@ -1231,6 +1351,24 @@ void HostUi::OnKeyDown(rex::ui::KeyEvent& e) {
   }
   e.set_handled(true);
   keyboard_prompts_ = true;
+  if (screen_->typing()) {
+    if (key == VirtualKey(0x0D) && !e.prev_state()) {  // Enter
+      Apply(NavCommand::kAccept);
+    } else if (key == VirtualKey(0x1B) && !e.prev_state()) {  // Escape
+      Apply(NavCommand::kBack);
+    } else if (key == VirtualKey(0x08)) {  // Backspace, repeating
+      screen_->text_entry().erase();
+      RequestPaint();
+    } else if (key == VirtualKey(0x56) && e.is_ctrl_pressed() && !e.prev_state()) {  // Ctrl+V
+      screen_->text_entry().paste();
+      RequestPaint();
+    } else if (const char typed = TypedChar(uint32_t(key), e.is_shift_pressed());
+               typed && !e.is_ctrl_pressed()) {
+      screen_->text_entry().type(char32_t(typed));
+      RequestPaint();
+    }
+    return;
+  }
   if (screen_->capturing()) {
     if (const std::string name = input::BindKeyName(key); !e.prev_state() && !name.empty()) {
       captured_key_ = int(key);
@@ -1269,7 +1407,7 @@ void HostUi::OnMouseMove(rex::ui::MouseEvent& e) {
     return;
   }
   e.set_handled(true);
-  if (screen_->capturing()) {
+  if (screen_->capturing() || screen_->typing()) {
     return;
   }
   for (size_t i = 0; i < row_rects_.size(); ++i) {
@@ -1291,6 +1429,13 @@ void HostUi::OnMouseDown(rex::ui::MouseEvent& e) {
   }
   e.set_handled(true);
   keyboard_prompts_ = true;
+  // While typing, a right click cancels and the left button leaves the field alone.
+  if (screen_->typing()) {
+    if (e.button() == rex::ui::MouseEvent::Button::kRight) {
+      Apply(NavCommand::kBack);
+    }
+    return;
+  }
   // Any click ends a key capture, as back on the pad does.
   if (e.button() == rex::ui::MouseEvent::Button::kRight || screen_->capturing()) {
     Apply(NavCommand::kBack);

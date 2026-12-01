@@ -245,6 +245,36 @@ name = "Fm4AddGraphicsOption"
 context = true
 registers = ["r1", "r30", "r31"]
 
+# The game database's query (out, database, sql): before the livery system reads the decals'
+# files, CUSTOM DECALS brings its rows up to date with the same query (src/custom_decals.h).
+[[midasm_hook]]
+address = 0x82856880
+name = "Fm4DatabaseQuery"
+context = true
+registers = ["r1", "r4", "r5"]
+
+# The livery editor's layer menus (CREATE LAYER, EDIT LAYER), where both ways past their
+# manufacturer decal item meet (r31 = the layer screen, r30 = the strings' owner): CUSTOM DECALS
+# adds APPLY A / CHANGE CUSTOM DECAL there as the game adds its items.
+[[midasm_hook]]
+address = 0x82522698
+name = "Fm4CreateLayerMenu"
+context = true
+registers = ["r1", "r30", "r31"]
+
+[[midasm_hook]]
+address = 0x825234F4
+name = "Fm4EditLayerMenu"
+context = true
+registers = ["r1", "r30", "r31"]
+
+# A menu list's choice (r3 = the chosen item's action, just read): a custom decal item's becomes
+# the game's decal action, with the decal picker in custom mode.
+[[midasm_hook]]
+address = 0x825C0730
+name = "Fm4MenuItemChosen"
+registers = ["r3"]
+
 # The string table lookup (table, key) answers the entry's key itself, and
 # rewrites the strings that name pad buttons while the keyboard is in use.
 [[midasm_hook]]
@@ -364,6 +394,53 @@ address = 0x824B9D84
 name = "Fm4ShowroomCameraStep"
 registers = ["f1"]
 
+# FAST POST-RACE (src/game_hooks.cpp). The World Tour screen (200_WORLD_TOUR, vtable
+# 0x8204CBDC) starts its globe's intro through 0x826564F0 (map, quick: the scene's QUICK_INTRO
+# or INTRO), on entering World Tour from a menu and on coming back to it from a race; the hooks
+# run just before each call. The screen's scene event handler (vtable slot 28, 0x826351C8)
+# receives r4 = the hash of the event's name (READY_FOR_EVENT_SELECT once the intro is over).
+[[midasm_hook]]
+address = 0x8261D8A8
+name = "Fm4WorldTourIntroEnter"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x826355BC
+name = "Fm4WorldTourIntroPostRace"
+registers = ["r31"]
+
+# Back from a finished race (0x82635398, the race's result not yet shown: +0x315 of the career
+# state clear), the screen sends its scene POST_RACE_ANIMATE (the zoom out from the track, the
+# spin and the zoom to the next event) instead of an intro; the hook runs just before.
+[[midasm_hook]]
+address = 0x8263544C
+name = "Fm4WorldTourPostRaceAnimate"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x826351D4
+name = "Fm4WorldTourSceneEvent"
+registers = ["r3", "r4"]
+
+# The post-race XP screen (909_LEVEL_PROGRESS, vtable 0x8202C2D4): its factory (0x824D8D38)
+# has constructed it (r3); its update (slot 2, 0x82538A58) moves its bars by its stopwatch
+# (+0x350, 4 s then 2 s for the bonuses) through phases (+0x3A8); both ways to the last phase
+# (3, which adds CONTINUE) meet here, r31 the screen; its deleting destructor (slot 1).
+[[midasm_hook]]
+address = 0x824D8D70
+name = "Fm4XpScreenCreated"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82537E8C
+name = "Fm4XpBarsDone"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x824D88C8
+name = "Fm4XpScreenDestroyed"
+registers = ["r3"]
+
 # The in-game UI's loading screen opens (this+0x2c, the "LoadingScreen" scene of
 # UIInGame/UI): once per race load, right after GO RACE. A race load advances
 # partly once per main loop tick, so the hook runs the guest vblank at 480 Hz
@@ -413,15 +490,6 @@ address = 0x826114D0
 name = "Fm4MainMenuBack"
 registers = ["r30"]
 jump_address_on_true = 0x826114F0
-
-# The UI's frame (the cursor's update, once a UI frame on the game thread; r1 its caller's stack): on the main menu,
-# BACK's label and the EXIT TO DESKTOP box. Here, before the UI lays out and animates, the bar takes a new label's
-# width as its own.
-[[midasm_hook]]
-address = 0x8238DE90
-name = "Fm4MainMenuFrame"
-context = true
-registers = ["r1"]
 
 # The screens' answer to a button (0x824E48B8(screen, id): popup buttons call it): the main menu's EXIT TO
 # DESKTOP box answers with ids of its own, which the screen never sees.
@@ -609,6 +677,14 @@ address = 0x82635948
 name = "Fm4UiContainerDestroyed"
 registers = ["r3"]
 
+# A screen's message (0x82518C30(screen, id, &arg): its virtual +0x64), as it starts: 155 shows a popup on it
+# (ShowYesNo's last call), 177 the leaderboard's player menu. The screens that sent one lately are where a box for a
+# choice made there goes (VIEW GAMER CARD's HIDE PLAYER): the one holding the active list's scene.
+[[midasm_hook]]
+address = 0x82518C30
+name = "Fm4ScreenMessage"
+registers = ["r3", "r4"]
+
 [[midasm_hook]]
 address = 0x825DF968
 name = "Fm4SplashCreated"
@@ -677,3 +753,46 @@ address = 0x8238DE90
 name = "Fm4UiCursorFrame"
 context = true
 registers = ["r1"]
+# Online play: the lobby's connect listener, its state just read (r10). A joiner who was not invited is refused unless
+# it is 6; invites went through Xbox LIVE, so a private lobby takes whoever finds it (src/online_play.cpp).
+[[midasm_hook]]
+address = 0x82693FB8
+name = "Fm4OnlineLobbyOpen"
+registers = ["r10"]
+
+# Online play: INVITE FRIENDS' action, before it asks for the Xbox friends list. Friends are on the ONLINE tab.
+[[midasm_hook]]
+address = 0x8253D564
+name = "Fm4OnlineInviteFriends"
+jump_address_on_true = 0x8253D570
+
+# Online play: Y in the party lobby (its button handler sub_82540AC8, Y = 129), before it asks for the Xbox LIVE party
+# (XamShowPartyUI), which isn't there: Y is FRIENDS, the ONLINE tab, as INVITE FRIENDS. True: handled.
+[[midasm_hook]]
+address = 0x82540B98
+name = "Fm4OnlinePartyButton"
+jump_address_on_true = 0x82540CDC
+
+# Online play: the title's text check (XStringVerify, 825E0458: 0 fine, 1 blocked by the language filter, 2 "can't
+# reach Xbox LIVE") gave "FEATURE UNAVAILABLE" on every Storefront upload, club name and description; with no LIVE
+# there is no filter service: "can't reach" counts as fine (text stays between friends).
+[[midasm_hook]]
+address = 0x825E057C
+name = "Fm4OfflineStringVerify"
+registers = ["r3"]
+after_instruction = true
+
+# ... and the other text check (8282FEB8: the per-string result of XStringVerify, nonzero = "blocked by the
+# language filter"): no filter service offline, every string is fine.
+[[midasm_hook]]
+address = 0x8282FFA4
+name = "Fm4OfflineStringResult"
+registers = ["r11"]
+
+# ... and when XStringVerify itself failed (offline there is no LIVE filter; the title read its unfilled results
+# and a club name crashed), skip to "fine".
+[[midasm_hook]]
+address = 0x8282FF84
+name = "Fm4OfflineStringNoResponse"
+registers = ["r3"]
+jump_address_on_true = 0x8282FFAC

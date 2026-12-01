@@ -96,6 +96,14 @@ inline constexpr int kAdjustCycle = 2;
 // stop at the ends, kAdjustCycle rolls over. A current index of -1 (no value matches) goes to
 // the first value, or the last going left.
 int StepIndex(int current, int count, int direction);
+// A picture the description panel shows above the row's text (a preview), with a caption
+// under it. The pixels are shared, so the same picture keeps its texture between frames.
+struct MenuPicture {
+  std::shared_ptr<const std::vector<uint8_t>> rgba;  // width * height * 4
+  uint32_t width = 0;
+  uint32_t height = 0;
+  std::string caption;
+};
 
 // One row of a host menu: a label and a value beside it, changed with
 // `adjust` (-1, +1 or kAdjustCycle), or a slider stepped by one. The focused row's
@@ -125,6 +133,8 @@ struct MenuRow {
   std::function<void(size_t slot)> clear;
   // What clear does to the slot, for the button help; empty when it does nothing there.
   std::function<std::string(size_t slot)> clear_label;
+  // Pictures for the description panel (previews), or none.
+  std::function<std::vector<MenuPicture>()> pictures;
 
   bool is_enabled() const { return !heading && (!enabled || enabled()); }
 };
@@ -135,6 +145,16 @@ struct MenuKeyCapture {
   std::function<bool()> active;
   // The key in the keyboard driver's bind syntax ("W", "Return").
   std::function<void(const std::string& key)> key;
+  std::function<void()> cancel;
+};
+
+// A screen taking typed text (a field on one of its rows). Accept submits, back cancels.
+struct MenuTextEntry {
+  std::function<bool()> active;
+  std::function<void(char32_t c)> type;
+  std::function<void()> erase;
+  std::function<void()> paste;
+  std::function<void()> submit;
   std::function<void()> cancel;
 };
 
@@ -165,11 +185,23 @@ class MenuScreen {
   bool has_apply() const { return bool(apply_); }
   // Asked as back or close would leave the screen; false keeps it open.
   void set_leave(std::function<bool()> leave) { leave_ = std::move(leave); }
+  // Back only (not closing the menu or changing tab): true when the page took it, going up a level of its own.
+  void set_back(std::function<bool()> back) { back_ = std::move(back); }
   void set_status(std::function<MenuStatus()> status) { status_ = std::move(status); }
+  // Opens another page over this one, once the command that asked has finished; back comes back here.
+  using PageMaker = std::function<std::unique_ptr<MenuScreen>()>;
+  void set_page_opener(std::function<void(PageMaker)> opener) { page_opener_ = std::move(opener); }
+  void OpenPage(PageMaker page) {
+    if (page_opener_) page_opener_(std::move(page));
+  }
   MenuStatus status() const { return status_ ? status_() : MenuStatus{}; }
   size_t focus() const { return focus_; }
   // Moves the focus to `index` if that row is enabled.
   bool SetFocus(size_t index);
+  // Swaps the screen's rows for others (a page that opens a list in place, as a track's boards),
+  // focusing `focus` or the first enabled row. Rows may call it from their own actions: the swap
+  // waits until the command that called it has finished.
+  void ReplaceRows(std::vector<MenuRow> rows, size_t focus = SIZE_MAX);
   // The focused slot of a row of slots; the same column on every row.
   size_t slot() const { return slot_; }
   void SetSlot(size_t slot) { slot_ = slot; }
@@ -178,6 +210,11 @@ class MenuScreen {
   void set_headers(std::vector<std::string> headers) { headers_ = std::move(headers); }
   const std::vector<std::string>& headers() const { return headers_; }
   void set_capture(MenuKeyCapture capture) { capture_ = std::move(capture); }
+  void set_text_entry(MenuTextEntry entry) { text_entry_ = std::move(entry); }
+  const MenuTextEntry& text_entry() const { return text_entry_; }
+  bool typing() const { return text_entry_.active && text_entry_.active(); }
+  // New rows for a screen whose list grows; never from inside one of its rows' callbacks.
+  void set_rows(std::vector<MenuRow> rows);
   bool capturing() const { return capture_.active && capture_.active(); }
   // Whether the screen may be left now, as back would ask it.
   bool MayLeave() { return !leave_ || leave_(); }
@@ -202,11 +239,17 @@ class MenuScreen {
   std::function<void(bool closing)> update_;
   std::function<void()> apply_;
   std::function<bool()> leave_;
+  std::function<bool()> back_;
+  std::function<void(PageMaker)> page_opener_;
   std::function<MenuStatus()> status_;
   MenuKeyCapture capture_;
+  MenuTextEntry text_entry_;
   std::vector<std::string> headers_;
   size_t focus_ = 0;
   size_t slot_ = 0;
+  std::optional<std::pair<std::vector<MenuRow>, size_t>> pending_rows_;
+  Result HandleNow(NavCommand command);
+  void ApplyPendingRows();
 };
 
 // Turns polled pad state into navigation commands with the usual menu key
