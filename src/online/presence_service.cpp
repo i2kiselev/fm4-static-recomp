@@ -466,7 +466,8 @@ void JoinHelp(const Identity me, PeerLink& doorbell) {
     // a friend on my home network: their join code holds their internet address, which many routers won't loop
     // back to a PC behind them; their note's doorbell addresses (home network first) give the same PC's own
     // addresses, so the join tries those too, at the race's port (once per join)
-    if (!home_routes_added) {
+    // (a test's xnet_sim_no_direct means "can't reach the host": it must not be handed the host's home address)
+    if (!home_routes_added && rex::cvar::GetFlagByName("xnet_sim_no_direct") != "true") {
       const std::string target = rex::cvar::GetFlagByName("fm4_online_join_code");
       const auto race = ReadJoinCode(target);
       std::vector<FriendState> friends;
