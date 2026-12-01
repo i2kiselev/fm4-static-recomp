@@ -85,7 +85,10 @@ the command line? See the [manual install](guide/manual-install.md).
 | [Graphics settings](guide/graphics.md) | The GRAPHICS tab of the in-game PC OPTIONS, presets, what each setting does |
 | [Upscalers](guide/upscalers.md) | DLSS, FSR 2, FSR 3, FSR 4 and FSR 1: what to pick, how the port feeds them, known limits |
 | [High frame rates](guide/high-frame-rate.md) | Picking a frame rate, how the game runs at up to 240 fps at real speed, limits |
+| [Gameplay settings](guide/gameplay.md) | The in-game GAMEPLAY tab: Quick Race laps (experimental), fast post-race |
 | [Gameplay settings](guide/gameplay.md) | The in-game GAMEPLAY tab: Quick Race laps (experimental) |
+| [Track signage](guide/track-signage.md) | Your own pictures on the track's boards: PC OPTIONS → SIGNAGE, board by board, live |
+| [Online play](guide/online.md) | Experimental: race friends with friend codes and invites, no server; who sees your address, HIDE MY ADDRESS, when a friend can't connect, playing over a VPN |
 | [Keyboard and mouse](guide/controls.md) | Key layout for driving and menus, rebinding, looking around with the mouse (the KEYBOARD and MOUSE tabs of PC OPTIONS) |
 | [Launch options](guide/launch-options.md) | Command-line options, languages, `-Compat`, frame generation, setting options, logs and crash reports |
 | [Debug options](DEBUG_OPTIONS.md) | Debug views, A/B switches of rendering fixes and diagnostics |
@@ -113,6 +116,7 @@ ShiftGlue SDK (without this project's game hooks and renderer changes):
 | Input | Controller | XInput gamepad | XInput gamepad and **[keyboard](guide/controls.md)**, with keycap button prompts and keys rebound in the game or the launcher |
 | Disc 2 and DLC | From the disc and Marketplace | Not wired up | Installed at launch from folders you name |
 | Mods | - | - | [Project Forza Plus 4](guide/project-forza-plus.md) 1.3, set up from its zip |
+| Online play | Xbox LIVE (closed) | - | Experimental [online play](guide/online.md): friend codes, invites, private races peer to peer, no server |
 | Frame generation tools | - | Not visible to them | [Opt-in](guide/launch-options.md#frame-generation) for Lossless Scaling and NVIDIA Smooth Motion |
 | Xbox LIVE, Kinect | Yes (LIVE servers closed) | No | No |
 

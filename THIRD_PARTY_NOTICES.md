@@ -57,6 +57,12 @@ DLSS loader under NVIDIA's licence). Its code generator, `rexglue.exe`, also hol
 binutils' PowerPC disassembler under the GPL 2 or later. The same release publishes their
 complete source: the SDK's own source archive and one of every submodule at its pinned commit.
 
+## Monocypher
+
+The build downloads Monocypher 4.0.2 (monocypher.org), unmodified, checked against its published
+SHA-512. Online play uses it for encryption and signatures. Monocypher is dual-licensed under
+CC0-1.0 and the BSD 2-Clause License; this project uses it under CC0-1.0.
+
 ## LLVM
 
 Setup downloads the part of the official LLVM 20.1.8 release for 64-bit Windows that the build
