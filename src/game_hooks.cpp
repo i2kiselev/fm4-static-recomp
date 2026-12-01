@@ -8,21 +8,25 @@
 #include <bit>
 #include <cctype>
 #include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <initializer_list>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include <rex/chrono/clock.h>
 #include <rex/cvar.h>
 #include <rex/input/mnk/mnk_input_driver.h>
 #include <rex/logging.h>
@@ -36,14 +40,17 @@
 #include <rex/ui/upscaler.h>
 
 #include "audio_gain.h"
+#include "custom_decals.h"
 #include "custom_music.h"
 #include "car_dirt.h"
 #include "game_hooks.h"
+#include "ui/gameplay_page.h"
 #include "guest_addresses.h"
 #include "input/controller_layout.h"
 #include "input/input_context.h"
 #include "input/prompt_strings.h"
 #include "main_menu.h"
+#include "menu_mouse.h"
 #include "quick_race_laps.h"
 #include "scripted_input.h"
 #include "shadow_map.h"
@@ -112,6 +119,7 @@ REXCVAR_DEFINE_BOOL(fm4_skip_intro, false, "Forza Motorsport 4",
 
 REXCVAR_DEFINE_DOUBLE(fm4_ui_speed, 1.0, "Forza Motorsport 4",
                       "Speed of the menus' animations against real time (1 = the console's)");
+
 
 REXCVAR_DEFINE_BOOL(fm4_hook_census, false, "Forza Motorsport 4",
                     "Diagnostics: log each midasm hook's first hit (Hook census: <name>), for "
@@ -252,6 +260,8 @@ std::unordered_map<std::u16string, uint32_t> g_prompt_texts;
 std::mutex g_string_log_mutex;
 fm4_static_recomp::StringShownLog g_string_log;
 
+using fm4_guest::kDatabaseQuery;
+using fm4_guest::kListAddItem;
 using fm4_guest::kStringLookup;
 using fm4_guest::kTextAssign;
 using fm4_guest::kTextSetupGetTextReturn;
@@ -333,8 +343,8 @@ uint32_t CallGuest(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t addr
   nested.dispatch_address = 0;
   nested.lr = 0;
   nested.r1.u32 = stack - 0x70;
-  PPCRegister* const registers[] = {&nested.r3, &nested.r4, &nested.r5,
-                                    &nested.r6, &nested.r7, &nested.r8};
+  PPCRegister* const registers[] = {&nested.r3, &nested.r4, &nested.r5, &nested.r6,
+                                    &nested.r7, &nested.r8, &nested.r9, &nested.r10};
   size_t index = 0;
   for (uint32_t arg : args) {
     registers[index++]->u64 = arg;
@@ -561,10 +571,84 @@ struct ScenarioFile {
   TilingGroup group;
   // Indexed by control id; only the ids the file sets.
   std::array<std::optional<uint32_t>, 3> tiling;
+  // A race's start sequence ("*_321_and_PostRace") rather than the race after GO ("*_Race").
+  bool countdown = false;
 };
 
 std::mutex g_scenario_files_mutex;
 std::vector<ScenarioFile> g_scenario_files;
+// The last render scenario pushed is a race one, and that one a start sequence (QUICK RESTART).
+std::atomic<bool> g_race_view{false};
+std::atomic<bool> g_race_countdown{false};
+
+double SteadySeconds() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// QUICK RESTART without the menus. The pause menu's "restart confirmed" handler and the pre-race
+// screen's START RACE are run on the UI thread, from a text element's update, once each screen
+// is up: the scene's name is set after its constructor, so the newest race menu scene is
+// checked by name each time.
+constexpr std::string_view kPauseMenuName = "925_PAUSE_MENU";
+constexpr std::string_view kPreRaceName = "4_C_INI_PRERACE";
+constexpr uint32_t kSceneName = 16;  // the scene's name
+// The scene's "going to another screen" flag (set when the screen manager takes a request; a
+// scene still opening refuses it, so the restart is asked again).
+constexpr uint32_t kSceneNavigating = 272;
+std::atomic<uint32_t> g_last_race_scene{0};
+std::atomic<double> g_last_race_scene_time{0};
+std::atomic<int> g_pause_restart{0};  // 0 off, 1 requested, 2 taken
+std::atomic<bool> g_prerace_start{false};
+// START RACE on the pre-race screen (UI thread): the scene called, when, how often, and whether it took it (its
+// navigating flag set). The pad thread clears them for a new restart (RequestPreRaceStart).
+std::atomic<uint32_t> g_prerace_called_scene{0};
+std::atomic<double> g_prerace_called_at{0};
+std::atomic<int> g_prerace_calls{0};
+std::atomic<bool> g_prerace_taken{false};
+std::atomic<int> g_pause_tries{0};  // the pause menu's refusals for this request
+
+bool SceneIs(const uint8_t* base, uint32_t scene, std::string_view name) {
+  return scene &&
+         std::string_view(reinterpret_cast<const char*>(base + scene + kSceneName), name.size()) == name;
+}
+
+void RunQuickRestartRequests(PPCContext& ctx, uint8_t* base, uint32_t stack) {
+  // Text elements update many times a frame: one look per 30 ms is plenty.
+  static double last_look = 0;
+  const double now = SteadySeconds();
+  if (now - last_look < 0.03) return;
+  last_look = now;
+  const uint32_t scene = g_last_race_scene.load(std::memory_order_relaxed);
+  if (g_prerace_start.load(std::memory_order_relaxed) && SceneIs(base, scene, kPreRaceName)) {
+    // Once, and again only if the screen ignored it (still not going anywhere a while later); never again once
+    // it has taken it.
+    if (scene != g_prerace_called_scene.load(std::memory_order_acquire)) {
+      g_prerace_called_scene.store(scene, std::memory_order_release);
+      g_prerace_calls.store(0, std::memory_order_relaxed);
+      g_prerace_taken.store(false, std::memory_order_relaxed);
+    }
+    if (base[scene + kSceneNavigating]) g_prerace_taken.store(true, std::memory_order_relaxed);
+    const int calls = g_prerace_calls.load(std::memory_order_relaxed);
+    if (!g_prerace_taken.load(std::memory_order_relaxed) &&
+        (calls == 0 || (calls < 3 && now - g_prerace_called_at.load(std::memory_order_relaxed) > 0.4))) {
+      g_prerace_calls.store(calls + 1, std::memory_order_relaxed);
+      g_prerace_called_at.store(now, std::memory_order_relaxed);
+      REXLOG_INFO("Quick restart: START RACE on the pre-race screen {:08X}", scene);
+      CallGuest(ctx, base, stack, fm4_guest::kPreRaceStartRace, {scene});
+      if (base[scene + kSceneNavigating]) g_prerace_taken.store(true, std::memory_order_relaxed);
+    }
+  }
+  if (g_pause_restart.load(std::memory_order_relaxed) != 1 || !SceneIs(base, scene, kPauseMenuName)) {
+    return;
+  }
+  CallGuest(ctx, base, stack, fm4_guest::kPauseMenuRestartConfirmed, {scene});
+  if (base[scene + kSceneNavigating]) {
+    REXLOG_INFO("Quick restart: RESTART on the pause menu {:08X}", scene);
+    g_pause_restart.store(2, std::memory_order_relaxed);
+  } else if (g_pause_tries.fetch_add(1, std::memory_order_relaxed) + 1 >= 8) {
+    g_pause_restart.store(0, std::memory_order_relaxed);  // QuickRestart closes the menu again
+  }
+}
 
 constexpr uint32_t kScenarioFileMaskOffset = 0x24;
 constexpr uint32_t kTilingIds[] = {kTilingScenario, kUITilingScenario};
@@ -808,6 +892,172 @@ void Fm4UiSceneStep(PPCRegister& f31) {
   f31.f64 = std::min(ms, 100u) / 1000.0 * REXCVAR_GET(fm4_ui_speed);
 }
 
+namespace {
+
+// FAST POST-RACE fast-forwards an animation the player only waits through by running the guest
+// clock kFastForwardScale times as fast from its start to its end, so it plays through to its
+// normal end state in a fraction of the time:
+// - the World Tour globe's intro (the spin to the next event and the zoom down to its track),
+//   on opening World Tour and, longer, after a finished race (POST_RACE_ANIMATE: the zoom out
+//   from the track first): the scene's own animation, ended by the scene sending
+//   READY_FOR_EVENT_SELECT to the screen. (After a race it sends READY_FOR_TROPHY partway,
+//   before the spin, so that is not an end.) "globe" and "all".
+// - the post-race XP bars (909_LEVEL_PROGRESS): 4 s, then 2 s for the bonuses, ended by the
+//   screen's own last phase (3, which adds CONTINUE) or the screen closing. "all" only.
+// One runs at a time; a watchdog puts the clock back if the end never comes.
+constexpr double kFastForwardScale = 8.0;
+constexpr auto kFastForwardWatchdog = std::chrono::seconds(3);
+constexpr uint32_t kReadyForEventSelect = 0x2871B20D;  // hash of "READY_FOR_EVENT_SELECT"
+
+enum class FastForward { kNone, kGlobe, kXpBars };
+
+// A screen's popup over it (a level-up, a reward, a message): the clock is normal while there is one.
+constexpr uint32_t kScreenPopup = 0xB4;
+// The World Tour screen's list of what it has to present at READY_FOR_TROPHY: [begin, end).
+constexpr uint32_t kWorldTourAwardsBegin = 0x2B0, kWorldTourAwardsEnd = 0x2B4;
+// The XP screen's transition in plays at the normal speed.
+constexpr auto kXpScreenSettle = std::chrono::milliseconds(400);
+
+std::mutex g_fast_forward_mutex;
+std::condition_variable g_fast_forward_wake;
+std::thread g_fast_forward_monitor;
+bool g_fast_forward_stop = false;
+FastForward g_fast_forward = FastForward::kNone;
+uint32_t g_fast_forward_screen = 0;  // the screen it plays on
+bool g_fast_forward_running = false;  // the clock is fast now
+std::chrono::steady_clock::time_point g_fast_forward_started, g_fast_forward_hold_until, g_fast_forward_deadline;
+
+const char* FastForwardName(FastForward kind) {
+  return kind == FastForward::kGlobe ? "World Tour intro" : "XP bars";
+}
+
+bool FastForwardWanted(FastForward kind) {
+  const int mode = fm4_static_recomp::ui::FastPostRaceMode();
+  return mode == 2 || (mode == 1 && kind == FastForward::kGlobe);
+}
+
+// Under g_fast_forward_mutex.
+void EndFastForwardLocked(const char* why) {
+  const FastForward kind = std::exchange(g_fast_forward, FastForward::kNone);
+  g_fast_forward_running = false;
+  rex::chrono::Clock::set_guest_time_scalar(1.0);
+  const double real =
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - g_fast_forward_started).count();
+  REXLOG_INFO("Fast post-race: {} done in {:.2f} s ({})", FastForwardName(kind), real, why);
+}
+
+void EndFastForward(FastForward kind, const char* why, uint32_t screen = 0) {
+  std::lock_guard lock(g_fast_forward_mutex);
+  if (g_fast_forward != kind) return;
+  if (screen && screen != g_fast_forward_screen) return;
+  EndFastForwardLocked(why);
+}
+
+// One thread for every run: it holds the clock at normal while a popup is over the screen (that time does not count)
+// and ends a run whose end never comes.
+void FastForwardMonitor() {
+  constexpr auto kLook = std::chrono::milliseconds(16);
+  std::unique_lock lock(g_fast_forward_mutex);
+  auto last = std::chrono::steady_clock::now();
+  for (;;) {
+    g_fast_forward_wake.wait(lock, [] { return g_fast_forward_stop || g_fast_forward != FastForward::kNone; });
+    if (g_fast_forward_stop) return;
+    g_fast_forward_wake.wait_for(lock, kLook, [] { return g_fast_forward_stop; });
+    if (g_fast_forward_stop) return;
+    const auto now = std::chrono::steady_clock::now();
+    const auto step = now - last;
+    last = now;
+    if (g_fast_forward == FastForward::kNone) continue;
+    const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+    const bool popup = g_fast_forward_screen && LoadGuestWord(base, g_fast_forward_screen + kScreenPopup) != 0;
+    const bool fast = !popup && now >= g_fast_forward_hold_until;
+    if (fast != g_fast_forward_running) {
+      g_fast_forward_running = fast;
+      rex::chrono::Clock::set_guest_time_scalar(fast ? kFastForwardScale : 1.0);
+    }
+    if (popup) {
+      g_fast_forward_deadline += std::chrono::duration_cast<std::chrono::steady_clock::duration>(step);
+    } else if (now >= g_fast_forward_deadline) {
+      EndFastForwardLocked("watchdog");
+    }
+  }
+}
+
+void StartFastForward(FastForward kind, uint32_t screen) {
+  if (!FastForwardWanted(kind)) return;
+  {
+    std::lock_guard lock(g_fast_forward_mutex);
+    if (g_fast_forward != FastForward::kNone || g_fast_forward_stop) return;
+    const auto now = std::chrono::steady_clock::now();
+    g_fast_forward = kind;
+    g_fast_forward_screen = screen;
+    g_fast_forward_started = now;
+    g_fast_forward_hold_until = kind == FastForward::kXpBars ? now + kXpScreenSettle : now;
+    g_fast_forward_deadline = g_fast_forward_hold_until + kFastForwardWatchdog;
+    g_fast_forward_running = kind == FastForward::kGlobe;
+    if (g_fast_forward_running) rex::chrono::Clock::set_guest_time_scalar(kFastForwardScale);
+    if (!g_fast_forward_monitor.joinable()) g_fast_forward_monitor = std::thread(FastForwardMonitor);
+  }
+  g_fast_forward_wake.notify_one();
+  REXLOG_INFO("Fast post-race: {} at {}x", FastForwardName(kind), kFastForwardScale);
+}
+
+}  // namespace
+
+void fm4_static_recomp::StopFastPostRace() {
+  {
+    std::lock_guard lock(g_fast_forward_mutex);
+    g_fast_forward_stop = true;
+    if (g_fast_forward != FastForward::kNone) EndFastForwardLocked("shutdown");
+  }
+  g_fast_forward_wake.notify_one();
+  if (g_fast_forward_monitor.joinable()) g_fast_forward_monitor.join();
+}
+
+void Fm4WorldTourSceneEvent(PPCRegister& r3, PPCRegister& r4) {
+  FM4_HOOK_CENSUS();
+  if (r4.u32 == kReadyForEventSelect) {
+    EndFastForward(FastForward::kGlobe, "ready");
+    return;
+  }
+  // Partway after a race, before the spin: with something to present, it plays at the normal speed.
+  const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  if (r4.u32 == LoadGuestWord(base, fm4_guest::kWorldTourReadyForTrophy) &&
+      LoadGuestWord(base, r3.u32 + kWorldTourAwardsBegin) != LoadGuestWord(base, r3.u32 + kWorldTourAwardsEnd)) {
+    EndFastForward(FastForward::kGlobe, "an award to show");
+  }
+}
+
+void Fm4WorldTourIntroEnter(PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  StartFastForward(FastForward::kGlobe, r31.u32);
+}
+
+void Fm4WorldTourIntroPostRace(PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  StartFastForward(FastForward::kGlobe, r31.u32);
+}
+
+void Fm4WorldTourPostRaceAnimate(PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  StartFastForward(FastForward::kGlobe, r31.u32);
+}
+
+void Fm4XpScreenCreated(PPCRegister& r3) {
+  FM4_HOOK_CENSUS();
+  if (r3.u32) StartFastForward(FastForward::kXpBars, r3.u32);
+}
+
+void Fm4XpBarsDone(PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  EndFastForward(FastForward::kXpBars, "bars filled", r31.u32);
+}
+
+void Fm4XpScreenDestroyed(PPCRegister& r3) {
+  FM4_HOOK_CENSUS();
+  EndFastForward(FastForward::kXpBars, "screen closed", r3.u32);
+}
+
 void Fm4ShowroomCameraStep(PPCRegister& f1) {
   FM4_HOOK_CENSUS();
   EndFastLoad("showroom", true);
@@ -817,9 +1067,10 @@ void Fm4ShowroomCameraStep(PPCRegister& f1) {
   f1.f64 = std::min(ms, 100u) / 1000.0;
 }
 
-void Fm4AutovistaCameraUpdate() {
+void Fm4AutovistaCameraUpdate(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
-  // Runs every tick while Autovista is open, and nowhere else.
+  // Runs every tick while Autovista is open, and nowhere else (r3: its camera).
+  fm4_static_recomp::menu_mouse::AutovistaTick(r3.u32);
   static auto last = std::chrono::steady_clock::time_point{};
   const auto now = std::chrono::steady_clock::now();
   if (now - last > std::chrono::seconds(1)) {
@@ -833,6 +1084,12 @@ void Fm4SplashIntroOption(PPCRegister& r23) {
   constexpr uint32_t kDisableSplashIntro = 0xB5C;
   if (REXCVAR_GET(fm4_skip_intro)) {
     rex::system::kernel_state()->memory()->virtual_membase()[r23.u32 + kDisableSplashIntro] = 1;
+  }
+  // Online play: Turn 10's own developer option ignorelivefailures (0xCE4). The game's LSP connection waits for the
+  // profile manager, which otherwise waits on a LIVE profile query (API 0x206) that only Xbox LIVE could answer.
+  constexpr uint32_t kIgnoreLiveFailures = 0xCE4;
+  if (rex::cvar::GetFlagByName("fm4_online_play") == "true") {
+    rex::system::kernel_state()->memory()->virtual_membase()[r23.u32 + kIgnoreLiveFailures] = 1;
   }
 }
 
@@ -972,6 +1229,7 @@ void Fm4ScenarioFileLoaded(PPCRegister& r1, PPCRegister& r31) {
     return;
   }
   ScenarioFile file{r31.u32, *group, {}};
+  file.countdown = name.find("321") != std::string_view::npos;
   const uint32_t mask = LoadGuestWord(membase + r31.u32 + kScenarioFileMaskOffset);
   for (const uint32_t id : kTilingIds) {
     if (mask & (1u << id)) {
@@ -994,6 +1252,9 @@ void Fm4ScenarioPush(PPCRegister& r4) {
   const std::lock_guard lock(g_scenario_files_mutex);
   for (const ScenarioFile& file : g_scenario_files) {
     if (file.address == address) {
+      g_race_view.store(file.group == TilingGroup::kRace, std::memory_order_relaxed);
+      g_race_countdown.store(file.group == TilingGroup::kRace && file.countdown,
+                             std::memory_order_relaxed);
       ApplyScenarioFileTiling(membase, file);
       if (file.tiling[kTilingScenario]) {
         REXLOG_INFO("Render scenario {:08X} pushed: {} MSAA, tiling {}{}", address,
@@ -1219,6 +1480,8 @@ void Fm4MainLoopSession(PPCRegister& r11) {
 
 void Fm4RaceMenuSceneCreated(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
+  g_last_race_scene.store(r3.u32, std::memory_order_relaxed);
+  g_last_race_scene_time.store(SteadySeconds(), std::memory_order_relaxed);
   fm4_static_recomp::input::GameInputContext().RaceMenuSceneCreated(r3.u32);
   REXLOG_INFO("Race menu scene created {:08X}", r3.u32);
 }
@@ -1226,6 +1489,7 @@ void Fm4RaceMenuSceneCreated(PPCRegister& r3) {
 void Fm4RaceSubmenuSceneCreated(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
   fm4_static_recomp::input::GameInputContext().RaceSubmenuSceneCreated(r3.u32);
+  fm4_static_recomp::menu_mouse::RaceSubmenuCreated(r3.u32);
   REXLOG_INFO("Race submenu scene created {:08X}", r3.u32);
 }
 
@@ -1247,13 +1511,6 @@ bool Fm4MainMenuBack(PPCRegister& r30) {
   return fm4_static_recomp::main_menu::BackPressed(r30.u32);
 }
 
-// The UI frame (the cursor's update, once a UI frame): the main menu's label and box. Shares its address with any
-// other hook on the UI frame: one hook per address, so a merge with one calls both from it.
-void Fm4MainMenuFrame(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
-  FM4_HOOK_CENSUS();
-  fm4_static_recomp::main_menu::Frame(ctx, base, r1.u32);
-}
-
 // The screens' answer to a popup button (0x824E48B8(screen, id)): the EXIT TO DESKTOP box's YES / NO.
 bool Fm4ScreenAnswer(PPCRegister& r3, PPCRegister& r4) {
   FM4_HOOK_CENSUS();
@@ -1262,7 +1519,10 @@ bool Fm4ScreenAnswer(PPCRegister& r3, PPCRegister& r4) {
 
 void Fm4RaceMenuSceneDestroyed(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
+  uint32_t scene = r3.u32;
+  g_last_race_scene.compare_exchange_strong(scene, 0, std::memory_order_relaxed);
   fm4_static_recomp::input::GameInputContext().RaceMenuSceneDestroyed(r3.u32);
+  fm4_static_recomp::menu_mouse::RaceSubmenuDestroyed(r3.u32);
   REXLOG_INFO("Race menu scene destroyed {:08X}", r3.u32);
 }
 
@@ -1391,6 +1651,195 @@ void SetGraphicsPageOpener(std::function<void()> opener) {
   g_graphics_page_opener = std::move(opener);
 }
 
+bool PreRaceScreenStuck() {
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const uint32_t scene = g_last_race_scene.load(std::memory_order_relaxed);
+  if (!SceneIs(base, scene, kPreRaceName) || base[scene + kSceneNavigating] ||
+      g_prerace_taken.load(std::memory_order_relaxed)) {
+    return false;  // gone, or going: START RACE was taken
+  }
+  const double now = SteadySeconds();
+  if (now - g_last_race_scene_time.load(std::memory_order_relaxed) < 0.7) return false;
+  // Every direct call made and ignored for a while (or none could be made).
+  return g_prerace_calls.load(std::memory_order_relaxed) >= 3 &&
+         now - g_prerace_called_at.load(std::memory_order_relaxed) >= 0.7;
+}
+
+bool RaceMenuWaiting() {
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const uint32_t scene = g_last_race_scene.load(std::memory_order_relaxed);
+  // Not the pre-race screen, nor the pause menu the restart came from (it stays the newest scene while it closes).
+  return scene && !SceneIs(base, scene, kPreRaceName) && !SceneIs(base, scene, kPauseMenuName) &&
+         !base[scene + kSceneNavigating] &&
+         SteadySeconds() - g_last_race_scene_time.load(std::memory_order_relaxed) >= 1.5;
+}
+
+bool RaceMenuSceneUp() {
+  return g_last_race_scene.load(std::memory_order_relaxed) != 0;
+}
+
+bool PreRaceScreenUp() {
+  const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  return SceneIs(base, g_last_race_scene.load(std::memory_order_relaxed), kPreRaceName);
+}
+
+void RequestPauseMenuRestart(bool on) {
+  if (on) g_pause_tries.store(0, std::memory_order_relaxed);
+  g_pause_restart.store(on ? 1 : 0, std::memory_order_relaxed);
+}
+
+bool PauseMenuRestartDone() {
+  return g_pause_restart.load(std::memory_order_relaxed) == 2;
+}
+
+void RequestPreRaceStart(bool on) {
+  if (on) {  // a new restart: the screen may reuse the last address
+    g_prerace_calls.store(0, std::memory_order_relaxed);
+    g_prerace_taken.store(false, std::memory_order_relaxed);
+    g_prerace_called_scene.store(0, std::memory_order_release);
+  }
+  g_prerace_start.store(on, std::memory_order_relaxed);
+}
+
+bool RaceViewActive() {
+  return g_race_view.load(std::memory_order_relaxed);
+}
+
+bool RaceCountdownActive() {
+  return g_race_countdown.load(std::memory_order_relaxed);
+}
+
+bool PlayerLapDirty(bool alone, bool against_ai) {
+  constexpr uint32_t kDrivers = 0x310;   // vector of driver pointers: begin, end
+  constexpr uint32_t kMaxDrivers = 32;
+  constexpr uint32_t kLapState = 0x10;   // a driver's lap state
+  constexpr uint32_t kController = 0x20;  // a driver's controller: the player's, or the AI's
+  // The three reasons the lap is dirty, as the driver's IsLapClean reads them: 1.0 0x824A5BD8, Rev 1
+  // 0x824A9140, whose lap state has them 0x10 further on.
+  constexpr uint32_t kFlagsShift = fm4_guest::kCodeImage == "rev1" ? 0x10 : 0;
+  constexpr uint32_t kOffTrack = 0x392E + kFlagsShift;
+  constexpr uint32_t kWall = 0x3931 + kFlagsShift;
+  constexpr uint32_t kContact = 0x3932 + kFlagsShift;
+  rex::memory::Memory* const memory = rex::system::kernel_state()->memory();
+  const uint8_t* const base = memory->virtual_membase();
+  // Read on the input thread while the game may be tearing the race down: each pointer is
+  // followed only into committed, readable guest pages.
+  const auto readable = [memory](uint32_t address, uint32_t size) {
+    for (const uint32_t at : {address, address + size - 1}) {
+      if (at < address) return false;  // wrapped past 4 GB
+      auto* const heap = memory->LookupHeap(at);
+      uint32_t protect = 0;
+      if (!heap || !heap->QueryProtect(at, &protect) ||
+          !(protect & rex::memory::kMemoryProtectRead)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const uint32_t owner = LoadGuestWord(base, fm4_guest::kRaceDriversOwner);
+  if (!owner || !readable(owner + kDrivers, 8)) return false;
+  const uint32_t begin = LoadGuestWord(base, owner + kDrivers);
+  const uint32_t end = LoadGuestWord(base, owner + kDrivers + 4);
+  if (!begin || end <= begin || (end - begin) % 4 || (end - begin) / 4 > kMaxDrivers ||
+      !readable(begin, end - begin)) {
+    return false;  // no race
+  }
+  // The drivers are in race order: the player is found by their controller.
+  bool dirty = false;
+  bool player = false;
+  bool ai = false;
+  for (uint32_t at = begin; at < end; at += 4) {
+    const uint32_t driver = LoadGuestWord(base, at);
+    if (!driver || !readable(driver + kLapState, 4) || !readable(driver + kController, 4)) {
+      return false;
+    }
+    const uint32_t controller = LoadGuestWord(base, driver + kController);
+    if (!controller || !readable(controller, 4)) return false;
+    if (LoadGuestWord(base, controller) != fm4_guest::kPlayerControllerVtable) {
+      ai = true;
+      continue;
+    }
+    player = true;
+    const uint32_t lap = LoadGuestWord(base, driver + kLapState);
+    if (!lap || !readable(lap + kOffTrack, kContact - kOffTrack + 1)) return false;
+    dirty = dirty || base[lap + kOffTrack] || base[lap + kWall] || base[lap + kContact];
+  }
+  return player && dirty && (ai ? against_ai : alone);
+}
+
+namespace {
+
+float LoadGuestFloat(const uint8_t* base, uint32_t address) {
+  const uint32_t word = LoadGuestWord(base, address);
+  float value;
+  std::memcpy(&value, &word, sizeof(value));
+  return value;
+}
+
+void StoreGuestFloat(uint8_t* base, uint32_t address, float value) {
+  uint32_t word;
+  std::memcpy(&word, &value, sizeof(word));
+  word = std::byteswap(word);
+  std::memcpy(base + address, &word, sizeof(word));
+}
+
+struct StartValue {
+  uint32_t address;
+  float original;
+  float quick;
+};
+
+std::mutex g_quick_start_mutex;
+std::vector<StartValue> g_quick_start_applied;
+
+}  // namespace
+
+bool SetQuickStartSequence(bool on) {
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const std::lock_guard lock(g_quick_start_mutex);
+  if (!on) {
+    for (const StartValue& value : g_quick_start_applied) {
+      if (std::fabs(LoadGuestFloat(base, value.address) - value.quick) > 0.001f) continue;  // not ours now
+      StoreGuestFloat(base, value.address, value.original);
+    }
+    g_quick_start_applied.clear();
+    return true;
+  }
+  if (!g_quick_start_applied.empty()) return true;
+  const uint32_t controller = LoadGuestWord(base, fm4_guest::kStartControllerSlot);
+  const uint32_t ai = LoadGuestWord(base, fm4_guest::kAiRevKeyframes);
+  const uint32_t human = LoadGuestWord(base, fm4_guest::kHumanRevKeyframes);
+  const uint32_t cams = LoadGuestWord(base, fm4_guest::kStartCams);
+  if (!controller || !ai || !human || !cams) return false;  // no race has loaded them yet
+  // 3.3 s instead of 8.5: the first camera's own 1.75 s fade in without the black hold before
+  // it, short dips between the cameras, and the 3 coming up as the picture does. The rev
+  // keyframes come forward with it.
+  constexpr uint32_t kCamera = 0x1B0;
+  const StartValue values[] = {
+      {fm4_guest::kStartDuration, 8.5f, 3.3f},
+      {controller + 8, 9.5f, 4.3f},
+      {fm4_guest::kPreRaceCamsFade, 1.0f, 0.1f},
+      {ai, 5.4f, 1.4f},
+      {ai + 4, 0.5f, 0.2f},
+      {human, 4.8f, 0.8f},
+      {cams + 0x14, 0.75f, 0.0f},
+      {cams + 0x30, 0.8f, 0.2f},
+      {cams + kCamera + 0x30, 0.8f, 0.2f},
+      {cams + 2 * kCamera + 0x10, 1.0f, 0.25f},
+      {cams + 2 * kCamera + 0x30, 1.549999f, 0.2f},
+  };
+  // Every value must be the disc's, or nothing is touched (a modded 321Tuning.xml or
+  // 321Cams.xml, or a mode whose start differs).
+  for (const StartValue& value : values) {
+    if (std::fabs(LoadGuestFloat(base, value.address) - value.original) > 0.001f) return false;
+  }
+  for (const StartValue& value : values) {
+    StoreGuestFloat(base, value.address, value.quick);
+    g_quick_start_applied.push_back(value);
+  }
+  return true;
+}
+
 void NoteGuestFileOpen(std::string_view guest_path) {
   constexpr std::string_view kThumbnailFile = "\\thumbnails\\thumbnail_";
   // The garage opens saved thumbnails to show them too.
@@ -1442,6 +1891,18 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
   if (nested) {
     return false;
   }
+  // The race invite box (main_menu::AskInvite): its title, and the question naming the friend (one text each).
+  if (key == fm4_static_recomp::kInviteTitleKey || key == fm4_static_recomp::kInviteQuestionKey) {
+    static std::mutex mutex;
+    static std::map<std::u16string, uint32_t> texts;  // each text once in guest memory
+    const std::u16string q = key == fm4_static_recomp::kInviteTitleKey ? fm4_static_recomp::main_menu::InviteTitle()
+                                                                        : fm4_static_recomp::main_menu::InviteQuestion();
+    const std::lock_guard lock(mutex);
+    auto it = texts.find(q);
+    if (it == texts.end()) it = texts.emplace(q, GuestText(q)).first;
+    r3.u64 = it->second;
+    return true;
+  }
   // EXIT TO DESKTOP, its question and EXIT (main_menu), unless the game has a text of its own under these keys.
   if (key == fm4_static_recomp::kExitToDesktopStringKey || key == fm4_static_recomp::kExitToDesktopQuestionKey ||
       key == fm4_static_recomp::kExitStringKey) {
@@ -1461,6 +1922,26 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
       const std::lock_guard lock(g_string_log_mutex);
       if (g_string_log.Shown(shown, now)) REXLOG_INFO("{}", fm4_static_recomp::StringLogLine(shown));
     }
+    return true;
+  }
+  // A custom decal's name, unless the table has its own text for the key (a key a table lacks
+  // gives an empty text).
+  if (const auto name = fm4_static_recomp::decals::DecalName(key)) {
+    nested = true;
+    const uint32_t original = CallGuest(ctx, base, r1.u32, kStringLookup, {r3.u32, r4.u32});
+    nested = false;
+    if (original && !ReadGuestText(base, original).empty()) {
+      r3.u64 = original;
+      return true;
+    }
+    static std::mutex mutex;
+    static std::map<std::u16string, uint32_t> texts;
+    const std::lock_guard lock(mutex);
+    uint32_t& address = texts[*name];
+    if (!address) {
+      address = GuestText(*name);
+    }
+    r3.u64 = address;
     return true;
   }
   const bool log = fm4_static_recomp::StringLogEnabled();
@@ -1561,6 +2042,96 @@ void PlayQueuedUiSounds(PPCContext& ctx, uint8_t* base, uint32_t stack) {
 
 }  // namespace
 
+// The game database's query (out, database, sql). The livery system maps decal ids to files with
+// the query below each time a livery is first needed and each time the paint editor opens; just
+// before it, the custom decals' rows (src/custom_decals.h) are replaced when they changed, with
+// the same query on the same database.
+void Fm4DatabaseQuery(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r4, PPCRegister& r5) {
+  FM4_HOOK_CENSUS();
+  if (!r5.u32) {
+    return;
+  }
+  const char* const sql = reinterpret_cast<const char*>(base + r5.u32);
+  // A custom decal item opened the decal picker: its queries list the custom decals alone. Each
+  // query keeps its swapped text for the session (the game reads it while this call runs).
+  if (fm4_static_recomp::decals::CustomPicker()) {
+    if (const auto custom = fm4_static_recomp::decals::CustomPickerQuery(sql)) {
+      static std::mutex mutex;
+      static std::map<std::string, uint32_t> texts;
+      const std::lock_guard lock(mutex);
+      uint32_t& text = texts[*custom];
+      if (!text) {
+        text = rex::system::kernel_state()->memory()->SystemHeapAlloc(uint32_t(custom->size() + 1));
+        std::memcpy(base + text, custom->c_str(), custom->size() + 1);
+      }
+      r5.u64 = text;
+      return;
+    }
+  }
+  static constexpr std::string_view kDecalFiles = "SELECT ID, Filename AS elemname FROM Livery_Decals";
+  if (std::strncmp(sql, kDecalFiles.data(), kDecalFiles.size()) != 0) {
+    return;
+  }
+  thread_local bool nested = false;
+  if (nested) {
+    return;
+  }
+  static std::mutex mutex;
+  static uint64_t applied = 0;
+  const std::lock_guard lock(mutex);
+  std::vector<std::string> statements;
+  if (!fm4_static_recomp::decals::StatementsSince(applied, &statements)) {
+    return;
+  }
+  auto* const memory = rex::system::kernel_state()->memory();
+  const uint32_t out = memory->SystemHeapAlloc(4);
+  int failed = 0;
+  nested = true;
+  for (const std::string& statement : statements) {
+    const uint32_t text = memory->SystemHeapAlloc(uint32_t(statement.size() + 1));
+    std::memcpy(base + text, statement.c_str(), statement.size() + 1);
+    StoreGuestWord(base + out, 0);
+    CallGuest(ctx, base, r1.u32, kDatabaseQuery, {out, r4.u32, text});
+    if (const uint32_t result = LoadGuestWord(base, out)) {
+      const uint32_t release = LoadGuestWord(base, LoadGuestWord(base, result) + 8);
+      CallGuest(ctx, base, r1.u32, release, {result});
+    } else {
+      ++failed;
+      REXLOG_WARN("CUSTOM DECALS: the database did not take: {}", statement.substr(0, 200));
+    }
+    memory->SystemHeapFree(text);
+  }
+  nested = false;
+  memory->SystemHeapFree(out);
+  if (failed) fm4_static_recomp::decals::StatementsFailed(applied);
+  REXLOG_INFO("CUSTOM DECALS: {} database statement{} applied{}", statements.size(),
+              statements.size() == 1 ? "" : "s", failed ? ", " + std::to_string(failed) + " failed" : std::string());
+}
+
+// A custom decal item after a layer menu's manufacturer decal item, made as that one is: a string
+// id from a key (the string lookup answers it), a menu label, the list item; the temporaries are
+// the builder's own (free here) and are released as it releases them. None in a vinyl group's
+// menu (the screen's flag at 400: it has no decals), nor without custom decals.
+void AddCustomDecalItem(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t owner, uint32_t screen,
+                        uint32_t string_slot, uint32_t label_slot, uint16_t key) {
+  if (!key || LoadGuestWord(base, screen + 400) != 0) {
+    return;
+  }
+  const uint32_t string_id = stack + string_slot;
+  const uint32_t label = stack + label_slot;
+  CallGuest(ctx, base, stack, kMakeLocString, {string_id, owner, key});
+  CallGuest(ctx, base, stack, kMakeMenuLabel, {label, string_id});
+  ctx.f1.f64 = ctx.f31.f64;  // the item height the builder passes (f1 is free here)
+  CallGuest(ctx, base, stack, kListAddItem,
+            {LoadGuestWord(base, screen + 380), fm4_static_recomp::decals::kCustomDecalAction, label, 0,
+             0xFFFFFFFFu, 0, 1});
+  for (const uint32_t slot : {label, string_id}) {
+    if (const uint32_t object = LoadGuestWord(base, slot)) {
+      CallGuest(ctx, base, stack, LoadGuestWord(base, LoadGuestWord(base, object) + 8), {object});
+    }
+  }
+}
+
 void fm4_static_recomp::PlayUiSound(uint32_t id_address) {
   const auto now = std::chrono::steady_clock::now();
   const std::lock_guard lock(g_ui_sound_mutex);
@@ -1575,12 +2146,45 @@ void fm4_static_recomp::PlayUiSound(uint32_t id_address) {
   g_ui_sounds_waiting.store(true, std::memory_order_release);
 }
 
+// CREATE LAYER: APPLY A CUSTOM DECAL after APPLY A MANUFACTURER DECAL. A layer menu is where every
+// visit to the decal picker starts: the picker lists the game's decals until a custom item is chosen,
+// and keeps the custom ones while that visit lasts (a cancelled placement reopens the picker, and
+// the livery work after it runs the decal-file query).
+void Fm4CreateLayerMenu(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30, PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  fm4_static_recomp::decals::SetCustomPicker(false);
+  AddCustomDecalItem(ctx, base, r1.u32, r30.u32, r31.u32, 240, 100,
+                     fm4_static_recomp::decals::CurrentStatus().apply_key);
+}
+
+// EDIT LAYER: CHANGE CUSTOM DECAL after CHANGE MANUFACTURER DECAL (a picker visit starts here too).
+void Fm4EditLayerMenu(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30, PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  fm4_static_recomp::decals::SetCustomPicker(false);
+  AddCustomDecalItem(ctx, base, r1.u32, r30.u32, r31.u32, 316, 168,
+                     fm4_static_recomp::decals::CurrentStatus().change_key);
+}
+
+// A menu list's choice: a custom decal item is the game's decal choice, with the picker in custom
+// mode; the game's own decal items put it back.
+void Fm4MenuItemChosen(PPCRegister& r3) {
+  FM4_HOOK_CENSUS();
+  namespace decals = fm4_static_recomp::decals;
+  if (r3.u32 == decals::kCustomDecalAction) {
+    decals::SetCustomPicker(true);
+    r3.u64 = decals::kGameDecalAction;
+  } else if (r3.u32 == decals::kGameDecalAction) {
+    decals::SetCustomPicker(false);
+  }
+}
+
 // A text element's update, before it checks whether to lay its text out again: a prompt
 // text built for the other device is rewritten, as the game's SetText would. The element
 // is live here; one that no longer shows the text it was given is another element now.
 // The UI thread also plays PlayUiSound's queue here.
 void Fm4TextElementUpdate(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30) {
   FM4_HOOK_CENSUS();
+  RunQuickRestartRequests(ctx, base, r1.u32);
   PlayQueuedUiSounds(ctx, base, r1.u32);
   const uint32_t element = r30.u32;
   LivePromptText live;
@@ -1647,7 +2251,8 @@ bool SkipOnlineItem(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t lab
   return true;
 }
 
-// With online play on, COMMUNITY is the way into RACE ONLINE: it stays, without the items that need the Forza servers.
+// With online play on, the friends and public board stand in for the Forza servers: COMMUNITY, its items and the
+// career menu's RIVALS and BUY items work and stay. MARKETPLACE (no content service) is hidden either way.
 bool OnlinePlayOn() { return rex::cvar::GetFlagByName("fm4_online_play") == "true"; }
 
 // Where each builder keeps the item's label.
@@ -1663,32 +2268,32 @@ bool Fm4MainMenuCommunityItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
 
 bool Fm4CommunityClubItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 96);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 96);
 }
 
 bool Fm4CommunityRivalsItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 100);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 100);
 }
 
 bool Fm4CommunityLeaderboardsItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 104);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 104);
 }
 
 bool Fm4CommunityAuctionHouseItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 108);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 108);
 }
 
 bool Fm4CommunityStorefrontItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 112);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 112);
 }
 
 bool Fm4CommunityMessageCenterItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 120);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, 120);
 }
 
 bool Fm4MainMenuMarketplaceItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
@@ -1698,17 +2303,17 @@ bool Fm4MainMenuMarketplaceItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1)
 
 bool Fm4CareerRivalsItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
 }
 
 bool Fm4CareerBuyTuningItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
 }
 
 bool Fm4CareerBuyDesignsItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
-  return SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
+  return !OnlinePlayOn() && SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
 }
 
 // The Options dispatcher (this, action): PC OPTIONS opens the host page; the
