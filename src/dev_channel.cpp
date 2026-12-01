@@ -2,6 +2,7 @@
 // BSD 3-Clause License: see LICENSE in the repository root.
 #include "dev_channel.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -46,6 +47,8 @@ std::wstring PipeName() {
   if (!ok) name = "fm4dev";
   return L"\\\\.\\pipe\\" + std::wstring(name.begin(), name.end());
 }
+
+std::atomic<bool> g_listening{false};
 
 uint8_t* Guest(uint32_t address) {
   return rex::system::kernel_state()->memory()->virtual_membase() + address;
@@ -164,6 +167,7 @@ void Serve() {
                                    64 * 1024, 64 * 1024, 0, nullptr);
     if (pipe == INVALID_HANDLE_VALUE) {
       REXLOG_ERROR("Dev channel: cannot create the pipe ({})", GetLastError());
+      g_listening = false;
       return;
     }
     if (ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED) {
@@ -192,9 +196,12 @@ void Serve() {
 
 }  // namespace
 
+bool Listening() { return g_listening; }
+
 void Start() {
   if (!REXCVAR_GET(fm4_dev_tools)) return;
 #ifdef _WIN32
+  g_listening = true;
   std::thread(Serve).detach();
   const std::wstring pipe = PipeName();
   REXLOG_INFO("Dev channel: listening on {}", std::string(pipe.begin(), pipe.end()));

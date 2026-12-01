@@ -26,4 +26,8 @@ void SetStateFolder(const std::filesystem::path& folder);
 // dev control channel. The reply is "x y z yaw pitch" (or "off"); false with an error in *reply.
 bool Command(const std::string& line, std::string* reply);
 
+// How fast the keys fly the camera: a multiplier (0.2 slow, 1 normal, 5 fast).
+double Speed();
+void SetSpeed(double speed);
+
 }  // namespace fm4_static_recomp::free_camera

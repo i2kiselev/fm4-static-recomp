@@ -57,6 +57,7 @@ struct State {
   Clock::time_point last_update{}, last_poll{}, last_pose_write{};
   std::filesystem::file_time_type command_time{};
   bool f8_down = false;
+  double speed = 1.0;  // the keys' speed multiplier (DEV TOOLS > CAMERA SPEED)
 };
 
 State& GetState() {
@@ -144,7 +145,7 @@ void WritePoseFile(State& state, Clock::time_point now) {
 void Fly(State& state, double dt) {
 #ifdef _WIN32
   if (!GameHasFocus()) return;
-  double speed = 15, turn = 70;  // m/s, degrees/s
+  double speed = 15 * state.speed, turn = 70 * std::min(state.speed, 2.0);  // m/s, degrees/s
   if (Key(VK_SHIFT)) speed *= 5, turn *= 2;
   if (Key(VK_CONTROL)) speed /= 5, turn /= 3;
   Pose& p = state.pose;
@@ -161,6 +162,18 @@ void Fly(State& state, double dt) {
 }
 
 }  // namespace
+
+double Speed() {
+  State& state = GetState();
+  std::lock_guard lock(state.mutex);
+  return state.speed;
+}
+
+void SetSpeed(double speed) {
+  State& state = GetState();
+  std::lock_guard lock(state.mutex);
+  state.speed = std::clamp(speed, 0.05, 20.0);
+}
 
 bool Command(const std::string& line, std::string* reply) {
   State& state = GetState();

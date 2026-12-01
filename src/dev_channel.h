@@ -19,5 +19,7 @@
 namespace fm4_static_recomp::dev_channel {
 
 void Start();
+// True while the pipe is up (DEV TOOLS shows it).
+bool Listening();
 
 }  // namespace fm4_static_recomp::dev_channel
