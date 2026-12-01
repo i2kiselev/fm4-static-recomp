@@ -29,6 +29,12 @@ constexpr uint16_t kLeft = 0x0004, kRight = 0x0008, kStart = 0x0010, kA = 0x1000
 
 constexpr double kPress = 0.15;        // how long each press is held
 constexpr double kPauseTimeout = 2.0;  // START pressed but no pause menu: give up
+// No pause menu this long after START: rewind's screen (RESUME FROM HERE / REWIND FURTHER / CANCEL) ignores
+// START, so A resumes from there and START goes in again, at most this many times. While the rewind still
+// plays, A is ignored (the next try catches it); after A the race takes ~0.7 s to drive again, hence the wait.
+// A normal pause menu opens within a frame or two, so a race being driven never gets the A.
+constexpr double kResumeAfter = 0.5, kResumeWait = 0.8;
+constexpr int kResumeTries = 5;
 // The pause menu's restart handler is run from the UI thread (RequestPauseMenuRestart); if it
 // has not been in this long (a pause menu of another kind), B closes the menu and nothing else
 // is pressed: never a guess at the menu's items.
@@ -43,6 +49,7 @@ void QuickRestart::Go(Step step, double now) {
   step_start_ = now;
   if (step == Step::kIdle) {
     by_dirty_lap_ = false;
+    resumes_ = 0;
   }
 }
 
@@ -77,8 +84,19 @@ uint16_t QuickRestart::Update(const Frame& f) {
         Go(Step::kDirect, f.now);
         return 0;
       }
+      if (t >= kResumeAfter && resumes_ < kResumeTries) {
+        ++resumes_;
+        Go(Step::kResume, f.now);
+        return 0;
+      }
       if (t >= kPauseTimeout) Go(Step::kRelease, f.now);
       return t < kPress ? kStart : 0;
+    case Step::kResume:
+      if (t >= kResumeWait) {
+        Go(Step::kPause, f.now);  // START again
+        return 0;
+      }
+      return t < kPress ? kA : 0;
     case Step::kDirect:
       if (f.direct_done) {
         left_race_view_ = false;

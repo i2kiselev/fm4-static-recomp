@@ -273,3 +273,43 @@ TEST_CASE("The button still works with AUTO RESTART on", "[quick_restart]") {
   CHECK_FALSE(race.quick.holding());
   CHECK_FALSE(race.quick.running());
 }
+
+TEST_CASE("In rewind, where START does nothing, A resumes and START opens the pause menu", "[quick_restart]") {
+  Race race(true);
+  race.frame.pad = kLeft;
+  race.Run(0.03);
+  race.frame.pad = 0;
+  race.Run(QuickRestart::kTapFade);
+  // Rewind's RESUME FROM HERE / REWIND FURTHER / CANCEL: START does nothing, the race view stays.
+  const uint16_t first = race.Run(0.9);
+  CHECK(first & kStart);
+  CHECK(first & kA);  // RESUME FROM HERE
+  // Driving again: the next START opens the pause menu, and the restart goes on as usual.
+  CHECK(race.Run(0.6) & kStart);
+  race.frame.driving = false;
+  race.Run(0.05);
+  CHECK(race.quick.wants_direct());
+}
+
+TEST_CASE("A pause menu that opens at once gets no A", "[quick_restart]") {
+  Race race(true);
+  race.frame.pad = kLeft;
+  race.Run(0.03);
+  race.frame.pad = 0;
+  race.Run(QuickRestart::kTapFade);
+  const uint16_t pressed = race.Run(0.2);
+  CHECK(pressed & kStart);
+  race.frame.driving = false;
+  CHECK_FALSE((pressed | race.Run(0.3)) & kA);
+}
+
+TEST_CASE("START that never opens a pause menu, even after A, gives up", "[quick_restart]") {
+  Race race(true);
+  race.frame.pad = kLeft;
+  race.Run(0.03);
+  race.frame.pad = 0;
+  race.Run(QuickRestart::kTapFade);
+  race.Run(9.0);  // the game never leaves the race view
+  CHECK_FALSE(race.quick.running());
+  CHECK(race.Run(1.0) == 0);
+}

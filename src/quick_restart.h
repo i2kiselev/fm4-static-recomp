@@ -54,12 +54,14 @@ class QuickRestart {
   // Done, the button still held: it stays the game's no longer until let go.
   bool releasing() const { return step_ == Step::kRelease; }
   bool running() const {
-    return step_ == Step::kPause || step_ == Step::kDirect || step_ == Step::kAbort ||
+    return step_ == Step::kPause || step_ == Step::kResume || step_ == Step::kDirect || step_ == Step::kAbort ||
            step_ == Step::kLoad;
   }
 
  private:
-  enum class Step { kIdle, kHolding, kPause, kDirect, kAbort, kLoad, kRelease };
+  // kResume: START opened no pause menu (rewind's RESUME FROM HERE screen ignores START): A resumes, then
+  // START again.
+  enum class Step { kIdle, kHolding, kPause, kResume, kDirect, kAbort, kLoad, kRelease };
 
   void Go(Step step, double now);
 
@@ -72,6 +74,7 @@ class QuickRestart {
   double step_start_ = 0;
   bool left_race_view_ = false;
   double last_countdown_ = -1e9;
+  int resumes_ = 0;  // A presses this restart (kResume)
 };
 
 // fm4_quick_restart's button names (dpad_left, dpad_right: the D-pad sides no controller
