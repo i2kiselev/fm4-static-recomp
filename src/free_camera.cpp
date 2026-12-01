@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <mutex>
+#include <sstream>
 #include <string>
 
 #ifdef _WIN32
@@ -160,6 +161,37 @@ void Fly(State& state, double dt) {
 }
 
 }  // namespace
+
+bool Command(const std::string& line, std::string* reply) {
+  State& state = GetState();
+  std::lock_guard lock(state.mutex);
+  if (!REXCVAR_GET(fm4_free_camera)) {
+    *reply = "the free camera is not enabled (--fm4_free_camera=true)";
+    return false;
+  }
+  std::istringstream in(line);
+  std::string word;
+  in >> word;
+  if (word == "off") {
+    state.active = false;
+  } else if (word == "on") {
+    Pose pose;
+    const bool given = static_cast<bool>(in >> pose.x >> pose.y >> pose.z >> pose.yaw >> pose.pitch);
+    if (given) state.pose = pose;
+    if (!state.active) state.camera = 0;
+    state.capture = !given && !state.active;
+    state.active = true;
+  } else if (!word.empty()) {
+    *reply = "cam: on [x y z yaw pitch] | off | (nothing: the pose)";
+    return false;
+  }
+  char text[160];
+  std::snprintf(text, sizeof(text), "%.2f %.2f %.2f %.1f %.1f", state.pose.x, state.pose.y, state.pose.z,
+                state.pose.yaw, state.pose.pitch);
+  *reply = state.active ? (state.capture ? std::string("on (taking the game's camera pose)") : std::string(text))
+                        : std::string("off");
+  return true;
+}
 
 void SetStateFolder(const std::filesystem::path& folder) {
   State& state = GetState();

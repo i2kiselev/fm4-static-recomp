@@ -35,4 +35,11 @@ void MarkInputEvent(const std::string& name);
 // depend on the window being visible.
 void StartCaptureWatcher(std::function<rex::ui::Presenter*()> presenter);
 
+// For the dev control channel (src/dev_channel.h), with scripted input active:
+// presses the controls ("A", "DOWN", "LX=-1", "KEY:F6", ...) now for `hold` seconds; false and
+// *error when a control is unknown or scripted input is off.
+bool QueuePress(const std::string& controls, double hold, std::string* error);
+// Writes the game's current frame to a BMP (the guest output, without host overlays).
+bool CaptureFrame(const std::string& path, std::string* error);
+
 }  // namespace fm4_static_recomp

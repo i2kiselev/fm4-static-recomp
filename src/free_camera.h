@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 
 // A free camera for testing and screenshots (--fm4_free_camera=true): the game's view goes
 // wherever it is put, in races, replays and photo mode (pause the race in PHOTO MODE to fly
@@ -20,5 +21,9 @@
 namespace fm4_static_recomp::free_camera {
 
 void SetStateFolder(const std::filesystem::path& folder);
+
+// The same commands as freecam.txt ("on", "on x y z yaw pitch", "off"), plus "" for the pose, for the
+// dev control channel. The reply is "x y z yaw pitch" (or "off"); false with an error in *reply.
+bool Command(const std::string& line, std::string* reply);
 
 }  // namespace fm4_static_recomp::free_camera

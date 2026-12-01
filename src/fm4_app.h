@@ -51,6 +51,7 @@
 #include "input/prompt_strings.h"
 #include "input/prompt_swap.h"
 #include "mixer_options.h"
+#include "dev_channel.h"
 #include "free_camera.h"
 #include "scripted_input.h"
 #include "shader_cache/cache_writer.h"
@@ -347,6 +348,7 @@ class Fm4App final : public rex::ReXApp {
       return runtime() && runtime()->graphics_system() ? runtime()->graphics_system()->presenter()
                                                        : nullptr;
     });
+    fm4_static_recomp::dev_channel::Start();
     fm4_static_recomp::SetGraphicsPageOpener([this] {
       if (rex::ui::Window* const window = this->window()) {
         window->app_context().CallInUIThreadDeferred([this] { OpenGraphicsPage(); });
