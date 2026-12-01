@@ -46,7 +46,7 @@ inline constexpr uint32_t FrontendShowroomControl(uint32_t flow, uint32_t backgr
   return ((flow == 2 && background_mode == 15) || (flow == 5 && background_mode == 7) ||
           (flow == 10 && background_mode == 0) || (flow == 11 && background_mode == 6) ||
           (flow == 12 && (background_mode == 9 || background_mode == 10)) ||
-          (flow == 14 && background_mode == 1)) ? control : 0;
+          (flow == 13 && background_mode == 0) || (flow == 14 && background_mode == 1)) ? control : 0;
 }
 
 enum class FreePlayPicker { kNone, kCar, kManufacturer, kTrack, kAutovista };
@@ -525,6 +525,21 @@ inline std::optional<XMap> WorkshopPickerMap(uint32_t depth, uint8_t kind, float
       const float stretch = 1 + 2 * edge / 880;
       return XMap{stretch, -85 * (1 - stretch)};
     }
+  }
+  return {};
+}
+
+inline std::optional<XMap> TuneSetupMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
+  if (scale <= 1) return {};
+  const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (depth == 4 && kind == 1 && at(252, 192)) return XMap{1, edge};
+  if (kind != 2) return {};
+  if (depth == 5 && (at(-517, 1) || at(58.5f, -359))) return XMap{1, -edge};
+  if (depth == 7 && at(363.5f, -0.5f)) {
+    // The line meets the title rail at -523, but its right end belongs to the centered sliders.
+    const float stretch = 1 + edge / 727;
+    return XMap{stretch, 204 * (1 - stretch)};
   }
   return {};
 }

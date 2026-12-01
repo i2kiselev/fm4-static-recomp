@@ -80,6 +80,21 @@ TEST_CASE("Picker expansion reconstructs the verified scene trios together", "[u
   }
 }
 
+TEST_CASE("Tune Setup keeps the rail, sliders and description on their own anchors", "[ultrawide]") {
+  using fm4_static_recomp::TuneSetupMap;
+  for (float scale : {1.3125f, 2.f}) {
+    const float edge = (scale - 1) * 640;
+    CHECK(TuneSetupMap(4, 1, 252, 192, scale).value().offset == edge);
+    CHECK(TuneSetupMap(5, 2, -517, 1, scale).value().offset == -edge);
+    CHECK(TuneSetupMap(5, 2, 58.5f, -359, scale).value().offset == -edge);
+    const auto line = TuneSetupMap(7, 2, 363.5f, -0.5f, scale).value();
+    CHECK(line(-523) == Catch::Approx(-523 - edge));
+    CHECK(line(204) == Catch::Approx(204));
+  }
+  CHECK_FALSE(TuneSetupMap(4, 1, 252, 192, 1));
+  CHECK_FALSE(TuneSetupMap(7, 2, 302.5f, 22, 2));
+}
+
 TEST_CASE("Each frontend showroom selects only its fullscreen background control", "[ultrawide]") {
   using fm4_static_recomp::FrontendShowroomControl;
   CHECK(FrontendShowroomControl(2, 15, 101) == 101);
@@ -93,6 +108,8 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(12, 9, 101) == 101);
   CHECK(FrontendShowroomControl(12, 10, 101) == 101);
   CHECK(FrontendShowroomControl(12, 3, 101) == 0);
+  CHECK(FrontendShowroomControl(13, 0, 101) == 101);
+  CHECK(FrontendShowroomControl(13, 1, 101) == 0);
   CHECK(FrontendShowroomControl(14, 1, 101) == 101);
   CHECK(FrontendShowroomControl(15, 3, 101) == 0);
   CHECK(FrontendShowroomControl(11, 6, 101) == 101);

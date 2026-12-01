@@ -215,7 +215,7 @@ std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
 std::atomic<bool> g_replay_theater{false};
-enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop };
+enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
 std::atomic<CareerPage> g_paint_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
@@ -1083,7 +1083,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
        node = LoadGuestWord(base, node)) {
     const uint32_t candidate = LoadGuestWord(base, node + 8);
     if (base[candidate + 0x4D]) continue;
-    if ((flow == 10 || flow == 12) && candidate == background) {
+    if ((flow == 10 || flow == 12 || flow == 13) && candidate == background) {
       // Back can restore the background mode before the guest changes its flow.
       const auto control = fm4_static_recomp::FrontendShowroomControl(flow, LoadGuestWord(base, candidate + 0xBC8),
                                                                       LoadGuestWord(base, candidate + 0xBC4));
@@ -1114,7 +1114,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
         base[previous_scene + 0x4C] && LoadGuestWord(base, previous_scene) == fm4_guest::kUpgradeShopVtable) {
       g_career_event_seen.store(CareerPage::kUpgradeShop, std::memory_order_relaxed);
     } else if (std::find(workshop_scenes.begin(), workshop_scenes.end(), table) != workshop_scenes.end()) {
-      const auto page = table == fm4_guest::kUpgradeShopVtable ? CareerPage::kUpgradeShop
+      const auto page = table == fm4_guest::kTuneMenuVtable ? CareerPage::kTuneSetup
+                      : table == fm4_guest::kUpgradeShopVtable ? CareerPage::kUpgradeShop
                       : table == fm4_guest::kQuickUpgradeVtable || table == fm4_guest::kPaintMenuVtable
                         ? CareerPage::kWorkshopPicker : CareerPage::kWorkshop;
       g_career_event_seen.store(page, std::memory_order_relaxed);
@@ -2330,7 +2331,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       }
     }
   }
-  const bool workshop = workshop_picker || career == CareerPage::kWorkshop;
+  const bool workshop = workshop_picker || career == CareerPage::kWorkshop || career == CareerPage::kTuneSetup;
+  if (!vertical && career == CareerPage::kTuneSetup) {
+    if (const auto map = fm4_static_recomp::TuneSetupMap(depth, kind, LoadGuestFloat(base, node + 0x6C),
+                                                         LoadGuestFloat(base, node + 0x70), scale)) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
+    }
+  }
   if (quad && !vertical && (picker_layout || workshop) && UiElementTextureMatches(
           base, LoadGuestWord(base, node), UsesCarPickerBackdrop(picker) ? kPickerWarehouse : kPickerSpotlight)) {
     const auto span = QuadBox(base, node).x;
@@ -2491,7 +2499,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       own = vertical ? fm4_static_recomp::UiPlacementMapY(placement, box.y, scale,
                                                           picker_layout && picker != FreePlayPicker::kTrack)
                      : fm4_static_recomp::UiPlacementMap(placement, box.x, scale,
-                                                         picker_layout || workshop_picker || career == CareerPage::kWorkshop);
+                                                         picker_layout || workshop);
     } else {
       PlaceUiChildren(base, scene, node, vertical);
     }
