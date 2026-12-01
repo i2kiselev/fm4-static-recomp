@@ -181,6 +181,14 @@ registers = ["r4"]
 address = 0x824C7308
 name = "Fm4AutovistaCameraUpdate"
 
+# The scene camera's update (camera, dt), game thread: after its controller's
+# Update (photo mode, chase, replay...) and 82389CD8, which copies the controller's
+# pose into it; the scene's views are built from it next.
+[[midasm_hook]]
+address = 0x8268425C
+name = "Fm4SceneCameraUpdated"
+registers = ["r30"]
+
 # The car shadow map's setup (renderer, variance map size, grey map size): 512
 # and 256 or 512 from every caller (256 and 256 with UseSmallShadowMap). Above
 # 512 and 256 it allocates the textures outside the renderer's shared memory.

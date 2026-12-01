@@ -51,6 +51,7 @@
 #include "input/prompt_strings.h"
 #include "input/prompt_swap.h"
 #include "mixer_options.h"
+#include "free_camera.h"
 #include "scripted_input.h"
 #include "shader_cache/cache_writer.h"
 #include "shader_cache/disc_shaders.h"
@@ -184,6 +185,7 @@ class Fm4App final : public rex::ReXApp {
         std::make_unique<fm4_static_recomp::config::HostConfig>(config_root / "gameplay.toml");
     wheel_config_ =
         std::make_unique<fm4_static_recomp::config::HostConfig>(config_root / "wheel.toml");
+    fm4_static_recomp::free_camera::SetStateFolder(config_root.parent_path());
   }
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
