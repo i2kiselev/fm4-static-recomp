@@ -784,10 +784,10 @@ class Fm4App final : public rex::ReXApp {
   // GAMEPLAY page can switch it, change its button or its trigger at any time.
   void UpdateQuickRestart(QuickRestartState& state, bool driving, rex::input::X_INPUT_GAMEPAD& pad) {
     fm4_static_recomp::QuickRestart& quick = state.machine;
-    // Off in an online race (the title holds a session): a restart can't restart the race for everyone, so it
+    // Off in a race with other players (online::InOnlineRace): a restart can't restart the race for everyone, so it
     // stays a single-player feature (a restart already going on finishes).
     const uint16_t trigger =
-        rex::system::tunnel::InSession() ? uint16_t(0) : fm4_static_recomp::ConfiguredQuickRestartButton();
+        fm4_static_recomp::online::InOnlineRace() ? uint16_t(0) : fm4_static_recomp::ConfiguredQuickRestartButton();
     quick.set_trigger(trigger);
     quick.set_tap(fm4_static_recomp::QuickRestartTap());
     // AUTO RESTART ON DIRTY LAP goes with QUICK RESTART: only while it is on.

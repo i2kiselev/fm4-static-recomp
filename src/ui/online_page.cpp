@@ -154,7 +154,7 @@ struct Draft {
 
   void SaveAndApply() {
     if (!Pending()) return;
-    if (rex::system::tunnel::InSession()) {
+    if (online::InOnlineRace()) {
       error = "LEAVE THE RACE LOBBY FIRST";
       return;
     }
@@ -433,7 +433,7 @@ struct Draft {
       error = "THAT CODE ISN'T RIGHT";
       return;
     }
-    if (rex::system::tunnel::InSession()) {
+    if (online::InOnlineRace()) {
       error = "LEAVE THE RACE LOBBY FIRST";
       return;
     }

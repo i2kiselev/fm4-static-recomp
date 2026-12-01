@@ -466,6 +466,11 @@ bool CopyToClipboard(const std::string& text) {
 #endif
 }
 
+bool InOnlineRace() {
+  namespace tunnel = rex::system::tunnel;
+  return tunnel::InSession() && (tunnel::Status() == tunnel::Link::kConnected || tunnel::PlayerCount() > 1);
+}
+
 void ApplySavedOnlineSettings(config::HostConfig& config) {
   LoadSetting(config, kPlay, "false");
   LoadSetting(config, kNetwork, "auto");

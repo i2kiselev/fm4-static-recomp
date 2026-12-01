@@ -86,4 +86,9 @@ void SetOnlinePageOpener(std::function<void()> opener);
 // on with them. The game reads them as it signs in, so a change takes effect the next time it starts.
 void ApplySavedOnlineSettings(config::HostConfig& config);
 
+// In a race with other players: a title session is open AND this game has joined someone's race or hosts one
+// with others in it. With online play on the game opens a session for every race, single-player ones included,
+// so the session alone would turn QUICK RESTART off in every race (and block the ONLINE tab mid-race).
+bool InOnlineRace();
+
 }  // namespace fm4_static_recomp::online
