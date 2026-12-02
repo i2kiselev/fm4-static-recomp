@@ -217,7 +217,7 @@ using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
 std::atomic<bool> g_replay_theater{false};
 enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
-std::atomic<CareerPage> g_paint_navigation{CareerPage::kNone};
+std::atomic<CareerPage> g_career_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
 std::atomic<bool> g_splash_layout{false};
@@ -816,7 +816,7 @@ void UpdateUltrawide() {
   const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
   const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale > 1.0f;
   auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
-  if (career_page == CareerPage::kNone) career_page = g_paint_navigation.load(std::memory_order_relaxed);
+  if (career_page == CareerPage::kNone) career_page = g_career_navigation.load(std::memory_order_relaxed);
   const bool career_event = career_page != CareerPage::kNone && window_scale > 1.0f;
   // Replay Theater drops the Profile scene before the first replay camera submits a view.
   const bool replay_theater = window_scale > 1.0f && g_replay_theater.load(std::memory_order_relaxed);
@@ -1077,7 +1077,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const bool race_picker_flow = flow == 5 || flow == fm4_static_recomp::kTestDriveFlow;
   if (!profile_on_stack && flow != 0 && flow != 2 && !race_picker_flow && !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
-    g_paint_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
+    g_career_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
     return;
   }
   const uint32_t sentinel = LoadGuestWord(base, r3.u32 + 0x20);
@@ -1085,7 +1085,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   bool splash = false;
   uint32_t profile = 0;
   const uint32_t background = g_showroom_background.load(std::memory_order_relaxed);
-  auto paint_page = flow == 12 ? CareerPage::kWorkshop : CareerPage::kNone;
+  auto navigation_page = flow == 12 ? CareerPage::kWorkshop : CareerPage::kNone;
   for (uint32_t node = LoadGuestWord(base, sentinel); node != sentinel;
        node = LoadGuestWord(base, node)) {
     const uint32_t candidate = LoadGuestWord(base, node + 8);
@@ -1097,17 +1097,20 @@ void Fm4CarPickerScene(PPCRegister& r3) {
       g_showroom_control.store(control, std::memory_order_relaxed);
     }
     const auto table = LoadGuestWord(base, candidate);
-    if (flow == 12 && table == fm4_guest::kPaintMenuVtable) paint_page = CareerPage::kWorkshopPicker;
-    if (flow == 10 && table == fm4_guest::kCareerMainMenuVtable) paint_page = CareerPage::kCareerMenu;
+    if (flow == 12 && table == fm4_guest::kPaintMenuVtable) navigation_page = CareerPage::kWorkshopPicker;
+    if (flow == 10 && table == fm4_guest::kCareerMainMenuVtable) navigation_page = CareerPage::kCareerMenu;
     if (flow == 10 && (table == fm4_guest::kLiveryCatalogVtable || table == fm4_guest::kLoadSaveLiveryVtable ||
-                       table == fm4_guest::kLoadSaveLiveryGroupVtable)) paint_page = CareerPage::kWorkshop;
+                       table == fm4_guest::kLoadSaveLiveryGroupVtable)) navigation_page = CareerPage::kWorkshop;
+    if (flow == 15 && table == fm4_guest::kQuickUpgradeVtable) navigation_page = CareerPage::kWorkshopPicker;
+    if (flow == 16 && table == fm4_guest::kCalendarCarCheckVtable && scene &&
+        LoadGuestWord(base, scene) == fm4_guest::kCareerEventSelectVtable) navigation_page = CareerPage::kEventList;
     previous_scene = scene;
     scene = candidate;
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kSplashSceneVtable) splash = true;
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kMyProfileSceneVtable) profile = candidate;
   }
-  // The presenter can tick without a scene update while Paint loads or the Career camera cuts.
-  g_paint_navigation.store(paint_page, std::memory_order_relaxed);
+  // Keep the underlying page across modal dialogs and presents without a guest scene update.
+  g_career_navigation.store(navigation_page, std::memory_order_relaxed);
   if (flow >= 10 && flow <= 15 && scene && base[scene + 0x4C]) {
     constexpr std::array workshop_scenes{
         fm4_guest::kUpgradeShopVtable, fm4_guest::kQuickUpgradeVtable, fm4_guest::kTuneMenuVtable,
