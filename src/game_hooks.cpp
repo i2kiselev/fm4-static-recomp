@@ -2335,6 +2335,15 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     }
   }
   const bool workshop = workshop_picker || career == CareerPage::kWorkshop || career == CareerPage::kTuneSetup;
+  if (!vertical && career == CareerPage::kWorkshop && depth == 5 && kind == 1 && parent.node &&
+      std::abs(LoadGuestFloat(base, parent.node + 0x6C) - 22) < 0.5f &&
+      std::abs(LoadGuestFloat(base, parent.node + 0x70) - 147) < 0.5f &&
+      std::abs(LoadGuestFloat(base, node + 0x6C)) < 0.5f &&
+      std::abs(LoadGuestFloat(base, node + 0x70) - 22) < 0.5f) {
+    // The vinyl tabs scroll as a unit. At either end their combined text bounds are off-centre.
+    own = parent.map.Inverted();
+    placed = true;
+  }
   if (!vertical && career == CareerPage::kTuneSetup) {
     if (const auto map = fm4_static_recomp::TuneSetupMap(depth, kind, LoadGuestFloat(base, node + 0x6C),
                                                          LoadGuestFloat(base, node + 0x70), scale)) {
