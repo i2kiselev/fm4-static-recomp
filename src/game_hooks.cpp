@@ -2344,6 +2344,34 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     own = parent.map.Inverted();
     placed = true;
   }
+  if (!vertical && career == CareerPage::kWorkshop && kind == 1 && parent.node) {
+    const float x = LoadGuestFloat(base, node + 0x6C), y = LoadGuestFloat(base, node + 0x70);
+    const bool readout = depth == 4 && std::abs(x - 103) < 0.5f && std::abs(y + 259) < 0.5f;
+    const bool tabs = (depth == 7 || depth == 8) && std::abs(y - 16) < 0.5f &&
+        std::abs(LoadGuestFloat(base, parent.node + 0x6C)) < 0.5f &&
+        std::abs(LoadGuestFloat(base, parent.node + 0x70) - (depth == 7 ? -22 : 7)) < 0.5f;
+    // Missing neighbors or a single visible value must not pull the whole group to an edge.
+    if (tabs || readout) {
+      own = parent.map.Inverted();
+      placed = true;
+    }
+  }
+  if (!vertical && career == CareerPage::kWorkshop && quad && (depth == 6 || depth == 8) && scene.path.size() >= 2) {
+    const uint32_t shelf = scene.path[scene.path.size() - 2].node;
+    const bool values = depth == 6 && std::abs(LoadGuestFloat(base, shelf + 0x70) + 293) < 0.5f &&
+                        std::abs(LoadGuestFloat(base, parent.node + 0x70) - 9) < 0.5f;
+    const bool bumpers = depth == 8 && std::abs(LoadGuestFloat(base, shelf + 0x70) + 22) < 0.5f &&
+                         std::abs(LoadGuestFloat(base, parent.node + 0x70)) < 0.5f;
+    if (values || bumpers) {
+      const auto span = QuadBox(base, node).x;
+      if (!span.empty() && std::abs((span.hi - span.lo) / parent.map.scale - 1) < 0.1f) {
+        const float centre = parent.map.Inverse((span.lo + span.hi) * 0.5f);
+        const float edge = bumpers ? std::copysign((scale - 1) * fm4_static_recomp::kUiCanvasHalfWidth, centre) : 0;
+        own = parent.map.Inverted().Then({scale, centre * (1 - scale) + edge});
+        placed = true;
+      }
+    }
+  }
   if (!vertical && career == CareerPage::kTuneSetup) {
     if (const auto map = fm4_static_recomp::TuneSetupMap(depth, kind, LoadGuestFloat(base, node + 0x6C),
                                                          LoadGuestFloat(base, node + 0x70), scale)) {
