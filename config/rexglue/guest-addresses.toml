@@ -37,6 +37,7 @@ kSplashSceneVtable = 0x8204649C
 kCareerEventSelectVtable = 0x82031FC4
 kCareerRaceSelectVtable = 0x820309E4
 kRaceInfoVtable = 0x82043FE4
+kLoadingCareerVtable = 0x8202EC3C
 kRegisterCarVtable = 0x820440EC
 kCalendarCarCheckVtable = 0x82033B6C
 kWorldTourVtable = 0x8204CBDC

@@ -216,7 +216,7 @@ std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
 std::atomic<bool> g_replay_theater{false};
-enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kRaceInfo, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
+enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kRaceInfo, kRaceLoading, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
 std::atomic<CareerPage> g_career_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
@@ -1103,6 +1103,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
                        table == fm4_guest::kLoadSaveLiveryGroupVtable)) navigation_page = CareerPage::kWorkshop;
     if (flow == 15 && table == fm4_guest::kQuickUpgradeVtable) navigation_page = CareerPage::kWorkshopPicker;
     if (flow == 17 && table == fm4_guest::kRegisterCarVtable && base[candidate + 0x4C]) register_car = candidate;
+    if ((flow == 16 || flow == 17) && table == fm4_guest::kLoadingCareerVtable) navigation_page = CareerPage::kRaceLoading;
     if (flow == 17 && table == fm4_guest::kRaceInfoVtable) navigation_page = CareerPage::kRaceInfo;
     if (flow == 17 && table == fm4_guest::kCalendarCarCheckVtable && scene &&
         LoadGuestWord(base, scene) == fm4_guest::kWorldTourVtable) navigation_page = CareerPage::kWorldTour;
@@ -2606,6 +2607,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       std::abs(LoadGuestFloat(base, node + 0x6C) - 134) < 0.25f &&
       std::abs(LoadGuestFloat(base, node + 0x70) - 42) < 0.25f) {
     own = parent.map.Inverted();
+    placed = true;
+  }
+  if (!vertical && career == CareerPage::kRaceLoading && quad &&
+      UiElementTextureMatches(base, LoadGuestWord(base, node), R"(game:\media\ui\textures\ui4\dynamicloading\dynload_background_5.xds)")) {
+    const fm4_static_recomp::XMap cover{scale, 0};
+    own = parent.map.Inverted().Then(cover);
+    MapUiMatrix(base, node + 0x7C, cover, true);
+    MapUiMatrix(base, pushed, cover, true);
     placed = true;
   }
   if (!vertical && career == CareerPage::kWorldTour) {
