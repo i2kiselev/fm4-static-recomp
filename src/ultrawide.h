@@ -74,6 +74,13 @@ inline constexpr FreePlayPicker RacePickerForScene(uint32_t flow, uint32_t scene
   return FreePlayPicker::kNone;
 }
 
+inline constexpr FreePlayPicker EventPickerForScene(uint32_t flow, uint32_t table, uint32_t race_select,
+                                                   uint32_t register_car, bool initialized) {
+  if (initialized && flow == 16 && table == race_select) return FreePlayPicker::kTrack;
+  if (initialized && flow == 17 && table == register_car) return FreePlayPicker::kCar;
+  return FreePlayPicker::kNone;
+}
+
 inline constexpr FreePlayPicker CareerCarsPickerForScene(
     uint32_t flow, uint32_t table, uint32_t my_cars, uint32_t homespace, uint32_t manufacturer,
     uint32_t car, bool initialized) {

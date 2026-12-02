@@ -35,6 +35,9 @@ kProfileHeadTrackingVtable = 0x82035234
 kTeamCreditsVtable = 0x8202C4DC
 kSplashSceneVtable = 0x8204649C
 kCareerEventSelectVtable = 0x82031FC4
+kCareerRaceSelectVtable = 0x820309E4
+kRaceInfoVtable = 0x82043FE4
+kRegisterCarVtable = 0x820440EC
 kCalendarCarCheckVtable = 0x82033B6C
 kWorldTourVtable = 0x8204CBDC
 # ForzaUI::CCarSelect, shared by Free Play and other front-end flows.

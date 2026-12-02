@@ -216,7 +216,7 @@ std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
 std::atomic<bool> g_replay_theater{false};
-enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
+enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kRaceInfo, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
 std::atomic<CareerPage> g_career_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
@@ -1083,7 +1083,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const uint32_t sentinel = LoadGuestWord(base, r3.u32 + 0x20);
   uint32_t scene = 0, previous_scene = 0;
   bool splash = false;
-  uint32_t profile = 0;
+  uint32_t profile = 0, register_car = 0;
   const uint32_t background = g_showroom_background.load(std::memory_order_relaxed);
   auto navigation_page = flow == 12 ? CareerPage::kWorkshop : CareerPage::kNone;
   for (uint32_t node = LoadGuestWord(base, sentinel); node != sentinel;
@@ -1102,6 +1102,10 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (flow == 10 && (table == fm4_guest::kLiveryCatalogVtable || table == fm4_guest::kLoadSaveLiveryVtable ||
                        table == fm4_guest::kLoadSaveLiveryGroupVtable)) navigation_page = CareerPage::kWorkshop;
     if (flow == 15 && table == fm4_guest::kQuickUpgradeVtable) navigation_page = CareerPage::kWorkshopPicker;
+    if (flow == 17 && table == fm4_guest::kRegisterCarVtable && base[candidate + 0x4C]) register_car = candidate;
+    if (flow == 17 && table == fm4_guest::kRaceInfoVtable) navigation_page = CareerPage::kRaceInfo;
+    if (flow == 17 && table == fm4_guest::kCalendarCarCheckVtable && scene &&
+        LoadGuestWord(base, scene) == fm4_guest::kWorldTourVtable) navigation_page = CareerPage::kWorldTour;
     if (flow == 16 && table == fm4_guest::kCalendarCarCheckVtable && scene &&
         LoadGuestWord(base, scene) == fm4_guest::kCareerEventSelectVtable) navigation_page = CareerPage::kEventList;
     previous_scene = scene;
@@ -1153,7 +1157,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   if (flow == 0) home_scene = splash ? scene : 0;
   else if ((flow != 2 && flow != 5 && flow != 10) || scene != home_scene || !splash) home_scene = 0;
   if (home_scene) g_splash_seen.store(true, std::memory_order_relaxed);
-  if (scene && (race_picker_flow || flow == 10 || flow == 11)) {
+  if (scene && (race_picker_flow || flow == 10 || flow == 11 || flow == 16 || flow == 17)) {
+    if (register_car) scene = register_car;
     // The action sheet leaves My Cars visible underneath. Its own scene has no carousel rows.
     if (flow == 10 && previous_scene && LoadGuestWord(base, scene) == fm4_guest::kPopupMenuSceneVtable &&
         LoadGuestWord(base, previous_scene) == fm4_guest::kMyCarsSceneVtable) scene = previous_scene;
@@ -1162,6 +1167,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     const auto picker = race_picker_flow ? fm4_static_recomp::RacePickerForScene(
         flow, table, fm4_guest::kCarPickerSceneVtable, fm4_guest::kManufacturerPickerSceneVtable,
         fm4_guest::kTrackPickerSceneVtable, fm4_guest::kEnvironmentPickerSceneVtable, initialized)
+        : (flow == 16 || flow == 17) ? fm4_static_recomp::EventPickerForScene(
+            flow, table, fm4_guest::kCareerRaceSelectVtable, fm4_guest::kRegisterCarVtable, initialized)
         : fm4_static_recomp::CareerCarsPickerForScene(
             flow, table, fm4_guest::kMyCarsSceneVtable, fm4_guest::kHomespaceSelectSceneVtable,
             fm4_guest::kManufacturerPickerSceneVtable, fm4_guest::kCarPickerSceneVtable, initialized);
@@ -2592,6 +2599,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       own = parent.map.Inverted().Then(*map);
       placed = true;
     }
+  }
+  if (!vertical && career == CareerPage::kRaceInfo && depth == 6 && quad && parent.node &&
+      std::abs(LoadGuestFloat(base, parent.node + 0x6C) - 45) < 0.25f &&
+      std::abs(LoadGuestFloat(base, parent.node + 0x70) - 10) < 0.25f &&
+      std::abs(LoadGuestFloat(base, node + 0x6C) - 134) < 0.25f &&
+      std::abs(LoadGuestFloat(base, node + 0x70) - 42) < 0.25f) {
+    own = parent.map.Inverted();
+    placed = true;
   }
   if (!vertical && career == CareerPage::kWorldTour) {
     placed = true;

@@ -230,6 +230,9 @@ image = "rev1"
 0x82C77CF8 = { at = 0x82C82C10, fingerprint = "97f3f29734d22b76" }
 # ForzaUI::CCareerEventSelect and CWorldTour primary RTTI and code reference in both images
 0x82031FC4 = { at = 0x82032564, references = 1 }
+0x820309E4 = { at = 0x82030F54, references = 1 }
+0x82043FE4 = { at = 0x82044624, references = 1 }
+0x820440EC = { at = 0x8204472C, references = 1 }
 0x82033B6C = { at = 0x8203410C, references = 1 }
 0x8204CBDC = { at = 0x8204D21C, references = 1 }
 # ForzaUI::CMyProfile primary RTTI and two code references in both images.

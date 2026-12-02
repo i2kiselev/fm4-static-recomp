@@ -425,6 +425,17 @@ TEST_CASE("Career car pickers share the matching native carousel only", "[ultraw
   CHECK(picker(10, 1, false) == FreePlayPicker::kNone);
 }
 
+TEST_CASE("Event pickers use only their own flow's initialized carousel", "[ultrawide]") {
+  using fm4_static_recomp::EventPickerForScene;
+  using fm4_static_recomp::FreePlayPicker;
+  CHECK(EventPickerForScene(16, 1, 1, 2, true) == FreePlayPicker::kTrack);
+  CHECK(EventPickerForScene(17, 2, 1, 2, true) == FreePlayPicker::kCar);
+  CHECK(EventPickerForScene(17, 1, 1, 2, true) == FreePlayPicker::kNone);
+  CHECK(EventPickerForScene(16, 2, 1, 2, true) == FreePlayPicker::kNone);
+  CHECK(EventPickerForScene(16, 1, 1, 2, false) == FreePlayPicker::kNone);
+  CHECK(EventPickerForScene(17, 2, 1, 2, false) == FreePlayPicker::kNone);
+}
+
 TEST_CASE("The manufacturer spotlight extends to the moved rail and history edges", "[ultrawide]") {
   using fm4_static_recomp::PlacePickerBackdrop;
   constexpr XSpan source{-525.0f, 355.0f};
