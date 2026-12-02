@@ -9,6 +9,18 @@
 
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
+#include "ui/saved_item_mask.h"
+
+TEST_CASE("Saved-item mask extends its outer columns without widening the thumbnail opening", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const auto archive = hostui::UiArchive::Open(std::filesystem::path(FM4_TEST_GAME_ROOT) / "Media/UI.zip");
+  if (!archive) SKIP("Disc UI.zip not available");
+  auto scene = archive->Read("scenes/ui4/833_i_view_saved.fbf");
+  REQUIRE(scene);
+  REQUIRE(WidenSavedItemMask(*scene));
+  CHECK(hostui::Crc32(*scene) == 0x00208125);
+  CHECK_FALSE(WidenSavedItemMask(*scene));
+}
 
 TEST_CASE("Badge categories stay under the preview or inside their visible part of a split plate", "[ultrawide]") {
   using namespace fm4_static_recomp;

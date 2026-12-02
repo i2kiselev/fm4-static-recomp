@@ -54,6 +54,7 @@
 #include "string_log.h"
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
+#include "ui/saved_item_mask.h"
 
 REXCVAR_DEFINE_BOOL(fm4_road_detail_blur, true, "Forza Motorsport 4",
                     "Blur the road detail texture with camera motion, as the game does; off "
@@ -1040,6 +1041,12 @@ void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3
 }
 
 void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
+  if (r30.u32 == fm4_static_recomp::kSavedItemSceneBytes && REXCVAR_GET(fm4_ultrawide)) {
+    uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+    const uint8_t* resource = base + r31.u32;
+    if (!resource[0x88] && !resource[0x89] && LoadGuestWord(resource + 0x90) == r30.u32 &&
+        fm4_static_recomp::WidenSavedItemMask({base + LoadGuestWord(resource + 0x8c), r30.u32})) return;
+  }
   using namespace fm4_static_recomp::brand;
   if (!g_brand_assets) return;
   for (size_t i = 0; i < std::size(kMembers); ++i) {
@@ -2596,6 +2603,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         MapUiMatrix(base, node + 0x7C, cover_y, true);
         MapUiMatrix(base, pushed, cover_y, true);
       }
+    }
+  }
+  // The saved-item mask already covers 32:9. A second stretch widens the hole over the selected tile.
+  if (!vertical && quad && depth == 5 && std::abs(LoadGuestFloat(base, node + 0x74) - 25) < 0.5f) {
+    const auto box = QuadBox(base, node);
+    if (std::abs(parent.map.Inverse(box.x.lo) + 1280) < 1 && std::abs(parent.map.Inverse(box.x.hi) - 1280) < 1) {
+      own = parent.map.Inverted();
+      placed = true;
     }
   }
   if (!placed) {
