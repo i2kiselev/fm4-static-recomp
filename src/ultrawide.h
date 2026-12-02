@@ -380,11 +380,22 @@ inline XMap ProfileGroupMap(uint32_t depth, float x, float y, float scale) {
   if (depth == 4) {
     if (at(3, -38) || at(-535, 310) || at(-640, 360) || at(254, 0) || at(2, 0)) return {1, -edge};
     if (at(-525, 84) || at(-525, 186)) return {1, -edge};
-    if (at(640, -293) || at(635, -293)) return {1, edge};
+    if (at(640, -293) || at(635, -293) || at(378, 309)) return {1, edge};
     if (at(215, 385)) return {1, edge / 2};
   }
   if (depth == 5 && (at(554, -376) || at(568, -371))) return {1, edge};
+  if (depth == 6 && (at(372, 97) || at(880, -1))) return {1, edge};
+  if (depth == 7 && (at(650, 0) || at(966, -417))) return {1, edge};
   return {};
+}
+
+inline XMap ProfileRowSpan(XSpan span, float left_shift, float right_shift) {
+  const float growth = (right_shift - left_shift) / (span.hi - span.lo);
+  return {1 + growth, left_shift - growth * span.lo};
+}
+
+inline XMap ProfileAffinityBarMap(float edge) {
+  return ProfileRowSpan({40, 308}, 0, edge);
 }
 
 inline XMap ProfileStatMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
@@ -392,6 +403,15 @@ inline XMap ProfileStatMap(uint32_t depth, uint8_t kind, float x, float y, float
   const auto column = [=](float left) -> XMap {
     return {1, (2 * (left + 287) / 927 - 1) * (scale - 1) * kUiCanvasHalfWidth};
   };
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (depth == 10 && kind == 1 && close_to(x, 336) && close_to(y, -17)) return ProfileAffinityBarMap(edge);
+  if (depth == 10 && kind == 5 && close_to(x, 618) && close_to(y, -17)) return {1, edge};
+  if (depth == 9 && kind == 5 && close_to(x, 285) && close_to(y, -1)) return {1, edge};
+  if (depth == 5 && kind == 5) {
+    if (close_to(x, 370) && (close_to(y, 170) || close_to(y, 168) || close_to(y, 136) || close_to(y, 58))) return {1, edge};
+    if ((close_to(y, 168) && (close_to(x, 222) || close_to(x, 223))) || (close_to(y, 170) && close_to(x, 233))) return {1, edge};
+  }
+  if (depth == 5 && (kind == 2 || kind == 9) && close_to(x, 428) && close_to(y, 104)) return {1, edge};
   if (kind == 5 && ((depth == 5 && close_to(x, -266) && (close_to(y, 168) || close_to(y, 170))) ||
                     (depth == 9 && close_to(x, -204) && close_to(y, -1)))) return column(-287);
   if (depth == 4 && kind == 1) {

@@ -37,7 +37,25 @@ TEST_CASE("Profile keeps its sidebar and footer together while the preview and s
     CHECK(ProfileGroupMap(4, -525, 186, scale).offset == left);
     CHECK(ProfileStatMap(5, 5, -266, 168, scale).offset == left);
     CHECK(ProfileStatMap(9, 5, -204, -1, scale).offset == left);
-    CHECK(ProfileStatMap(9, 5, 285, -1, scale).identity());
+    CHECK(ProfileStatMap(9, 5, 285, -1, scale).offset == -left);
+  }
+}
+
+TEST_CASE("Profile detail panes keep their stock inset and Affinity preserves earned XP", "[ultrawide][profile-pane]") {
+  using namespace fm4_static_recomp;
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    const float right = 640 * scale;
+    CHECK(right - ProfileGroupMap(4, 378, 309, scale)(369) == 271);
+    CHECK(right - ProfileGroupMap(6, 372, 97, scale)(370) == 270);
+    CHECK(right - ProfileStatMap(5, 5, 370, 168, scale)(370) == 270);
+    CHECK(right - ProfileStatMap(9, 5, 285, -1, scale)(224) == 416);
+    for (const float header : {222.f, 223.f}) {
+      CHECK(ProfileStatMap(5, 5, header, 168, scale).offset == ProfileStatMap(9, 5, 285, -1, scale).offset);
+    }
+    const auto bar = ProfileStatMap(10, 1, 336, -17, scale);
+    CHECK(bar(40) == Catch::Approx(40));
+    CHECK(right - bar(308) == Catch::Approx(332));
+    CHECK((bar(174) - 40) / (right - 332 - 40) == Catch::Approx(0.5f));
   }
 }
 

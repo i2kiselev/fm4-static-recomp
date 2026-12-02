@@ -2374,14 +2374,34 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     placed = true;
     const float x = LoadGuestFloat(base, node + 0x6C), y = LoadGuestFloat(base, node + 0x70);
     const auto stat = fm4_static_recomp::ProfileStatMap(depth, kind, x, y, scale);
-    if (!stat.identity()) {
+    const float edge = (scale - 1) * fm4_static_recomp::kUiCanvasHalfWidth;
+    if (career == CareerPage::kProfile && depth == 10 && kind == 5 && std::abs(x - 289) < 0.5f && std::abs(y + 17) < 0.5f) {
+      const auto ink = TextBox(base, LoadGuestWord(base, node), node + 0x7C).x;
+      // Keep the row's animation: its column midpoint is 133.5 units left of the name anchor.
+      if (!ink.empty()) own = {1, LoadGuestFloat(base, node + 0xAC) - 133.5f - edge / 2 - (ink.lo + ink.hi) / 2};
+    } else if (!stat.identity()) {
       own = parent.map.Inverted().Then(stat);
     } else if (kind == 1) {
       own = fm4_static_recomp::ProfileGroupMap(depth, x, y, scale);
     } else if (quad) {
       const auto bounds = QuadBox(base, node);
       const fm4_static_recomp::XSpan stock{parent.map.Inverse(bounds.x.lo), parent.map.Inverse(bounds.x.hi)};
-      if (career == CareerPage::kProfile && depth == 4 && std::abs(stock.hi - stock.lo - 1280) < 1 &&
+      const auto at = [](float a, float b) { return std::abs(a - b) < 1.f; };
+      const bool title_rows = career == CareerPage::kProfileChild && (depth == 9 || depth == 10) &&
+          std::any_of(scene.path.begin(), scene.path.end(), [&](const UiPathEntry& entry) {
+            return entry.depth == 4 && at(LoadGuestFloat(base, entry.node + 0x6C), -525) &&
+                   at(LoadGuestFloat(base, entry.node + 0x70), 146);
+          });
+      if (career == CareerPage::kProfile && depth == 10 && stock.lo >= 38 && stock.lo <= 43 &&
+          stock.hi >= 304 && stock.hi <= 311) {
+        own = parent.map.Inverted().Then(fm4_static_recomp::ProfileAffinityBarMap(edge));
+      } else if (title_rows && at(stock.lo, -525) && stock.hi >= 325 && stock.hi <= 356) {
+        own = parent.map.Inverted().Then(fm4_static_recomp::ProfileRowSpan(stock, -edge, edge));
+      } else if (title_rows && stock.lo >= 285 && stock.hi <= 356 && stock.hi > 307) {
+        own = parent.map.Inverted().Then({1, edge});
+      } else if (depth == 5 && stock.lo >= 348 && stock.lo <= 356 && stock.hi <= 357 && bounds.y.hi - bounds.y.lo > 200) {
+        own = parent.map.Inverted().Then({1, edge});
+      } else if (career == CareerPage::kProfile && depth == 4 && std::abs(stock.hi - stock.lo - 1280) < 1 &&
           std::abs(bounds.y.lo + 361) < 1 && std::abs(bounds.y.hi - 361) < 1) {
         // The entrance fade is centered on the detail panel rather than the canvas.
         own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, -scale * (stock.lo + stock.hi) / 2});
@@ -2408,8 +2428,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(placement, stock, scale, true));
       } else if (!stock.empty() && career == CareerPage::kProfile &&
                  std::abs(stock.lo + 283) < 1 && (depth == 7 || depth == 11) && stock.hi > 0 && stock.hi < 400) {
-        const float stretch = 1 + (scale - 1) * fm4_static_recomp::kUiCanvasHalfWidth / (stock.hi - stock.lo);
-        own = parent.map.Inverted().Then({stretch, stock.hi * (1 - stretch)});
+        own = parent.map.Inverted().Then(fm4_static_recomp::ProfileRowSpan(stock, -edge, stock.hi > 300 ? edge : 0));
       } else if (!stock.empty() && stock.lo <= -285 && stock.hi >= 639 && stock.hi - stock.lo >= 920) {
         own = parent.map.Inverted().Then(fm4_static_recomp::PlacePickerBackdrop(stock, scale).geometry);
       }
