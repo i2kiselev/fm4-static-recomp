@@ -468,6 +468,24 @@ inline bool IsWorldTourTitleRail(uint32_t depth, float y, float parent_x, float 
   return depth == 6 && std::abs(y - 360) < 0.25f && std::abs(parent_x + 640) < 0.25f && std::abs(parent_y) < 0.25f;
 }
 
+inline XMap WorldTourNodeMap(uint32_t depth, uint8_t kind, float x, float y, float z, const UiBox& box, float scale) {
+  const auto close_to = [](float a, float b) { return std::abs(a - b) < 0.25f; };
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (kind == 1) {
+    // The chooser slides in along X. Its title shadow, cards and status strip animate independently.
+    if (depth == 5 && ((close_to(y, -87) && close_to(z, 0)) || (close_to(y, 0) && close_to(z, 100)) ||
+                       (close_to(y, -293) && close_to(z, 25)))) return {1, -edge};
+    if (depth == 5 && close_to(x, 387) && close_to(y, 133)) return {1, edge};
+    if (depth == 7 && close_to(x, 1199) && close_to(y, -313)) return {1, edge};
+  } else if ((kind == 2 || kind == 9) && !box.empty()) {
+    if (depth == 7 && close_to(box.x.hi, 574) && close_to(y, -292.5f)) return {scale, (640 - 574) * (scale - 1)};
+    if (depth == 7 && ((close_to(x, 1214.5f) && close_to(y, -308)) || (close_to(x, 1275) && close_to(y, -293)))) return {1, edge};
+    if (box.x.lo <= -639 && box.x.hi >= 639 && box.x.hi - box.x.lo <= 1282) return {scale, 0};
+    if (depth == 6 && close_to(box.x.lo, -642) && close_to(box.x.hi, 642) && close_to(box.y.lo, -362) && close_to(box.y.hi, 362)) return {scale, 0};
+  }
+  return {};
+}
+
 inline float CalendarColumnSpread(float scale) {
   return std::min(250.0f, (scale - 1) * kUiCanvasHalfWidth * (2.0f / 3));
 }

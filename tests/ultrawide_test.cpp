@@ -312,6 +312,27 @@ TEST_CASE("World Tour title and progress stay together through the rail animatio
   CHECK_FALSE(IsWorldTourTitleRail(6, -68, -640, 0));
 }
 
+TEST_CASE("World Tour fades the whole map and keeps chooser content at native size", "[ultrawide]") {
+  using fm4_static_recomp::WorldTourNodeMap;
+  for (float scale : {1.f, 1.3125f, 2.f}) {
+    const float edge = 640 * (scale - 1);
+    const auto fade = WorldTourNodeMap(6, 2, 0, 0, 0, {{-642, 642}, {-362, 362}}, scale);
+    CHECK(fade(-642) <= -640 * scale);
+    CHECK(fade(642) >= 640 * scale);
+    for (const float x : {1800.f, 640.f}) {
+      const auto carousel = WorldTourNodeMap(5, 1, x, -87, 0, {}, scale);
+      CHECK(carousel(-521.5f) == -521.5f - edge);
+      CHECK(carousel(35.5f) - carousel(-521.5f) == 557);
+    }
+    CHECK(WorldTourNodeMap(5, 1, 3, 0, 100, {}, scale)(-523) == -523 - edge);
+    CHECK(WorldTourNodeMap(5, 1, 640, -293, 25, {}, scale)(-517) == -517 - edge);
+    CHECK(WorldTourNodeMap(5, 1, 387, 133, 0, {}, scale)(575) == 575 + edge);
+    CHECK(WorldTourNodeMap(7, 1, 1199, -313, 40, {}, scale)(559) == 559 + edge);
+    CHECK(WorldTourNodeMap(7, 2, 574, -292.5f, 1, {{-706, 574}, {-293, -292}}, scale)(574) == 574 + edge);
+    CHECK(WorldTourNodeMap(8, 2, 0, 0, 304, {{-818.5f, 818.5f}, {-460.5f, 460.5f}}, scale).identity());
+  }
+}
+
 TEST_CASE("Calendar and details use their columns without stretching tiles or poster", "[ultrawide]") {
   using fm4_static_recomp::CareerEventMap;
   for (float scale : {1.0f, 1.3125f, 2.0f}) {

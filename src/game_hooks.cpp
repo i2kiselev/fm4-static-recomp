@@ -2613,9 +2613,9 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     if (kind == 1 && parent.node && fm4_static_recomp::IsWorldTourTitleRail(depth, LoadGuestFloat(base, node + 0x70),
             LoadGuestFloat(base, parent.node + 0x6C), LoadGuestFloat(base, parent.node + 0x70))) {
       own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kLeft, {}, scale));
-    } else if (quad && parent.map.identity()) {
-      const auto box = QuadBox(base, node);
-      if (!box.empty() && box.x.lo <= -639 && box.x.hi >= 639 && box.x.hi - box.x.lo <= 1282) own = {scale, 0};
+    } else if (parent.map.identity()) {
+      own = fm4_static_recomp::WorldTourNodeMap(depth, kind, LoadGuestFloat(base, node + 0x6C),
+          LoadGuestFloat(base, node + 0x70), LoadGuestFloat(base, node + 0x74), quad ? QuadBox(base, node) : UiBox{}, scale);
     }
   }
   if (!vertical && g_splash_layout.load(std::memory_order_relaxed)) {
