@@ -2140,6 +2140,7 @@ struct UiScene {
   std::unordered_map<uint32_t, fm4_static_recomp::UiBox> last, current;
   std::unordered_map<uint32_t, fm4_static_recomp::UiPlacement> decided;
   std::vector<UiPathEntry> path;
+  std::vector<std::pair<uint32_t, float>> badge_ends, last_badge_ends;
 };
 
 // A traversed quad's or text's renderer element: its node and the placement it took.
@@ -2248,6 +2249,8 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     scene.last.swap(scene.current);
     scene.current.clear();
     scene.decided.clear();
+    scene.last_badge_ends.swap(scene.badge_ends);
+    scene.badge_ends.clear();
     scene.tick = tick;
   }
   while (!scene.path.empty() && scene.path.back().depth >= depth) scene.path.pop_back();
@@ -2375,7 +2378,44 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     const float x = LoadGuestFloat(base, node + 0x6C), y = LoadGuestFloat(base, node + 0x70);
     const auto stat = fm4_static_recomp::ProfileStatMap(depth, kind, x, y, scale);
     const float edge = (scale - 1) * fm4_static_recomp::kUiCanvasHalfWidth;
-    if (career == CareerPage::kProfile && depth == 10 && kind == 5 && std::abs(x - 289) < 0.5f && std::abs(y + 17) < 0.5f) {
+    const auto badge_root = [&](uint32_t n) {
+      if (std::abs(LoadGuestFloat(base, n + 0x6C) + 525) >= 0.5f) return false;
+      const float y = LoadGuestFloat(base, n + 0x70);
+      return std::abs(y - 84) < 0.5f || std::abs(y - 186) < 0.5f;
+    };
+    const bool badge_grid = career == CareerPage::kProfileChild &&
+        ((depth == 4 && kind == 1 && badge_root(node)) ||
+         std::any_of(scene.path.begin(), scene.path.end(), [&](const UiPathEntry& entry) {
+           return entry.depth == 4 && badge_root(entry.node);
+         }));
+    if (badge_grid) {
+      const auto grid = fm4_static_recomp::ProfileRowSpan({-525, 575}, -edge, edge);
+      if (depth == 4) {
+        own = parent.map.Inverted().Then(grid);
+      } else if (depth >= 9 && quad && std::any_of(scene.path.begin(), scene.path.end(), [&](const UiPathEntry& entry) {
+                   return entry.depth == 6 && std::abs(LoadGuestFloat(base, entry.node + 0x70)) < 0.5f;
+                 })) {
+        const auto span = QuadBox(base, node).x;
+        if (!span.empty() && (span.hi - span.lo) / parent.map.scale < 200) {
+          const float centre = (span.lo + span.hi) / 2;
+          own = {1 / parent.map.scale, centre * (1 - 1 / parent.map.scale)};
+        }
+      } else if (depth == 10 && kind == 5) {
+        const auto ink = TextBox(base, LoadGuestWord(base, node), node + 0x7C).x;
+        if (!ink.empty()) {
+          // One header item per column, but only the last column of each category has text.
+          const float end = parent.map.Inverse(LoadGuestFloat(base, node + 0xAC)) + 14;
+          float start = -525;
+          for (const auto& [other, previous_end] : scene.last_badge_ends) {
+            if (other != node && previous_end < end) start = std::max(start, previous_end);
+          }
+          if (ink.hi > ink.lo && LoadGuestFloat(base, node + 0xE4) >= 0.01f) scene.badge_ends.emplace_back(node, end);
+          const float centre = fm4_static_recomp::BadgeCategoryCentre(
+              {grid(start), grid(std::min(575.f, end))}, (ink.hi - ink.lo) / (2 * grid.scale) + 8, grid(end - 110));
+          own = {1 / grid.scale, centre - (ink.lo + ink.hi) / (2 * grid.scale)};
+        }
+      }
+    } else if (career == CareerPage::kProfile && depth == 10 && kind == 5 && std::abs(x - 289) < 0.5f && std::abs(y + 17) < 0.5f) {
       const auto ink = TextBox(base, LoadGuestWord(base, node), node + 0x7C).x;
       // Keep the row's animation: its column midpoint is 133.5 units left of the name anchor.
       if (!ink.empty()) own = {1, LoadGuestFloat(base, node + 0xAC) - 133.5f - edge / 2 - (ink.lo + ink.hi) / 2};
@@ -2392,7 +2432,13 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
             return entry.depth == 4 && at(LoadGuestFloat(base, entry.node + 0x6C), -525) &&
                    at(LoadGuestFloat(base, entry.node + 0x70), 146);
           });
-      if (career == CareerPage::kProfile && depth == 10 && stock.lo >= 38 && stock.lo <= 43 &&
+      if (career == CareerPage::kProfileChild && depth == 5 && at(stock.hi - stock.lo, 285) &&
+          (at(stock.lo, 575) || at(stock.lo, 574)) && parent.node &&
+          at(LoadGuestFloat(base, parent.node + 0x6C), 356) && at(LoadGuestFloat(base, parent.node + 0x70), 309)) {
+        own = parent.map.Inverted().Then({1, edge});
+      } else if (career == CareerPage::kProfileChild && depth == 5 && at(x, 574.5f) && at(y, 57) && at(stock.lo, 574)) {
+        own = parent.map.Inverted().Then({1, edge});
+      } else if (career == CareerPage::kProfile && depth == 10 && stock.lo >= 38 && stock.lo <= 43 &&
           stock.hi >= 304 && stock.hi <= 311) {
         own = parent.map.Inverted().Then(fm4_static_recomp::ProfileAffinityBarMap(edge));
       } else if (title_rows && at(stock.lo, -525) && stock.hi >= 325 && stock.hi <= 356) {

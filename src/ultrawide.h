@@ -394,6 +394,13 @@ inline XMap ProfileRowSpan(XSpan span, float left_shift, float right_shift) {
   return {1 + growth, left_shift - growth * span.lo};
 }
 
+inline float BadgeCategoryCentre(XSpan run, float half_text, float fallback) {
+  // The badge in the player card is 94 units left of the canvas centre. A split
+  // category cannot put its label outside its own plate to reach that badge.
+  if (run.hi - run.lo < 2 * half_text) return fallback;
+  return std::clamp(-94.0f, run.lo + half_text, run.hi - half_text);
+}
+
 inline XMap ProfileAffinityBarMap(float edge) {
   return ProfileRowSpan({40, 308}, 0, edge);
 }

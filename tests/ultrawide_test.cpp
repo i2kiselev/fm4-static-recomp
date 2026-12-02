@@ -10,6 +10,19 @@
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
 
+TEST_CASE("Badge categories stay under the preview or inside their visible part of a split plate", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  for (const float edge : {200.f, 640.f}) {
+    const auto grid = ProfileRowSpan({-525, 575}, -edge, edge);
+    CHECK(grid(-525) == Catch::Approx(-525 - edge));
+    CHECK(grid(575) == Catch::Approx(575 + edge));
+    CHECK(BadgeCategoryCentre({grid(-525), grid(575)}, 32, 0) == -94);
+    CHECK(BadgeCategoryCentre({grid(-525), -150}, 32, 0) == -182);
+    CHECK(BadgeCategoryCentre({100, grid(575)}, 32, 0) == 132);
+    CHECK(BadgeCategoryCentre({500, 510}, 32, 497) == 497);
+  }
+}
+
 TEST_CASE("Profile keeps its sidebar and footer together while the preview and stats stay proportional", "[ultrawide]") {
   using fm4_static_recomp::ProfileGroupMap;
   CHECK(ProfileGroupMap(4, 3, -38, 2).offset == -640);
