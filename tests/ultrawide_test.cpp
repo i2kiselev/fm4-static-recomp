@@ -185,6 +185,36 @@ TEST_CASE("Workshop previews retain the rail and stats margins without moving th
   CHECK_FALSE(WorkshopPickerMap(6, 2, 440, -152, 2));
 }
 
+TEST_CASE("Upgrade grid strokes cover two raster samples without moving their centers", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const UiBox stroke{{-212.75f, -211.5f}, {-66.625f, 139.625f}};
+  CHECK_FALSE(UpgradeGridStrokeMap(stroke, 1));
+  for (float scale : {1.3125f, 2.f}) {
+    const auto map = UpgradeGridStrokeMap(stroke, scale);
+    REQUIRE(map);
+    CHECK((*map)(-212.125f) == Catch::Approx(-212.125f));
+    CHECK(((*map)(stroke.x.hi) - (*map)(stroke.x.lo)) / scale == Catch::Approx(2.f));
+  }
+  CHECK_FALSE(UpgradeGridStrokeMap({{-304, -299}, stroke.y}, 2));
+}
+
+TEST_CASE("Upgrade end backings cover the strip throughout a one-slot scroll", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  for (float scale : {1.f, 1.3125f, 2.f}) {
+    for (float offset : {-220.f, -136.17f, 0.f, 57.53f, 220.f}) {
+      for (bool left : {true, false}) {
+        const float lo = (left ? -965.f : 795.f) + offset;
+        const UiBox box{{lo, lo + 220}, {-250,-127}};
+        const auto map = UpgradeEndBackingMap(box, left, scale).value_or(XMap{});
+        const float inside = left ? box.x.hi : box.x.lo;
+        CHECK(map(inside) == Catch::Approx(inside));
+        if (left) CHECK(map(box.x.lo) <= 115 - 640 * scale + 0.01f);
+        else CHECK(map(box.x.hi) >= 640 * scale - 0.01f);
+      }
+    }
+  }
+}
+
 TEST_CASE("Autovista keeps off-centre thumbnails and locks but not the strip backing on the row", "[ultrawide]") {
   using fm4_static_recomp::IsAutovistaTile;
   CHECK(IsAutovistaTile({{905, 1125}, {-250, -127}}));

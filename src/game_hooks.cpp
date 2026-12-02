@@ -2572,6 +2572,16 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     if (kind == 1 && depth == 4 && std::abs(x - 25) < 0.25f &&
         (std::abs(y + 189) < 0.25f || std::abs(y + 171) < 0.25f)) native_picker_row = true;
     auto map = fm4_static_recomp::WorkshopPickerMap(depth, kind, x, y, scale);
+    if (career == CareerPage::kUpgradeShop && quad && parent.node && (depth == 7 || depth == 8)) {
+      const float px = LoadGuestFloat(base, parent.node + 0x6C), py = LoadGuestFloat(base, parent.node + 0x70);
+      if ((depth == 7 && std::abs(std::abs(px) - 880) < 0.25f && std::abs(py) < 0.25f) ||
+          (depth == 8 && std::abs(px - 5) < 0.25f && std::abs(py + 20.5f) < 0.25f)) {
+        auto box = QuadBox(base, node);
+        box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
+        map = depth == 8 ? fm4_static_recomp::UpgradeGridStrokeMap(box, scale)
+                         : fm4_static_recomp::UpgradeEndBackingMap(box, px < 0, scale);
+      }
+    }
     if (career == CareerPage::kUpgradeShop && depth == 4 && quad &&
         std::abs(x - 640) < 0.25f && std::abs(y - 360) < 0.25f) {
       auto box = QuadBox(base, node);

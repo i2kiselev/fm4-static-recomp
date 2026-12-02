@@ -556,6 +556,28 @@ inline std::optional<XMap> WorkshopPickerMap(uint32_t depth, uint8_t kind, float
   return {};
 }
 
+inline std::optional<XMap> UpgradeGridStrokeMap(const UiBox& box, float scale) {
+  const float width = box.x.hi - box.x.lo;
+  if (scale <= 1 || box.empty() || std::abs(width - 1.25f) > 0.05f ||
+      std::abs(box.y.hi - box.y.lo - 206.25f) > 0.25f) return {};
+  // Like the carousel dividers, a single guest raster sample can still miss a hairline.
+  const float stretch = 2 * scale / width;
+  return XMap{stretch, (box.x.lo + box.x.hi) * 0.5f * (1 - stretch)};
+}
+
+inline std::optional<XMap> UpgradeEndBackingMap(const UiBox& box, bool left, float scale) {
+  if (scale <= 1 || box.empty()) return {};
+  const float width = box.x.hi - box.x.lo;
+  if (std::abs(width - 220) > 0.25f || std::abs(box.y.lo + 250) > 0.25f ||
+      std::abs(box.y.hi + 127) > 0.25f) return {};
+  const float half = kUiCanvasHalfWidth * scale;
+  const float extra = left ? box.x.lo - (115 - half) : half - box.x.hi;
+  if (extra <= 0) return {};
+  // Only the outside edge of the last physical backing follows the screen during a scroll.
+  const float stretch = 1 + extra / width;
+  return XMap{stretch, (left ? box.x.hi : box.x.lo) * (1 - stretch)};
+}
+
 inline std::optional<XMap> TuneSetupMap(uint32_t depth, uint8_t kind, float x, float y, float scale) {
   if (scale <= 1) return {};
   const auto at = [=](float a, float b) { return std::abs(x - a) < 0.25f && std::abs(y - b) < 0.25f; };
