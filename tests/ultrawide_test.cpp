@@ -73,6 +73,23 @@ TEST_CASE("Saved-item mask extends its outer columns without widening the thumbn
   CHECK_FALSE(WidenSavedItemMask(*scene));
 }
 
+TEST_CASE("Viewer photos follow the native slot-to-fullscreen motion on an expanded canvas", "[ultrawide][viewer-photo]") {
+  using namespace fm4_static_recomp;
+  constexpr auto photo = R"(photo:\sample\image@0123456789user)";
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    for (const float progress : {0.f, .25f, .5f, .8f, .999f, 1.f, .8f, .25f, 0.f}) {
+      const float right = 104.f + progress * 536.f;
+      const auto map = ProfilePhotoMap(photo, {-right, right}, scale);
+      REQUIRE(map);
+      const float expected = std::lerp(104.f, 640.f * scale, progress);
+      CHECK((*map)(right) == Catch::Approx(expected).margin(.001));
+      CHECK((*map)(-right) == Catch::Approx(-expected).margin(.001));
+    }
+  }
+  CHECK_FALSE(ProfilePhotoMap(R"(photo:\image@sample\thumb)", {-107, 107}, 2));
+  CHECK_FALSE(ProfilePhotoMap(R"(game:\media\image@sample)", {-640, 640}, 2));
+}
+
 TEST_CASE("Badge headings keep the stock right inset and glyph width as their plates scroll", "[ultrawide]") {
   using namespace fm4_static_recomp;
   for (const float edge : {200.f, 640.f}) {

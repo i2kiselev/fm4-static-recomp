@@ -2111,20 +2111,18 @@ fm4_static_recomp::UiBox QuadBox(uint8_t* base, uint32_t node) {
 constexpr std::string_view kPickerWarehouse = "game:\\media\\ui\\textures\\ui4\\buycar\\thumbnail_background.xds";
 constexpr std::string_view kPickerSpotlight = "game:\\media\\ui\\textures\\ui4\\buycar\\manu_select_bg.xds";
 
-bool UiTextureMatches(const uint8_t* base, uint32_t texture, std::string_view path) {
-  const uint32_t resource = LoadGuestWord(base, texture + 0x110);
-  if (!resource || LoadGuestWord(base, resource + 0x80) != path.size()) return false;
-  const uint32_t name = LoadGuestWord(base, resource + 0x70);
-  return std::memcmp(base + name, path.data(), path.size()) == 0;
+std::string_view UiTexturePath(const uint8_t* base, uint32_t texture) {
+  const uint32_t resource = texture ? LoadGuestWord(base, texture + 0x110) : 0;
+  if (!resource) return {};
+  const uint32_t name = LoadGuestWord(base, resource + 0x84) < 16 ? resource + 0x70 : LoadGuestWord(base, resource + 0x70);
+  return {reinterpret_cast<const char*>(base + name), LoadGuestWord(base, resource + 0x80)};
 }
 
-bool UiElementTextureMatches(const uint8_t* base, uint32_t element, std::string_view path) {
-  if (!element) return false;
-  const uint32_t material = LoadGuestWord(base, element + 0x70);
-  if (!material) return false;
+std::string_view UiElementTexturePath(const uint8_t* base, uint32_t element) {
+  const uint32_t material = element ? LoadGuestWord(base, element + 0x70) : 0;
+  if (!material) return {};
   const uint32_t textures = LoadGuestWord(base, material + 0xDC);
-  return textures != LoadGuestWord(base, material + 0xE0) &&
-         UiTextureMatches(base, LoadGuestWord(base, textures), path);
+  return textures == LoadGuestWord(base, material + 0xE0) ? std::string_view{} : UiTexturePath(base, LoadGuestWord(base, textures));
 }
 
 // A text's box on the canvas: the layout its element caches (alignment +DC/+E0, measured size
@@ -2406,8 +2404,8 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
-  if (quad && !vertical && (picker_layout || workshop) && UiElementTextureMatches(
-          base, LoadGuestWord(base, node), UsesCarPickerBackdrop(picker) ? kPickerWarehouse : kPickerSpotlight)) {
+  if (quad && !vertical && (picker_layout || workshop) && UiElementTexturePath(base, LoadGuestWord(base, node)) ==
+          (UsesCarPickerBackdrop(picker) ? kPickerWarehouse : kPickerSpotlight)) {
     const auto span = QuadBox(base, node).x;
     // The stats cover the rightmost 285 units. Keep four underneath to hide the texture's dark edge.
     const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(
@@ -2484,7 +2482,12 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
             return entry.depth == 4 && at(LoadGuestFloat(base, entry.node + 0x6C), -525) &&
                    at(LoadGuestFloat(base, entry.node + 0x70), 146);
           });
-      if (career == CareerPage::kProfileChild && depth == 5 && at(stock.hi - stock.lo, 285) &&
+      const auto photo = career == CareerPage::kProfileChild && depth == 5 && !stock.empty()
+          ? fm4_static_recomp::ProfilePhotoMap(UiElementTexturePath(base, LoadGuestWord(base, node)), stock, scale)
+          : std::nullopt;
+      if (photo) {
+        own = parent.map.Inverted().Then(*photo);
+      } else if (career == CareerPage::kProfileChild && depth == 5 && at(stock.hi - stock.lo, 285) &&
           (at(stock.lo, 575) || at(stock.lo, 574)) && parent.node &&
           at(LoadGuestFloat(base, parent.node + 0x6C), 356) && at(LoadGuestFloat(base, parent.node + 0x70), 309)) {
         own = parent.map.Inverted().Then({1, edge});
@@ -2504,12 +2507,12 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         // The entrance fade is centered on the detail panel rather than the canvas.
         own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, -scale * (stock.lo + stock.hi) / 2});
       } else if (depth == 5 && std::abs(stock.hi - stock.lo - 1165) < 1.0f &&
-          UiElementTextureMatches(base, LoadGuestWord(base, node), kPickerWarehouse)) {
+          UiElementTexturePath(base, LoadGuestWord(base, node)) == kPickerWarehouse) {
         const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(stock, scale);
         own = parent.map.Inverted().Then(backdrop.geometry);
         texture = backdrop.texture;
       } else if (depth == 6 && std::abs(x + 321) < 0.5f && std::abs(y) < 0.5f &&
-                 UiElementTextureMatches(base, LoadGuestWord(base, node), R"(game:\media\ui\textures\ui4\logos\forza\fm_credits_back.xds)")) {
+                 UiElementTexturePath(base, LoadGuestWord(base, node)) == R"(game:\media\ui\textures\ui4\logos\forza\fm_credits_back.xds)") {
         own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kLeft, {}, scale));
       } else if (depth == 5 && std::abs(x - 1270) < 0.5f && std::abs(y + 653) < 0.5f) {
         // The footer end cap is authored inside the left-anchored header.
@@ -2607,7 +2610,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     placed = true;
   }
   if (!vertical && career == CareerPage::kRaceLoading && quad &&
-      UiElementTextureMatches(base, LoadGuestWord(base, node), R"(game:\media\ui\textures\ui4\dynamicloading\dynload_background_5.xds)")) {
+      UiElementTexturePath(base, LoadGuestWord(base, node)) == R"(game:\media\ui\textures\ui4\dynamicloading\dynload_background_5.xds)") {
     const fm4_static_recomp::XMap cover{scale, 0};
     own = parent.map.Inverted().Then(cover);
     MapUiMatrix(base, node + 0x7C, cover, true);
@@ -2813,7 +2816,7 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
   if (!splash && !UsesCarPickerBackdrop(g_picker_layout.load(std::memory_order_relaxed)) &&
       page != CareerPage::kProfile && page != CareerPage::kProfileChild) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
-  if (!splash && !UiTextureMatches(base, r31.u32, kPickerWarehouse)) return;
+  if (!splash && UiTexturePath(base, r31.u32) != kPickerWarehouse) return;
   const auto placed = FindPlacedUiElement(r27.u32, scale);
   if (!placed || placed->texture.identity()) return;
   FM4_HOOK_CENSUS();

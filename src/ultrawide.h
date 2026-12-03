@@ -424,6 +424,16 @@ inline XMap ProfileRowSpan(XSpan span, float left_shift, float right_shift) {
   return {1 + growth, left_shift - growth * span.lo};
 }
 
+inline std::optional<XMap> ProfilePhotoMap(std::string_view path, XSpan stock, float scale) {
+  if (!path.starts_with(R"(photo:\)") || !path.substr(path.rfind('\\') + 1).starts_with("image@")) return {};
+  // The moving photo starts 208 units wide, inside the stationary 220-unit selection frame.
+  const float width = stock.hi - stock.lo;
+  if (width <= 208 || scale <= 1) return XMap{};
+  const float progress = std::clamp((width - 208) / (2 * kUiCanvasHalfWidth - 208), 0.f, 1.f);
+  const float extra = progress * (scale - 1) * kUiCanvasHalfWidth;
+  return ProfileRowSpan(stock, -extra, extra);
+}
+
 inline XMap BadgeCaptionMap(float grid_scale, float published_origin) {
   // The stock right-aligned caption origin is 14 units inside its moving column edge.
   const float edge = published_origin + 14 * grid_scale;
