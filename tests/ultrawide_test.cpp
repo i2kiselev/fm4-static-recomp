@@ -11,6 +11,57 @@
 #include "ui/brand_assets.h"
 #include "ui/saved_item_mask.h"
 
+TEST_CASE("Only the full World Tour setup poster gets two adjoining wide gutters", "[ultrawide][poster]") {
+  using namespace fm4_static_recomp;
+  const UiBox poster{{-282, 640}, {-257, 361}};
+  constexpr std::string_view art = R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd244.xds)";
+  CHECK_FALSE(WorldTourPosterWing(art, poster, 1.f, false));
+  CHECK_FALSE(WorldTourPosterWing(R"(game:\media\ui\textures\ui4\logos\posters_sm\eventbkgd244.xds)", poster, 2.f, false));
+  CHECK_FALSE(WorldTourPosterWing(art, UiBox{{-100, 85}, {0, 123}}, 2.f, false));
+  for (const auto [scale, extra] : {std::pair{1.3125f, 200.f}, std::pair{2.f, 640.f}}) {
+    const auto left = WorldTourPosterWing(art, poster, scale, false);
+    const auto right = WorldTourPosterWing(art, poster, scale, true);
+    REQUIRE(left);
+    REQUIRE(right);
+    CHECK((*left)(-282) == Catch::Approx(-282-extra));
+    CHECK((*left)(640) == Catch::Approx(-282));
+    CHECK((*right)(-282) == Catch::Approx(640));
+    CHECK((*right)(640) == Catch::Approx(640+extra));
+  }
+}
+
+TEST_CASE("The poster wash has a content-colored base across the whole gutter, not a second image", "[ultrawide][poster]") {
+  using fm4_static_recomp::PosterBaseUv;
+  for (const bool right : {false, true}) {
+    const auto [u, v] = PosterBaseUv(right);
+    CHECK(u(0) == u(1));
+    CHECK(v(0) == v(1));
+    CHECK(u(0) > (right ? .75f : 0.f));
+    CHECK(u(0) < (right ? 1.f : .25f));
+    CHECK(v(0) > 0);
+    CHECK(v(0) < .5f);
+  }
+}
+
+TEST_CASE("Poster color washes fade outward without sampling lettering or repeating a texture", "[ultrawide][poster]") {
+  using fm4_static_recomp::PosterCornerUv;
+  for (const bool right : {false, true}) {
+    for (const bool bottom : {false, true}) {
+      const auto [u, v] = PosterCornerUv(right, bottom);
+      const float inner = u(right ? 0.f : 1.f);
+      const float outer = u(right ? 1.f : 0.f);
+      const auto coverage = [right](float p) { return 0.5f + 922 * (right ? 1-p : p); };
+      CHECK(coverage(inner) > 0.85f);
+      CHECK(coverage(inner) <= 1.f);
+      CHECK(coverage(outer) < 0.35f);
+      CHECK(coverage(outer) > 0.f);
+      const auto vertical = [bottom](float p) { return 0.5f + 617 * (bottom ? 1-p : p); };
+      CHECK(vertical(v(bottom ? 1.f : 0.f)) == Catch::Approx(1).margin(.001));
+      CHECK(vertical(v(bottom ? 0.f : 1.f)) == Catch::Approx(0).margin(.001));
+    }
+  }
+}
+
 TEST_CASE("Saved-item mask extends its outer columns without widening the thumbnail opening", "[ultrawide]") {
   using namespace fm4_static_recomp;
   const auto archive = hostui::UiArchive::Open(std::filesystem::path(FM4_TEST_GAME_ROOT) / "Media/UI.zip");

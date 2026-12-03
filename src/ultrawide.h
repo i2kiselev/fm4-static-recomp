@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace fm4_static_recomp {
@@ -489,6 +491,28 @@ inline XMap AutovistaGroupMap(uint32_t depth, float x, float y, float scale) {
   if (depth == 4 && (at(-535, 180) || at(-505, -313) || at(-640, 360))) return {1, -edge};
   if (depth == 6 && (at(558, 46) || at(640, 66))) return {1, edge};
   return {};
+}
+
+inline constexpr std::string_view kWorldTourPosterPrefix = R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd)";
+
+inline std::pair<XMap, XMap> PosterBaseUv(bool right) {
+  return {{0, right ? 0.875f : 0.125f}, {0, 0.125f}};
+}
+
+inline std::pair<XMap, XMap> PosterCornerUv(bool right, bool bottom) {
+  // Bilinear filtering across the transparent border turns the corner texel into a smooth color field.
+  return {{0.67f / 922, right ? 1 - 0.49f / 922 : -0.18f / 922},
+          {-1.f / 617, (bottom ? 1.f : 0.f) + 0.5f / 617}};
+}
+
+inline std::optional<XMap> WorldTourPosterWing(std::string_view path, const UiBox& box, float scale, bool right) {
+  if (scale <= 1 || !path.starts_with(kWorldTourPosterPrefix) || !path.ends_with(".xds")) return {};
+  const auto id = path.substr(kWorldTourPosterPrefix.size(), path.size() - kWorldTourPosterPrefix.size() - 4);
+  const float width = box.x.hi - box.x.lo;
+  if (id.empty() || id.find_first_not_of("0123456789") != id.npos || std::abs(width - 922) > 1 ||
+      std::abs(box.y.hi - box.y.lo - 617.5f) > 1) return {};
+  const float extra = (scale - 1) * kUiCanvasHalfWidth, factor = extra / width;
+  return XMap{factor, (right ? box.x.hi : box.x.lo - extra) - factor * box.x.lo};
 }
 
 inline bool IsWorldTourTitleRail(uint32_t depth, float y, float parent_x, float parent_y) {

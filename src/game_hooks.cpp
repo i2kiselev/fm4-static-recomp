@@ -2736,20 +2736,84 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
 }
 }  // namespace
 
+namespace {
+enum class PosterPass { kBacking, kTop, kBottom };
+struct PosterDraw {
+  uint32_t element;
+  bool right;
+  PosterPass pass;
+};
+thread_local PosterDraw t_poster_draw{};
+
+void DrawWorldTourPosterEdges(uint8_t* base, uint32_t stack, uint32_t element, uint32_t texture, float scale) {
+  const uint32_t resource = LoadGuestWord(base, texture + 0x110);
+  const uint32_t length = resource ? LoadGuestWord(base, resource + 0x80) : 0;
+  if (length <= fm4_static_recomp::kWorldTourPosterPrefix.size()) return;
+  const std::string_view path(reinterpret_cast<const char*>(base + LoadGuestWord(base, resource + 0x70)), length);
+  if (!path.starts_with(fm4_static_recomp::kWorldTourPosterPrefix)) return;
+  const uint32_t context = LoadGuestWord(base, element + 0x5C);
+  const uint32_t mesh = LoadGuestWord(base, context + 0xE8) + 0x60 * LoadGuestWord(base, element + 0x98);
+  if (LoadGuestWord(base, mesh + 4) != 1) return;
+  const auto box = ElementBox(base, element, element + 0x10);
+  const uint32_t renderer = LoadGuestWord(base, stack + 0x104), material = LoadGuestWord(base, element + 0x70);
+  const uint32_t draw = LoadGuestWord(base, LoadGuestWord(base, renderer) + 0x1C);
+  // The recorder retains the stock mesh and texture handle, but copies these world/material packets by value.
+  const uint32_t copy = stack - 0x200, tint = stack - 0x100;
+  for (const bool right : {false, true}) {
+    const auto wing = fm4_static_recomp::WorldTourPosterWing(path, box, scale, right);
+    if (!wing) return;
+    std::memcpy(base + copy, base + element, 0xAC);
+    StoreGuestWord(base + copy + 0x70, tint);
+    MapUiMatrix(base, copy + 0x10, *wing, false);
+    for (const auto pass : {PosterPass::kBacking, PosterPass::kTop, PosterPass::kBottom}) {
+      std::memcpy(base + tint, base + material, 0xE4);
+      // All three share the poster plane. Writing depth on the first pass rejects the remaining colors.
+      if (pass != PosterPass::kBottom) StoreGuestWord(base + tint + 0xD8, 0);
+      const float shade = pass == PosterPass::kBacking ? 0.40f : 0.78f;
+      for (const auto offset : {0x70, 0x74, 0x78, 0x80, 0x84, 0x88}) {
+        StoreGuestFloat(base, tint + offset, shade * LoadGuestFloat(base, material + offset));
+      }
+      t_poster_draw = {copy, right, pass};
+      CallGuest(*rex::runtime::current_ppc_context(), base, copy - 0x20, draw, {renderer, copy, 2});
+      t_poster_draw = {};
+    }
+  }
+}
+
+}  // namespace
+
 // The UI geometry submit for one renderer element (Rev 1 8233E140, before its prologue): in
 // adapted race frames it skips quads lying wholly off the canvas along the expanded axis.
 bool Fm4UltrawideUiDraw(PPCRegister& r4) {
+  if (t_poster_draw.element && r4.u32 == t_poster_draw.element) return false;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   return scale != 1.0f && OffUiCanvas(r4.u32, false, scale);
 }
 
 void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister& r31) {
-  const bool splash = g_splash_layout.load(std::memory_order_relaxed);
-  const auto page = g_career_event_layout.load(std::memory_order_relaxed);
-  if (!splash && !UsesCarPickerBackdrop(g_picker_layout.load(std::memory_order_relaxed)) &&
-      page != CareerPage::kProfile && page != CareerPage::kProfileChild) return;
+  if (t_poster_draw.element && r27.u32 == t_poster_draw.element) {
+    auto* base = rex::system::kernel_state()->memory()->virtual_membase();
+    const bool backing = t_poster_draw.pass == PosterPass::kBacking;
+    if (!backing) {
+      const auto border = static_cast<uint32_t>(rex::graphics::xenos::ClampMode::kClampToBorder);
+      StoreGuestWord(base + r1.u32 + 0x180, border);
+      StoreGuestWord(base + r1.u32 + 0x184, border);
+    }
+    const auto [u, v] = backing ? fm4_static_recomp::PosterBaseUv(t_poster_draw.right)
+                                : fm4_static_recomp::PosterCornerUv(t_poster_draw.right, t_poster_draw.pass == PosterPass::kBottom);
+    MapUiMatrix(base, r1.u32 + 0x130, u, false);
+    MapUiMatrix(base, r1.u32 + 0x130, v, true);
+    return;
+  }
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   if (scale <= 1.0f) return;
+  const auto page = g_career_event_layout.load(std::memory_order_relaxed);
+  if (page == CareerPage::kWorldTour || page == CareerPage::kRaceInfo) {
+    DrawWorldTourPosterEdges(rex::system::kernel_state()->memory()->virtual_membase(), r1.u32, r27.u32, r31.u32, scale);
+  }
+  const bool splash = g_splash_layout.load(std::memory_order_relaxed);
+  if (!splash && !UsesCarPickerBackdrop(g_picker_layout.load(std::memory_order_relaxed)) &&
+      page != CareerPage::kProfile && page != CareerPage::kProfileChild) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   if (!splash && !UiTextureMatches(base, r31.u32, kPickerWarehouse)) return;
   const auto placed = FindPlacedUiElement(r27.u32, scale);
