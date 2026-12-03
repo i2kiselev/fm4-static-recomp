@@ -424,18 +424,10 @@ inline XMap ProfileRowSpan(XSpan span, float left_shift, float right_shift) {
   return {1 + growth, left_shift - growth * span.lo};
 }
 
-inline float BadgeCategoryCentre(XSpan run, float half_text, float fallback) {
-  // The badge in the player card is 94 units left of the canvas centre. A split
-  // category cannot put its label outside its own plate to reach that badge.
-  if (run.hi - run.lo < 2 * half_text) return fallback;
-  return std::clamp(-94.0f, run.lo + half_text, run.hi - half_text);
-}
-
-inline XMap BadgeCaptionMap(XMap grid, XSpan run, XSpan ink) {
-  const float half_text = (ink.hi - ink.lo) / (2 * grid.scale) + 8;
-  const float edge_centre = run.hi >= 574.9f ? grid(run.lo) + half_text : grid(run.hi) - half_text;
-  const float centre = BadgeCategoryCentre({grid(run.lo), grid(std::min(575.f, run.hi))}, half_text, edge_centre);
-  return {1 / grid.scale, centre - (ink.lo + ink.hi) / (2 * grid.scale)};
+inline XMap BadgeCaptionMap(float grid_scale, float published_origin) {
+  // The stock right-aligned caption origin is 14 units inside its moving column edge.
+  const float edge = published_origin + 14 * grid_scale;
+  return {1 / grid_scale, edge * (1 - 1 / grid_scale)};
 }
 
 inline XMap ProfileAffinityBarMap(float edge) {

@@ -73,32 +73,21 @@ TEST_CASE("Saved-item mask extends its outer columns without widening the thumbn
   CHECK_FALSE(WidenSavedItemMask(*scene));
 }
 
-TEST_CASE("Badge categories stay under the preview or inside their visible part of a split plate", "[ultrawide]") {
+TEST_CASE("Badge headings keep the stock right inset and glyph width as their plates scroll", "[ultrawide]") {
   using namespace fm4_static_recomp;
   for (const float edge : {200.f, 640.f}) {
     const auto grid = ProfileRowSpan({-525, 575}, -edge, edge);
     CHECK(grid(-525) == Catch::Approx(-525 - edge));
     CHECK(grid(575) == Catch::Approx(575 + edge));
-    CHECK(BadgeCategoryCentre({grid(-525), grid(575)}, 32, 0) == -94);
-    CHECK(BadgeCategoryCentre({grid(-525), -150}, 32, 0) == -182);
-    CHECK(BadgeCategoryCentre({100, grid(575)}, 32, 0) == 132);
-    CHECK(BadgeCategoryCentre({500, 510}, 32, 497) == 497);
+    for (const float end : {575.f, 355.f, -85.f, -510.f, 757.6f}) {
+      for (const float width : {48.f, 127.f}) {
+        const XSpan ink{grid(end - 14 - width), grid(end - 14)};
+        const auto map = BadgeCaptionMap(grid.scale, grid(end - 14));
+        CHECK(map(ink.hi) - map(ink.lo) == Catch::Approx(width).margin(.001));
+        CHECK(grid(end) - map(ink.hi) == Catch::Approx(14).margin(.001));
+      }
+    }
   }
-}
-
-TEST_CASE("Published badge captions stay proportional and follow the moving edge of a split plate", "[ultrawide]") {
-  using namespace fm4_static_recomp;
-  const auto grid = ProfileRowSpan({-525, 575}, -200, 200);
-  const XSpan ink{grid(510), grid(559)};
-  for (float end : {575.f, 355.f, 135.f}) {
-    const auto map = BadgeCaptionMap(grid, {-525, end}, ink);
-    CHECK(map(ink.hi) - map(ink.lo) == Catch::Approx(49));
-    CHECK(map((ink.lo + ink.hi) / 2) == Catch::Approx(-94));
-  }
-  const auto outgoing = BadgeCaptionMap(grid, {537.6f, 757.6f}, ink);
-  CHECK(outgoing(ink.lo) == Catch::Approx(grid(537.6f) + 8));
-  const auto incoming = BadgeCaptionMap(grid, {-525, -510}, ink);
-  CHECK(incoming(ink.hi) == Catch::Approx(grid(-510) - 8));
 }
 
 TEST_CASE("Profile keeps its sidebar and footer together while the preview and stats stay proportional", "[ultrawide]") {
