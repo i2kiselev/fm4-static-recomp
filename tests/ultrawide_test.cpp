@@ -403,6 +403,30 @@ TEST_CASE("World Tour title and progress stay together through the rail animatio
   CHECK_FALSE(IsWorldTourTitleRail(6, -68, -640, 0));
 }
 
+TEST_CASE("World Tour setup keeps the outgoing satellite image at chooser proportions", "[ultrawide][tour-transition]") {
+  using namespace fm4_static_recomp;
+  constexpr auto satellite = R"(game:\media\ui\textures\ui4\world_tour\sat_images\infin\01a_260.xds)";
+  const UiBox image{{-1942, 1892}, {-1187.5f, 1279.5f}};
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    const auto map = WorldTourSetupMap(satellite, image, scale).value_or(UiPlacementMap(UiPlacement::kStretch, image.x, scale));
+    CHECK(map(-1942) == Catch::Approx(-1942));
+    CHECK(map(1892) == Catch::Approx(1892));
+  }
+  CHECK_FALSE(WorldTourSetupMap(R"(game:\media\ui\textures\ui4\world_tour\wt_vignette.xds)", image, 2));
+}
+
+TEST_CASE("World Tour Back covers both edges before the returning chooser is recognized", "[ultrawide][tour-transition]") {
+  using namespace fm4_static_recomp;
+  const UiBox fade{{-642, 642}, {-362, 362}};
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    const auto map = WorldTourSetupMap({}, fade, scale).value_or(XMap{});
+    CHECK(map(-642) <= -640 * scale);
+    CHECK(map(642) >= 640 * scale);
+  }
+  CHECK_FALSE(WorldTourSetupMap("poster.xds", fade, 2));
+  CHECK_FALSE(WorldTourSetupMap({}, {{-640, 640}, {-360, 360}}, 2));
+}
+
 TEST_CASE("World Tour fades the whole map and keeps chooser content at native size", "[ultrawide]") {
   using fm4_static_recomp::WorldTourNodeMap;
   for (float scale : {1.f, 1.3125f, 2.f}) {

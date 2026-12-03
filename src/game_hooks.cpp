@@ -2601,13 +2601,19 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
-  if (!vertical && career == CareerPage::kRaceInfo && depth == 6 && quad && parent.node &&
-      std::abs(LoadGuestFloat(base, parent.node + 0x6C) - 45) < 0.25f &&
-      std::abs(LoadGuestFloat(base, parent.node + 0x70) - 10) < 0.25f &&
-      std::abs(LoadGuestFloat(base, node + 0x6C) - 134) < 0.25f &&
-      std::abs(LoadGuestFloat(base, node + 0x70) - 42) < 0.25f) {
-    own = parent.map.Inverted();
-    placed = true;
+  if (!vertical && career == CareerPage::kRaceInfo && depth == 6 && quad) {
+    auto box = QuadBox(base, node);
+    box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};
+    if (const auto map = fm4_static_recomp::WorldTourSetupMap(UiElementTexturePath(base, LoadGuestWord(base, node)), box, scale)) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
+    } else if (parent.node && std::abs(LoadGuestFloat(base, parent.node + 0x6C) - 45) < 0.25f &&
+               std::abs(LoadGuestFloat(base, parent.node + 0x70) - 10) < 0.25f &&
+               std::abs(LoadGuestFloat(base, node + 0x6C) - 134) < 0.25f &&
+               std::abs(LoadGuestFloat(base, node + 0x70) - 42) < 0.25f) {
+      own = parent.map.Inverted();
+      placed = true;
+    }
   }
   if (!vertical && career == CareerPage::kRaceLoading && quad &&
       UiElementTexturePath(base, LoadGuestWord(base, node)) == R"(game:\media\ui\textures\ui4\dynamicloading\dynload_background_5.xds)") {
