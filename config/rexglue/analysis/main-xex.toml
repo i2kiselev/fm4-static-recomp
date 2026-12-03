@@ -151,6 +151,12 @@ name = "Fm4UltrawideUiText"
 registers = ["r4"]
 return_on_true = true
 
+# After the measured text descriptor and world matrix are copied into the draw packet.
+[[midasm_hook]]
+address = 0x822FA7DC
+name = "Fm4BadgeCaptionDraw"
+registers = ["r1", "r11"]
+
 # A UI control's viewport query, before the element (r31) is projected through its matrix copy at
 # r1+90 into the base viewport: fm4_ultrawide undoes the element's placement in that copy, as the
 # projection clamps at the 16:9 edge.

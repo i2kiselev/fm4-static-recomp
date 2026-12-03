@@ -37,6 +37,8 @@ image = "rev1"
 0x822F7D48 = { at = 0x822F77E8, fingerprint = "b595d62fce737a00", changed = "reviewed: only a vtable slot far after the hooks moved (+0x114 became +0x118 at 0x822F8128); the hooks' code and registers are unchanged" }
 # hook Fm4UltrawideUiText: most similar function, aligned
 0x822FA650 = { at = 0x822FA110, fingerprint = "a4f9e464951cab68", changed = "entry hook: prologue identical in both, r4 = the text element" }
+# hook Fm4BadgeCaptionDraw: aligned text draw packet copy
+0x822FA7DC = { at = 0x822FA29C, fingerprint = "0ba5905637602729" }
 # hook Fm4MusicStreamGain: identical function
 0x82338D2C = { at = 0x823387E4, fingerprint = "baf8b444f4af153d" }
 # hook Fm4MusicStreamPlaying: identical function

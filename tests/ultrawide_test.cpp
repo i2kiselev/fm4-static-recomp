@@ -35,6 +35,21 @@ TEST_CASE("Badge categories stay under the preview or inside their visible part 
   }
 }
 
+TEST_CASE("Published badge captions stay proportional and follow the moving edge of a split plate", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const auto grid = ProfileRowSpan({-525, 575}, -200, 200);
+  const XSpan ink{grid(510), grid(559)};
+  for (float end : {575.f, 355.f, 135.f}) {
+    const auto map = BadgeCaptionMap(grid, {-525, end}, ink);
+    CHECK(map(ink.hi) - map(ink.lo) == Catch::Approx(49));
+    CHECK(map((ink.lo + ink.hi) / 2) == Catch::Approx(-94));
+  }
+  const auto outgoing = BadgeCaptionMap(grid, {537.6f, 757.6f}, ink);
+  CHECK(outgoing(ink.lo) == Catch::Approx(grid(537.6f) + 8));
+  const auto incoming = BadgeCaptionMap(grid, {-525, -510}, ink);
+  CHECK(incoming(ink.hi) == Catch::Approx(grid(-510) - 8));
+}
+
 TEST_CASE("Profile keeps its sidebar and footer together while the preview and stats stay proportional", "[ultrawide]") {
   using fm4_static_recomp::ProfileGroupMap;
   CHECK(ProfileGroupMap(4, 3, -38, 2).offset == -640);
