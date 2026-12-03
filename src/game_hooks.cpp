@@ -2128,9 +2128,10 @@ bool UiElementTextureMatches(const uint8_t* base, uint32_t element, std::string_
 }
 
 // A text's box on the canvas: the layout its element caches (alignment +DC/+E0, measured size
-// +108/+10C, layout offset +110/+114; RE 8233F5A0) through a world matrix; its origin alone until
-// the text is first measured.
+// +108/+10C, layout offset +110/+114; RE 8233F5A0) through a world matrix. Pending layout can retain stale bounds;
+// culling against them would skip the native draw that measures the text.
 fm4_static_recomp::UiBox TextBox(uint8_t* base, uint32_t element, uint32_t matrix) {
+  if (base[element + kTextElementLayout]) return {};
   using fm4_static_recomp::TextSpan;
   fm4_static_recomp::XSpan lx = TextSpan(LoadGuestWord(base, element + 0xDC), LoadGuestFloat(base, element + 0x108),
                                          LoadGuestFloat(base, element + 0x110), false);
