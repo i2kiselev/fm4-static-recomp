@@ -210,6 +210,7 @@ std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
 std::atomic<uint32_t> g_showroom_control{0};
 std::atomic<uint32_t> g_showroom_background{0};
+fm4_static_recomp::PaintExitView g_paint_exit_view;
 std::atomic<bool> g_autovista_picker{false};
 std::atomic<bool> g_autovista_walkaround{false};
 std::atomic<uint32_t> g_showroom_view_seen{0};
@@ -1188,14 +1189,16 @@ void Fm4ShowroomBackgroundMode(PPCRegister& r3, PPCRegister& r4) {
   g_showroom_background.store(r3.u32, std::memory_order_relaxed);
   g_autovista_picker.store(flow == 2 && r4.u32 == 3, std::memory_order_relaxed);
   g_autovista_walkaround.store(flow == 2 && r4.u32 == 15, std::memory_order_relaxed);
-  const uint32_t control = fm4_static_recomp::FrontendShowroomControl(flow, r4.u32, LoadGuestWord(base, r3.u32 + 0xBC4));
-  g_showroom_control.store(control, std::memory_order_relaxed);
+  const uint32_t owner = LoadGuestWord(base, r3.u32 + 0xBC4);
+  g_paint_exit_view.SetBackground(flow, LoadGuestWord(base, r3.u32 + 0xBC8), r4.u32, owner);
+  const uint32_t control = fm4_static_recomp::FrontendShowroomControl(flow, r4.u32, owner);
+  g_showroom_control.store(control, std::memory_order_release);
 }
 
 void Fm4ShowroomViewAspect(PPCRegister& r30, PPCRegister& r31, PPCRegister& f31) {
   FM4_HOOK_CENSUS();
-  const uint32_t control = g_showroom_control.load(std::memory_order_relaxed);
-  if (!control) return;
+  const uint32_t control = g_showroom_control.load(std::memory_order_acquire);
+  if (!control && !g_paint_exit_view.pending()) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t slot = r31.u32;
   const auto x = LoadGuestWord(base, slot + 0x60), y = LoadGuestWord(base, slot + 0x64);
@@ -1204,12 +1207,17 @@ void Fm4ShowroomViewAspect(PPCRegister& r30, PPCRegister& r31, PPCRegister& f31)
   const auto page = g_career_event_layout.load(std::memory_order_relaxed);
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   const auto inset = fm4_static_recomp::UpgradePreviewViewport(scale);
-  const bool workshop = owner == control && !base[slot + 0x78] &&
+  const uint8_t mode = base[slot + 0x78];
+  const bool exiting_paint = g_paint_exit_view.Submit(owner, x, y, width, height, mode);
+  const bool workshop = control && owner == control && !mode &&
       ((page == CareerPage::kWorkshop && x == 0 && y == 0 && width == 1280 && height == 719) ||
        (page == CareerPage::kUpgradeShop && x == uint32_t(inset.x) && width == uint32_t(inset.width) &&
         y == 169 && height == 312));
-  if (!workshop && !fm4_static_recomp::IsShowroomAspectSlot(control, owner, x, y, width, height, base[slot + 0x78])) return;
-  g_showroom_view_seen.store(control, std::memory_order_relaxed);
+  if (workshop || fm4_static_recomp::IsShowroomAspectSlot(control, owner, x, y, width, height, mode)) {
+    g_showroom_view_seen.store(control, std::memory_order_relaxed);
+  } else if (!exiting_paint || scale <= 1.0f) {
+    return;
+  }
   if (scale == 1.0f) return;
   f31.f64 = double(float(f31.f64) * scale);
   if (scale < 1.0f) {

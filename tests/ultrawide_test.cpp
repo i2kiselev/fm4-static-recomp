@@ -175,6 +175,25 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(7, 7, 101) == 0);
 }
 
+TEST_CASE("Paint Back projects the outgoing car until its parent replaces the view", "[ultrawide]") {
+  fm4_static_recomp::PaintExitView view;
+  for (const auto [from, to] : {std::pair{9u, 3u}, std::pair{9u, 0u}, std::pair{10u, 0u}}) {
+    view.SetBackground(12, from, to, 101);
+    CHECK_FALSE(view.Submit(102, 0, 0, 1280, 719, 0));
+    CHECK_FALSE(view.Submit(101, 0, 1, 1280, 719, 0));
+    CHECK_FALSE(view.Submit(101, 0, 0, 1280, 719, 1));
+    CHECK_FALSE(view.Submit(101, 0, 0, 512, 512, 0));
+    CHECK(view.Submit(101, 0, 0, 1280, 719, 0));
+    CHECK_FALSE(view.Submit(101, 0, 0, 1280, 720, 0));
+    CHECK_FALSE(view.Submit(101, 0, 0, 1280, 719, 0));
+  }
+  view.SetBackground(12, 9, 3, 101);
+  view.SetBackground(12, 3, 0, 101);
+  CHECK_FALSE(view.Submit(101, 0, 0, 1280, 719, 0));
+  view.SetBackground(5, 9, 3, 101);
+  CHECK_FALSE(view.Submit(101, 0, 0, 1280, 719, 0));
+}
+
 TEST_CASE("Workshop previews retain the rail and stats margins without moving the selected part", "[ultrawide]") {
   using namespace fm4_static_recomp;
   const UiBox mask{{-525, 640}, {-286, 360}};

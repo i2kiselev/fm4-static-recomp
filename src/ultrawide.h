@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -98,6 +99,26 @@ inline constexpr bool IsShowroomAspectSlot(uint32_t control, uint32_t id,
   return control != 0 && id == control && x == 0 && y == 0 && width == 1280 && height == 720 &&
          mode == 0;
 }
+
+class PaintExitView {
+ public:
+  void SetBackground(uint32_t flow, uint32_t previous, uint32_t next, uint32_t control) {
+    // The guest requests the picker or career before its last Paint camera submission.
+    const bool leaving = flow == 12 && (previous == 9 || previous == 10) && (next == 3 || next == 0);
+    owner_.store(leaving ? control : 0, std::memory_order_relaxed);
+  }
+
+  bool pending() const { return owner_.load(std::memory_order_relaxed) != 0; }
+
+  bool Submit(uint32_t owner, uint32_t x, uint32_t y, uint32_t width, uint32_t height, uint8_t mode) {
+    if (!owner || x || y || width != 1280 || mode || owner_.load(std::memory_order_relaxed) != owner) return false;
+    if (height == 720) owner_.compare_exchange_strong(owner, 0, std::memory_order_relaxed);
+    return height == 719;
+  }
+
+ private:
+  std::atomic<uint32_t> owner_{0};
+};
 
 // What the SDK gets for an adapted view factor: the HUD squeeze on one axis (fh1_hud_squeeze,
 // fh1_hud_squeeze_y) and the aspect the presenter fits the frame to the window by
