@@ -2681,6 +2681,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       PlaceUiChildren(base, scene, node, vertical);
     }
   }
+  if (!vertical && quad && (career == CareerPage::kWorldTour || career == CareerPage::kRaceInfo)) {
+    auto box = QuadBox(base, node);
+    box.x = {own(box.x.lo), own(box.x.hi)};
+    if (const auto map = fm4_static_recomp::WorldTourPosterArtworkMap(UiElementTexturePath(base, LoadGuestWord(base, node)), box, scale)) {
+      own = own.Then(*map);
+      placed = true;
+    }
+  }
   if (!own.identity()) {
     MapUiMatrix(base, node + 0x7C, own, vertical);
     MapUiMatrix(base, pushed, own, vertical);

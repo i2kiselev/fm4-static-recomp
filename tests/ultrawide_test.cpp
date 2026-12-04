@@ -49,14 +49,63 @@ TEST_CASE("Only the full World Tour setup poster gets two adjoining wide gutters
   }
 }
 
+TEST_CASE("Only wide full-size poster artwork extends right while its left edge stays fixed", "[ultrawide][poster][poster-overlap]") {
+  using namespace fm4_static_recomp;
+  constexpr std::string_view art = R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd470.xds)";
+  for (const float scale : {1.01f, 1.3125f, 2.f}) {
+    for (const float slide : {-30.f, 0.f, 45.f}) {
+      const UiBox poster{{-282 + slide, 640 + slide}, {-257, 361}};
+      const auto map = WorldTourPosterArtworkMap(art, poster, scale);
+      REQUIRE(map);
+      CHECK((*map)(poster.x.lo) == Catch::Approx(-282 + slide).margin(.001f));
+      CHECK((*map)(poster.x.hi) == Catch::Approx(642 + slide).margin(.001f));
+      CHECK((*map)(179 + slide) == Catch::Approx(180 + slide).margin(.001f));
+      const auto inherited = XMap{1.2f, -45};
+      const auto composed = inherited.Then(inherited.Inverted().Then(*map));
+      CHECK(composed(poster.x.lo) == Catch::Approx(-282 + slide).margin(.001f));
+      CHECK(composed(poster.x.hi) == Catch::Approx(642 + slide).margin(.001f));
+    }
+  }
+  const UiBox poster{{-282, 640}, {-257, 361}};
+  for (const float scale : {.9f, 1.f}) CHECK_FALSE(WorldTourPosterArtworkMap(art, poster, scale));
+  for (const auto path : {R"(game:\media\ui\textures\ui4\logos\posters_sm\eventbkgd470.xds)",
+                          R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd.xds)",
+                          R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd470_other.xds)",
+                          R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd470.png)"}) {
+    CHECK_FALSE(WorldTourPosterArtworkMap(path, poster, 2));
+  }
+  CHECK_FALSE(WorldTourPosterArtworkMap(art, {{-100, 85}, {0, 123}}, 2));
+  CHECK_FALSE(WorldTourPosterArtworkMap(art, {{-282, 642}, {-257, 361}}, 2));
+  CHECK_FALSE(WorldTourPosterArtworkMap(art, {{-282, 640}, {-200, 361}}, 2));
+}
+
+TEST_CASE("The right poster edge overlaps its gutter without moving either outer fill boundary", "[ultrawide][poster][poster-overlap]") {
+  using namespace fm4_static_recomp;
+  constexpr std::string_view art = R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd244.xds)";
+  for (const auto [scale, extra] : {std::pair{1.01f, 6.4f}, std::pair{1.3125f, 200.f}, std::pair{2.f, 640.f}}) {
+    for (const float slide : {-30.f, 0.f, 45.f}) {
+      const UiBox enlarged{{-282 + slide, 642 + slide}, {-257, 361}};
+      const auto left = WorldTourPosterWing(art, enlarged, scale, false);
+      const auto right = WorldTourPosterWing(art, enlarged, scale, true);
+      REQUIRE(left);
+      REQUIRE(right);
+      CHECK((*left)(enlarged.x.lo) == Catch::Approx(-282 + slide - extra).margin(.001f));
+      CHECK((*left)(enlarged.x.hi) == Catch::Approx(-282 + slide).margin(.001f));
+      CHECK((*right)(enlarged.x.lo) == Catch::Approx(640 + slide).margin(.001f));
+      CHECK((*right)(enlarged.x.hi) == Catch::Approx(640 + slide + extra).margin(.001f));
+      CHECK(enlarged.x.hi - (*right)(enlarged.x.lo) == Catch::Approx(2).margin(.001f));
+    }
+  }
+}
+
 TEST_CASE("The poster wash averages a widening neighborhood of its own edge and fades outward", "[ultrawide][poster]") {
   using namespace fm4_static_recomp;
   for (const bool right : {false, true}) {
     const float seam = right ? 0.f : 1.f, outer = 1 - seam;
     const auto from_edge = [right](float u) { return 922 * (right ? 1 - u : u); };
     float inner_radius = 0, outer_radius = 0, center = 0;
-    for (unsigned i = 0; i < kPosterTapCount; ++i) {
-      const auto tap = PosterEdgeTap(right, i, 1);
+    for (unsigned i = 0; i < kPosterEdgeSampleCount; ++i) {
+      const auto tap = PosterEdgeSample(right, i, 1);
       CHECK(from_edge(tap.u(seam)) >= .499f);
       CHECK(from_edge(tap.u(seam)) < 3);
       CHECK(from_edge(tap.u(outer)) < 18);
@@ -74,6 +123,103 @@ TEST_CASE("The poster wash averages a widening neighborhood of its own edge and 
   }
 }
 
+TEST_CASE("Poster color transitions soften outward without changing flat colors or the artwork join", "[ultrawide][poster]") {
+  using namespace fm4_static_recomp;
+  for (const bool right : {false, true}) {
+    for (const float distance : {0.f, .5f, 1.f}) {
+      CAPTURE(right, distance);
+      const float u = right ? distance : 1 - distance;
+      float mean_offset = 0, mean_radius = 0, mean_inset = 0, flat = 0;
+      for (unsigned i = 0; i < kPosterEdgeSampleCount; ++i) {
+        const auto tap = PosterEdgeSample(right, i, 1);
+        const float mix = tap.opacity_scale * tap.opacity_scale;
+        const float offset = 617 * tap.v_offset(u);
+        mean_offset = std::lerp(mean_offset, offset, mix);
+        mean_radius = std::lerp(mean_radius, std::abs(offset), mix);
+        mean_inset = std::lerp(mean_inset, 922 * (right ? 1 - tap.u(u) : tap.u(u)), mix);
+        flat = std::lerp(flat, .65f, mix);
+      }
+      CHECK(mean_offset == Catch::Approx(0).margin(.0001));
+      CHECK(flat == Catch::Approx(.65f));
+      CHECK(mean_inset == Catch::Approx(1.5f + 7 * distance).margin(.0001));
+      const float shade = PosterShadeU(right)(u);
+      CHECK(.5f + 922 * (right ? 1 - shade : shade) == Catch::Approx(.75f * distance).margin(.0001));
+      if (distance == 0) CHECK(mean_radius == Catch::Approx(2.984545f).margin(.0001));
+
+      const auto step = [&](float y) {
+        float value = 0;
+        for (unsigned i = 0; i < kPosterEdgeSampleCount; ++i) {
+          const auto tap = PosterEdgeSample(right, i, 1);
+          const float sample = std::clamp(.5f + y + 617 * tap.v_offset(u), 0.f, 1.f);
+          value = std::lerp(value, sample, tap.opacity_scale * tap.opacity_scale);
+        }
+        return value;
+      };
+      CHECK(step(-100) == Catch::Approx(0).margin(.0001));
+      CHECK(step(100) == Catch::Approx(1));
+      CHECK(step(0) == Catch::Approx(.5f));
+      CHECK(step(-12.125f) + step(12.125f) == Catch::Approx(1));
+      float low = 100, high = 100;
+      for (float y = -100; y <= 100; y += .25f) {
+        const float value = step(y);
+        if (value >= .125f && low == 100) low = y;
+        if (value >= .875f) {
+          high = y;
+          break;
+        }
+      }
+      const float width = high - low;
+      CAPTURE(width);
+      if (distance == 0) {
+        CHECK(width >= 8);
+        CHECK(width <= 12);
+      } else if (distance == .5f) {
+        CHECK(width >= 43);
+        CHECK(width <= 60);
+      } else {
+        CHECK(width >= 80);
+        CHECK(width <= 100);
+      }
+    }
+  }
+}
+
+TEST_CASE("Poster fill is a color-preserving convolution of the existing edge field", "[ultrawide][poster][poster-blur]") {
+  using namespace fm4_static_recomp;
+  constexpr std::array<float, 7> weights{1.f/64, 6.f/64, 15.f/64, 20.f/64, 15.f/64, 6.f/64, 1.f/64};
+  const auto image = [](float x, float y, unsigned channel) {
+    if (channel == 0) return .65f;
+    if (channel == 1) return .4f + .001f * y;
+    return .5f + .2f * std::sin(y * .17f + x * .3f);
+  };
+  for (const bool right : {false, true}) {
+    for (const float distance : {0.f, .25f, .5f, 1.f}) {
+      for (const float y : {-80.f, 0.f, 31.f}) {
+        for (unsigned channel = 0; channel < 3; ++channel) {
+          CAPTURE(right, distance, y, channel);
+          float expected = 0, actual = 0;
+          for (unsigned i = 0; i < 20; ++i) {
+            const float quantile = (float(i / 2) + .5f) / 10;
+            const float offset = (i % 2 ? -1.f : 1.f) * (1 - std::sqrt(1 - quantile));
+            const float inset = .5f + (2 + 14 * distance) * float((i * 7) % 20) / 19;
+            const float x = right ? 922 - inset : inset;
+            for (int j = 0; j < 7; ++j) {
+              expected += weights[j] / 20 * image(x, y + offset * (9 + 75 * distance) + (j - 3) * 32 * distance, channel);
+            }
+          }
+          for (unsigned i = 0; i < kPosterTapCount; ++i) {
+            const auto tap = PosterEdgeTap(right, i, 1);
+            const float u = right ? distance : 1 - distance;
+            actual = std::lerp(actual, image(922 * tap.u(u), y + 617 * tap.v_offset(u), channel),
+                               tap.opacity_scale * tap.opacity_scale);
+          }
+          CHECK(actual == Catch::Approx(expected).margin(.00002));
+        }
+      }
+    }
+  }
+}
+
 TEST_CASE("The whole poster filter takes one native fade, not one fade per sample", "[ultrawide][poster]") {
   using namespace fm4_static_recomp;
   for (const float opacity : {0.f, .1f, .35f, .6f, .85f, .95f, .99f, 1.f}) {
@@ -81,11 +227,14 @@ TEST_CASE("The whole poster filter takes one native fade, not one fade per sampl
     float background = 1.f;
     for (unsigned n = kPosterTapCount; n; --n) {
       const float alpha = opacity * PosterEdgeTap(false, n - 1, opacity).opacity_scale;
-      CHECK(background * alpha * alpha == Catch::Approx(coverage / kPosterTapCount).margin(.00001));
+      constexpr float weights[] = {1, 6, 15, 20, 15, 6, 1};
+      CHECK(background * alpha * alpha == Catch::Approx(coverage * weights[(n - 1) % 7] / 1280).margin(.00001));
       background *= 1 - alpha * alpha;
     }
     CHECK(1 - background == Catch::Approx(coverage).margin(.00001));
     CHECK(background * opacity * PosterBackingOpacityScale(opacity) < .04f);
+    CHECK(background * opacity * PosterBackingOpacityScale(opacity) ==
+          Catch::Approx((1 - coverage) * std::pow(opacity, 20.f)).margin(.000001));
   }
   CHECK(PosterBackingOpacityScale(1) == 1);
 }
@@ -441,6 +590,33 @@ TEST_CASE("World Tour setup keeps the outgoing satellite image at chooser propor
     CHECK(map(1892) == Catch::Approx(1892));
   }
   CHECK_FALSE(WorldTourSetupMap(R"(game:\media\ui\textures\ui4\world_tour\wt_vignette.xds)", image, 2));
+}
+
+TEST_CASE("The World Tour setup shadow retains its stock gap to the menu instead of following the poster", "[ultrawide][tour-shadow]") {
+  using namespace fm4_static_recomp;
+  constexpr auto shadow = R"(game:\media\ui\textures\ui4\common\title_gradient.xds)";
+  for (const auto [scale, extra] : {std::pair{1.f, 0.f}, {1.00625f, 4.f}, {1.3125f, 200.f}, {1.5f, 320.f}, {2.f, 640.f}}) {
+    for (const float slide : {0.f, 137.f, -64.f}) {
+      const UiBox box{{-279 + slide, -261 + slide}, {-360, 362}};
+      const auto target = WorldTourSetupMap(shadow, box, scale);
+      CAPTURE(scale, slide);
+      CHECK(target.has_value());
+      const auto map = target.value_or(XMap{});
+      CHECK(map(box.x.lo) == Catch::Approx(-279 + slide - extra));
+      CHECK(map(box.x.hi) == Catch::Approx(-261 + slide - extra));
+      CHECK(map(box.x.lo) - (-285 + slide - extra) == Catch::Approx(6));
+      CHECK(map(box.x.hi) - map(box.x.lo) == Catch::Approx(18));
+      for (const XMap inherited : {XMap{}, XMap{1, 200}, XMap{1, -200}, XMap{1.3125f, 33}}) {
+        const auto own = inherited.Inverted().Then(map);
+        CHECK(own(inherited(box.x.lo)) == Catch::Approx(-279 + slide - extra));
+        CHECK(own(inherited(box.x.hi)) == Catch::Approx(-261 + slide - extra));
+      }
+    }
+  }
+  CHECK_FALSE(WorldTourSetupMap(shadow, {{-279, -261}, {-257, 361}}, 2));
+  CHECK_FALSE(WorldTourSetupMap(shadow, {{-279, -243}, {-360, 362}}, 2));
+  CHECK_FALSE(WorldTourSetupMap(R"(game:\media\ui\textures\ui4\splash\menu_gradient.xds)", {{-279, -261}, {-360, 362}}, 2));
+  CHECK_FALSE(WorldTourSetupMap(R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd470.xds)", {{-282, 640}, {-257, 361}}, 2));
 }
 
 TEST_CASE("World Tour Back covers both edges before the returning chooser is recognized", "[ultrawide][tour-transition]") {

@@ -497,7 +497,8 @@ inline XMap AutovistaGroupMap(uint32_t depth, float x, float y, float scale) {
 
 inline constexpr std::string_view kWorldTourPosterPrefix = R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd)";
 
-inline constexpr unsigned kPosterTapCount = 20;
+inline constexpr unsigned kPosterEdgeSampleCount = 20;
+inline constexpr unsigned kPosterTapCount = kPosterEdgeSampleCount * 7;
 
 struct PosterTap {
   XMap u;
@@ -505,26 +506,41 @@ struct PosterTap {
   float opacity_scale;
 };
 
-inline PosterTap PosterEdgeTap(bool right, unsigned index, float opacity) {
+inline PosterTap PosterEdgeSample(bool right, unsigned index, float opacity) {
   constexpr float width = 922, height = 617;
   // Paired equal-area samples of a triangular filter, without one sharp row running the length of the gutter.
-  const float quantile = (float(index / 2) + .5f) / (kPosterTapCount / 2);
+  const float quantile = (float(index / 2) + .5f) / (kPosterEdgeSampleCount / 2);
   const float offset = (index % 2 ? -1.f : 1.f) * (1 - std::sqrt(1 - quantile));
-  const float spread = float((index * 7) % kPosterTapCount) / (kPosterTapCount - 1);
+  const float spread = float((index * 7) % kPosterEdgeSampleCount) / (kPosterEdgeSampleCount - 1);
   const XMap distance = right ? XMap{1, 0} : XMap{-1, 1};
   const XMap edge = right ? XMap{-1 / width, 1} : XMap{1 / width, 0};
-  // Native sample coverage is approximately opacity squared. Reserve the unfilled background share
-  // in the running average, so each tap contributes coverage / kPosterTapCount after the last draw.
   const float coverage = opacity * opacity;
-  const float denominator = kPosterTapCount * (1 - coverage) + float(index + 1) * coverage;
+  const float denominator = kPosterEdgeSampleCount * (1 - coverage) + float(index + 1) * coverage;
   return {distance.Then({14 * spread, .5f + 2 * spread}).Then(edge),
-          distance.Then({offset * 45 / height, offset * 9 / height}),
+          distance.Then({offset * 75 / height, offset * 9 / height}),
           1 / std::sqrt(denominator)};
+}
+
+inline PosterTap PosterEdgeTap(bool right, unsigned index, float opacity) {
+  constexpr float weights[] = {1, 6, 15, 20, 15, 6, 1};
+  constexpr float cumulative[] = {1, 7, 22, 42, 57, 63, 64};
+  const unsigned sample = index / 7, blur = index % 7;
+  auto tap = PosterEdgeSample(right, sample, opacity);
+  const float shift = (float(blur) - 3) * 32 / 617;
+  tap.v_offset.scale += right ? shift : -shift;
+  if (!right) tap.v_offset.offset += shift;
+  // Convolution commutes with the edge average and Y-independent shade. Keep the unfilled
+  // background share in the weighted average so the extra samples still take one native fade.
+  const float coverage = opacity * opacity;
+  const float denominator = kPosterEdgeSampleCount * 64 * (1 - coverage) +
+                            (64 * sample + cumulative[blur]) * coverage;
+  tap.opacity_scale = std::sqrt(weights[blur] / denominator);
+  return tap;
 }
 
 inline float PosterBackingOpacityScale(float opacity) {
   // The matte seals translucent art when settled, but must not consume the map a second time on entry.
-  return std::pow(opacity, float(kPosterTapCount - 1));
+  return std::pow(opacity, float(kPosterEdgeSampleCount - 1));
 }
 
 inline XMap PosterShadeU(bool right) {
@@ -533,14 +549,26 @@ inline XMap PosterShadeU(bool right) {
   return distance.Then({.75f, -.5f}).Then(edge);
 }
 
-inline std::optional<XMap> WorldTourPosterWing(std::string_view path, const UiBox& box, float scale, bool right) {
-  if (scale <= 1 || !path.starts_with(kWorldTourPosterPrefix) || !path.ends_with(".xds")) return {};
+inline bool IsWorldTourPoster(std::string_view path, const UiBox& box, float width) {
+  if (!path.starts_with(kWorldTourPosterPrefix) || !path.ends_with(".xds")) return false;
   const auto id = path.substr(kWorldTourPosterPrefix.size(), path.size() - kWorldTourPosterPrefix.size() - 4);
+  return !id.empty() && id.find_first_not_of("0123456789") == id.npos &&
+         std::abs(box.x.hi - box.x.lo - width) <= 1 && std::abs(box.y.hi - box.y.lo - 617.5f) <= 1;
+}
+
+inline std::optional<XMap> WorldTourPosterArtworkMap(std::string_view path, const UiBox& box, float scale) {
+  if (scale <= 1 || !IsWorldTourPoster(path, box, 922)) return {};
+  const float stretch = 1 + 2 / (box.x.hi - box.x.lo);
+  return XMap{stretch, box.x.lo * (1 - stretch)};
+}
+
+inline std::optional<XMap> WorldTourPosterWing(std::string_view path, const UiBox& box, float scale, bool right) {
+  if (scale <= 1) return {};
   const float width = box.x.hi - box.x.lo;
-  if (id.empty() || id.find_first_not_of("0123456789") != id.npos || std::abs(width - 922) > 1 ||
-      std::abs(box.y.hi - box.y.lo - 617.5f) > 1) return {};
+  const float overlap = width > 923 ? 2.f : 0.f;
+  if (!IsWorldTourPoster(path, box, 922 + overlap)) return {};
   const float extra = (scale - 1) * kUiCanvasHalfWidth, factor = extra / width;
-  return XMap{factor, (right ? box.x.hi : box.x.lo - extra) - factor * box.x.lo};
+  return XMap{factor, (right ? box.x.hi - overlap : box.x.lo - extra) - factor * box.x.lo};
 }
 
 inline bool IsWorldTourTitleRail(uint32_t depth, float y, float parent_x, float parent_y) {
@@ -554,6 +582,11 @@ inline bool IsWorldTourMapFade(const UiBox& box) {
 }
 
 inline std::optional<XMap> WorldTourSetupMap(std::string_view texture, const UiBox& box, float scale) {
+  if (texture == R"(game:\media\ui\textures\ui4\common\title_gradient.xds)" &&
+      std::abs(box.x.hi - box.x.lo - 18) < .25f &&
+      std::abs(box.y.lo + 360) < .25f && std::abs(box.y.hi - 362) < .25f) {
+    return XMap{1, -(scale - 1) * kUiCanvasHalfWidth};
+  }
   if (texture.starts_with(R"(game:\media\ui\textures\ui4\world_tour\sat_images\)")) return XMap{};
   // The chooser submits its first opaque fade while the active page is still event setup.
   if (texture.empty() && IsWorldTourMapFade(box)) return XMap{scale, 0};
