@@ -101,6 +101,15 @@ Views and measurements:
 | `--xma_frameless_end_of_stream` | `true` | The packets after a stream's last frame that start no frame end the input, as on the hardware; `false` flags error 4 and decodes the buffer again from its start (#37) |
 | `--xma_decode_kicks_inline` | `true` | Decode game audio on the game thread that starts it; `false` decodes it on the XMA decoder thread instead; the mixer then now and then reads a block before it is decoded, heard as crackle (#37) |
 
+### Ultrawide photo limitation
+
+Photo Mode still saves full-size photos at 1280×720, even when the camera shows an
+ultrawide view. The wider scene is squeezed into that file; the saved dimensions do
+not identify the original camera aspect ratio. The full-size photo viewer fills the
+current window, so a photo taken at 16:9 can appear stretched in an ultrawide window.
+Preserving the capture's proportions requires changes to Photo Mode's capture/export
+path and remains a known limitation; existing photos are not automatically corrected.
+
 ## The renderer
 
 Draws, by their index in the frame or their shader hash:
