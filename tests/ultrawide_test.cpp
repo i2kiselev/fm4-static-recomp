@@ -5,11 +5,30 @@
 
 #include <array>
 #include <cmath>
+#include <tuple>
 #include <vector>
 
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
 #include "ui/saved_item_mask.h"
+
+TEST_CASE("Returning race HUD widgets have their horizontal anchor before their first measured tick", "[ultrawide][rewind]") {
+  using namespace fm4_static_recomp;
+  constexpr uint32_t widgets = 0x4009EC49;
+  for (const auto [id, stock, direction] : {std::tuple{0x28ABC1BAu, -571.f, -1}, {0x0FB1B76Au, 486.f, 1},
+                                             {0x3605E7F3u, 560.f, 1}, {0x5D5BFE9Bu, -471.f, -1},
+                                             {0xE11AD1C4u, 501.f, 1}}) {
+    for (const auto [scale, extra] : {std::pair{1.3125f, 200.f}, {2.f, 640.f}}) {
+      const auto map = RaceHudWidgetMap(widgets, id, scale);
+      REQUIRE(map);
+      CHECK((*map)(stock) == Catch::Approx(stock + direction * extra));
+    }
+    CHECK_FALSE(RaceHudWidgetMap(widgets, id, 1.f));
+    CHECK_FALSE(RaceHudWidgetMap(widgets, id, .9f));
+    CHECK_FALSE(RaceHudWidgetMap(0, id, 2.f));
+  }
+  CHECK_FALSE(RaceHudWidgetMap(widgets, 0x44982DFEu, 2.f));
+}
 
 TEST_CASE("Only the full World Tour setup poster gets two adjoining wide gutters", "[ultrawide][poster]") {
   using namespace fm4_static_recomp;

@@ -717,6 +717,23 @@ inline std::optional<XMap> UpgradeMaskMap(const UiBox& box, float scale) {
   return PlacePickerBackdrop({-525, 355}, scale).geometry;
 }
 
+inline std::optional<XMap> RaceHudWidgetMap(uint32_t parent_id, uint32_t widget_id, float scale) {
+  // Rewind rebuilds the HUD with no measured bounds from the previous tick. These Anark groups
+  // have fixed edge attachments even on their first visible draw.
+  if (parent_id != 0x4009EC49 || scale <= 1.f) return {};
+  const float edge = (scale - 1.f) * kUiCanvasHalfWidth;
+  switch (widget_id) {
+    case 0x28ABC1BA:  // place
+    case 0x5D5BFE9B:  // minimap
+      return XMap{1.f, -edge};
+    case 0x0FB1B76A:  // analog speedometer
+    case 0x3605E7F3:  // progress
+    case 0xE11AD1C4:  // race time
+      return XMap{1.f, edge};
+    default: return {};
+  }
+}
+
 inline bool IsTrackPanelDivider(float x, float y) {
   return std::abs(x - 355.5f) < 0.25f && std::abs(y - 119.0f) < 0.25f;
 }

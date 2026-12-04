@@ -2286,6 +2286,17 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   bool placed = parent.placed;
   bool native_picker_row = parent.native_picker_row;
   UiPlacement placement = UiPlacement::kUnknown;
+  if (!vertical && kind == 1 && parent.node) {
+    const uint32_t record = LoadGuestWord(base, node + 4);
+    const uint32_t group = LoadGuestWord(base, parent.node + 4);
+    if (record && group) {
+      if (const auto map = fm4_static_recomp::RaceHudWidgetMap(LoadGuestWord(base, group),
+              LoadGuestWord(base, record), scale)) {
+        own = parent.map.Inverted().Then(*map);
+        placed = true;
+      }
+    }
+  }
   if (!vertical && picker_layout && picker == g_ui.row_owner && kind == 1) {
     if (const auto native = fm4_static_recomp::NativePickerRowPlacement(g_ui.picker_rows, node, parent.map)) {
       own = *native;
