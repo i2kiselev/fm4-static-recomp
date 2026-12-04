@@ -2744,11 +2744,10 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
 }  // namespace
 
 namespace {
-enum class PosterPass { kBacking, kTop, kBottom };
 struct PosterDraw {
   uint32_t element;
-  bool right;
-  PosterPass pass;
+  fm4_static_recomp::XMap u, v_offset;
+  bool shade;
 };
 thread_local PosterDraw t_poster_draw{};
 
@@ -2772,18 +2771,37 @@ void DrawWorldTourPosterEdges(uint8_t* base, uint32_t stack, uint32_t element, u
     std::memcpy(base + copy, base + element, 0xAC);
     StoreGuestWord(base + copy + 0x70, tint);
     MapUiMatrix(base, copy + 0x10, *wing, false);
-    for (const auto pass : {PosterPass::kBacking, PosterPass::kTop, PosterPass::kBottom}) {
-      std::memcpy(base + tint, base + material, 0xE4);
-      // All three share the poster plane. Writing depth on the first pass rejects the remaining colors.
-      if (pass != PosterPass::kBottom) StoreGuestWord(base + tint + 0xD8, 0);
-      const float shade = pass == PosterPass::kBacking ? 0.40f : 0.78f;
-      for (const auto offset : {0x70, 0x74, 0x78, 0x80, 0x84, 0x88}) {
-        StoreGuestFloat(base, tint + offset, shade * LoadGuestFloat(base, material + offset));
-      }
-      t_poster_draw = {copy, right, pass};
+    const auto replay = [&] {
       CallGuest(*rex::runtime::current_ppc_context(), base, copy - 0x20, draw, {renderer, copy, 2});
-      t_poster_draw = {};
+    };
+    const auto black = [&] {
+      for (const auto offset : {0x70, 0x74, 0x78, 0x80, 0x84, 0x88}) StoreGuestFloat(base, tint + offset, 0);
+    };
+    std::memcpy(base + tint, base + material, 0xE4);
+    // Some posters are translucent. An untextured backing keeps the satellite map out of their softened edges.
+    StoreGuestWord(base + tint + 0xE0, LoadGuestWord(base, tint + 0xDC));
+    StoreGuestWord(base + tint + 0xD8, 0);
+    black();
+    const float opacity = LoadGuestFloat(base, element + 0x9C);
+    // Before the texture-stage hook Anark has stored the combined scene, material and element opacity here.
+    const float fade = std::clamp(LoadGuestFloat(base, material + 0x7C), 0.f, 1.f);
+    StoreGuestFloat(base, copy + 0x9C, opacity * fm4_static_recomp::PosterBackingOpacityScale(fade));
+    t_poster_draw.element = copy;
+    replay();
+    std::memcpy(base + tint, base + material, 0xE4);
+    StoreGuestWord(base + tint + 0xD8, 0);
+    for (unsigned i = 0; i < fm4_static_recomp::kPosterTapCount; ++i) {
+      const auto tap = fm4_static_recomp::PosterEdgeTap(right, i, fade);
+      StoreGuestFloat(base, copy + 0x9C, opacity * tap.opacity_scale);
+      t_poster_draw = {copy, tap.u, tap.v_offset, false};
+      replay();
     }
+    StoreGuestFloat(base, copy + 0x9C, opacity);
+    StoreGuestWord(base + tint + 0xD8, LoadGuestWord(base, material + 0xD8));
+    black();
+    t_poster_draw = {copy, fm4_static_recomp::PosterShadeU(right), {}, true};
+    replay();
+    t_poster_draw = {};
   }
 }
 
@@ -2800,16 +2818,20 @@ bool Fm4UltrawideUiDraw(PPCRegister& r4) {
 void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister& r31) {
   if (t_poster_draw.element && r27.u32 == t_poster_draw.element) {
     auto* base = rex::system::kernel_state()->memory()->virtual_membase();
-    const bool backing = t_poster_draw.pass == PosterPass::kBacking;
-    if (!backing) {
-      const auto border = static_cast<uint32_t>(rex::graphics::xenos::ClampMode::kClampToBorder);
-      StoreGuestWord(base + r1.u32 + 0x180, border);
-      StoreGuestWord(base + r1.u32 + 0x184, border);
+    const uint32_t matrix = r1.u32 + 0x130;
+    if (t_poster_draw.shade) {
+      MapUiMatrix(base, matrix, t_poster_draw.u, false);
+      StoreGuestWord(base + r1.u32 + 0x180, static_cast<uint32_t>(rex::graphics::xenos::ClampMode::kClampToBorder));
+      MapUiMatrix(base, matrix, {0, 0.125f}, true);
+      return;
     }
-    const auto [u, v] = backing ? fm4_static_recomp::PosterBaseUv(t_poster_draw.right)
-                                : fm4_static_recomp::PosterCornerUv(t_poster_draw.right, t_poster_draw.pass == PosterPass::kBottom);
-    MapUiMatrix(base, r1.u32 + 0x130, u, false);
-    MapUiMatrix(base, r1.u32 + 0x130, v, true);
+    StoreGuestWord(base + r1.u32 + 0x184, static_cast<uint32_t>(rex::graphics::xenos::ClampMode::kClampToEdge));
+    for (uint32_t row = 0; row < 4; ++row) {
+      const auto at = matrix + row * 16;
+      StoreGuestFloat(base, at + 4, LoadGuestFloat(base, at + 4) + t_poster_draw.v_offset.scale * LoadGuestFloat(base, at) +
+                                        (row == 3 ? t_poster_draw.v_offset.offset : 0));
+    }
+    MapUiMatrix(base, matrix, t_poster_draw.u, false);
     return;
   }
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);

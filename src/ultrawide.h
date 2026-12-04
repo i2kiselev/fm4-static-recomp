@@ -497,14 +497,40 @@ inline XMap AutovistaGroupMap(uint32_t depth, float x, float y, float scale) {
 
 inline constexpr std::string_view kWorldTourPosterPrefix = R"(game:\media\ui\textures\ui4\logos\posters\eventbkgd)";
 
-inline std::pair<XMap, XMap> PosterBaseUv(bool right) {
-  return {{0, right ? 0.875f : 0.125f}, {0, 0.125f}};
+inline constexpr unsigned kPosterTapCount = 20;
+
+struct PosterTap {
+  XMap u;
+  XMap v_offset;
+  float opacity_scale;
+};
+
+inline PosterTap PosterEdgeTap(bool right, unsigned index, float opacity) {
+  constexpr float width = 922, height = 617;
+  // Paired equal-area samples of a triangular filter, without one sharp row running the length of the gutter.
+  const float quantile = (float(index / 2) + .5f) / (kPosterTapCount / 2);
+  const float offset = (index % 2 ? -1.f : 1.f) * (1 - std::sqrt(1 - quantile));
+  const float spread = float((index * 7) % kPosterTapCount) / (kPosterTapCount - 1);
+  const XMap distance = right ? XMap{1, 0} : XMap{-1, 1};
+  const XMap edge = right ? XMap{-1 / width, 1} : XMap{1 / width, 0};
+  // Native sample coverage is approximately opacity squared. Reserve the unfilled background share
+  // in the running average, so each tap contributes coverage / kPosterTapCount after the last draw.
+  const float coverage = opacity * opacity;
+  const float denominator = kPosterTapCount * (1 - coverage) + float(index + 1) * coverage;
+  return {distance.Then({14 * spread, .5f + 2 * spread}).Then(edge),
+          distance.Then({offset * 45 / height, offset * 9 / height}),
+          1 / std::sqrt(denominator)};
 }
 
-inline std::pair<XMap, XMap> PosterCornerUv(bool right, bool bottom) {
-  // Bilinear filtering across the transparent border turns the corner texel into a smooth color field.
-  return {{0.67f / 922, right ? 1 - 0.49f / 922 : -0.18f / 922},
-          {-1.f / 617, (bottom ? 1.f : 0.f) + 0.5f / 617}};
+inline float PosterBackingOpacityScale(float opacity) {
+  // The matte seals translucent art when settled, but must not consume the map a second time on entry.
+  return std::pow(opacity, float(kPosterTapCount - 1));
+}
+
+inline XMap PosterShadeU(bool right) {
+  const XMap distance = right ? XMap{1, 0} : XMap{-1, 1};
+  const XMap edge = right ? XMap{-1.f / 922, 1} : XMap{1.f / 922, 0};
+  return distance.Then({.75f, -.5f}).Then(edge);
 }
 
 inline std::optional<XMap> WorldTourPosterWing(std::string_view path, const UiBox& box, float scale, bool right) {

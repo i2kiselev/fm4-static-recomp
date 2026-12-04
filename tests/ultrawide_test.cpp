@@ -30,36 +30,45 @@ TEST_CASE("Only the full World Tour setup poster gets two adjoining wide gutters
   }
 }
 
-TEST_CASE("The poster wash has a content-colored base across the whole gutter, not a second image", "[ultrawide][poster]") {
-  using fm4_static_recomp::PosterBaseUv;
+TEST_CASE("The poster wash averages a widening neighborhood of its own edge and fades outward", "[ultrawide][poster]") {
+  using namespace fm4_static_recomp;
   for (const bool right : {false, true}) {
-    const auto [u, v] = PosterBaseUv(right);
-    CHECK(u(0) == u(1));
-    CHECK(v(0) == v(1));
-    CHECK(u(0) > (right ? .75f : 0.f));
-    CHECK(u(0) < (right ? 1.f : .25f));
-    CHECK(v(0) > 0);
-    CHECK(v(0) < .5f);
+    const float seam = right ? 0.f : 1.f, outer = 1 - seam;
+    const auto from_edge = [right](float u) { return 922 * (right ? 1 - u : u); };
+    float inner_radius = 0, outer_radius = 0, center = 0;
+    for (unsigned i = 0; i < kPosterTapCount; ++i) {
+      const auto tap = PosterEdgeTap(right, i, 1);
+      CHECK(from_edge(tap.u(seam)) >= .499f);
+      CHECK(from_edge(tap.u(seam)) < 3);
+      CHECK(from_edge(tap.u(outer)) < 18);
+      const float mix = tap.opacity_scale * tap.opacity_scale;
+      CHECK(mix == Catch::Approx(1.f / (i + 1)));
+      inner_radius = std::lerp(inner_radius, std::abs(tap.v_offset(seam)), mix);
+      outer_radius = std::lerp(outer_radius, std::abs(tap.v_offset(outer)), mix);
+      center = std::lerp(center, tap.v_offset(outer), mix);
+    }
+    CHECK(.5f + from_edge(PosterShadeU(right)(seam)) == Catch::Approx(0).margin(.0001));
+    CHECK(.5f + from_edge(PosterShadeU(right)(outer)) == Catch::Approx(.75f).margin(.0001));
+    CHECK(inner_radius * 617 < 4);
+    CHECK(outer_radius > 5 * inner_radius);
+    CHECK(center == Catch::Approx(0).margin(.00001));
   }
 }
 
-TEST_CASE("Poster color washes fade outward without sampling lettering or repeating a texture", "[ultrawide][poster]") {
-  using fm4_static_recomp::PosterCornerUv;
-  for (const bool right : {false, true}) {
-    for (const bool bottom : {false, true}) {
-      const auto [u, v] = PosterCornerUv(right, bottom);
-      const float inner = u(right ? 0.f : 1.f);
-      const float outer = u(right ? 1.f : 0.f);
-      const auto coverage = [right](float p) { return 0.5f + 922 * (right ? 1-p : p); };
-      CHECK(coverage(inner) > 0.85f);
-      CHECK(coverage(inner) <= 1.f);
-      CHECK(coverage(outer) < 0.35f);
-      CHECK(coverage(outer) > 0.f);
-      const auto vertical = [bottom](float p) { return 0.5f + 617 * (bottom ? 1-p : p); };
-      CHECK(vertical(v(bottom ? 1.f : 0.f)) == Catch::Approx(1).margin(.001));
-      CHECK(vertical(v(bottom ? 0.f : 1.f)) == Catch::Approx(0).margin(.001));
+TEST_CASE("The whole poster filter takes one native fade, not one fade per sample", "[ultrawide][poster]") {
+  using namespace fm4_static_recomp;
+  for (const float opacity : {0.f, .1f, .35f, .6f, .85f, .95f, .99f, 1.f}) {
+    const float coverage = opacity * opacity;
+    float background = 1.f;
+    for (unsigned n = kPosterTapCount; n; --n) {
+      const float alpha = opacity * PosterEdgeTap(false, n - 1, opacity).opacity_scale;
+      CHECK(background * alpha * alpha == Catch::Approx(coverage / kPosterTapCount).margin(.00001));
+      background *= 1 - alpha * alpha;
     }
+    CHECK(1 - background == Catch::Approx(coverage).margin(.00001));
+    CHECK(background * opacity * PosterBackingOpacityScale(opacity) < .04f);
   }
+  CHECK(PosterBackingOpacityScale(1) == 1);
 }
 
 TEST_CASE("Saved-item mask extends its outer columns without widening the thumbnail opening", "[ultrawide]") {
