@@ -14,6 +14,7 @@
 #include "config/host_config.h"
 #include "narrator_mute.h"
 #include "quick_race_laps.h"
+#include "quick_restart.h"
 #include "ui/gameplay_page.h"
 #include "ui/hostui/menu.h"
 
@@ -23,7 +24,11 @@ namespace config = fm4_static_recomp::config;
 namespace ui = fm4_static_recomp::ui;
 using fm4_static_recomp::QuickRaceLaps;
 using fm4_static_recomp::QuickRaceLapsQuery;
+using fm4_static_recomp::AutoRestart;
+using fm4_static_recomp::ConfiguredAutoRestart;
+using fm4_static_recomp::ConfiguredQuickRestartButton;
 using fm4_static_recomp::QuickRaceLapsSetting;
+using fm4_static_recomp::QuickRestartTap;
 using fm4_static_recomp::hostui::MenuScreen;
 using fm4_static_recomp::hostui::NavCommand;
 
@@ -53,6 +58,9 @@ struct Page {
     rex::cvar::SetFlagByName("fm4_hide_online_items", "false");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
     rex::cvar::SetFlagByName("fm4_fast_post_race", "off");
+    rex::cvar::SetFlagByName("fm4_quick_restart", "off");
+    rex::cvar::SetFlagByName("fm4_quick_restart_trigger", "hold");
+    rex::cvar::SetFlagByName("fm4_auto_restart_dirty_lap", "off");
   }
 
   std::string Value(size_t row = 0) const { return screen->rows()[row].value(); }
@@ -77,7 +85,7 @@ struct Page {
 
 TEST_CASE("Narrator changes are drafted until apply and ON removes the saved mute", "[gameplay_page][narrator]") {
   Page page("");
-  REQUIRE(page.screen->rows().size() == 4);
+  REQUIRE(page.screen->rows().size() == 8);
   CHECK(page.screen->rows()[2].label == "WORLD TOUR NARRATOR");
   CHECK(page.Value(2) == "ON");
   page.Step(2, NavCommand::kRight);
@@ -377,4 +385,167 @@ TEST_CASE("A FAST POST-RACE launch option wins over the saved value", "[gameplay
   CHECK(ui::FastPostRaceMode() == 2);
   CHECK(page.Value(3) == "GLOBE + XP BARS");
   CHECK_FALSE(page.screen->rows()[3].badge().empty());
+}
+
+TEST_CASE("QUICK RESTART is off by default, its button and trigger greyed out", "[gameplay_page]") {
+  Page page("");
+  const auto& rows = page.screen->rows();
+  CHECK(rows[4].label == "QUICK RESTART");
+  CHECK(rows[5].label == "QUICK RESTART BUTTON");
+  CHECK(rows[6].label == "QUICK RESTART TRIGGER");
+  CHECK(page.Value(4) == "OFF");
+  CHECK(page.Value(5) == "D-PAD LEFT");
+  CHECK(page.Value(6) == "HOLD");
+  CHECK_FALSE(rows[5].is_enabled());
+  CHECK_FALSE(rows[6].is_enabled());
+  CHECK(ConfiguredQuickRestartButton() == 0);
+}
+
+TEST_CASE("QUICK RESTART switched on saves its button and applies at once", "[gameplay_page]") {
+  Page page("");
+  page.Step(4, NavCommand::kRight);
+  CHECK(page.Value(4) == "ON");
+  CHECK(page.screen->rows()[4].unapplied());
+  CHECK(ConfiguredQuickRestartButton() == 0);
+  page.Step(5, NavCommand::kRight);
+  CHECK(page.Value(5) == "D-PAD RIGHT");
+  page.Step(5, NavCommand::kAccept);
+  CHECK(page.Value(5) == "D-PAD LEFT");
+  page.Step(6, NavCommand::kRight);
+  CHECK(page.Value(6) == "TAP");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_quick_restart = \"dpad_left\"\nfm4_quick_restart_trigger = \"tap\"\n");
+  CHECK(ConfiguredQuickRestartButton() == 0x0004);
+  CHECK(QuickRestartTap());
+}
+
+TEST_CASE("QUICK RESTART switched off keeps the button for next time", "[gameplay_page]") {
+  Page page("fm4_quick_restart = \"dpad_right\"\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(ConfiguredQuickRestartButton() == 0x0008);
+  CHECK(page.Value(4) == "ON");
+  page.Step(4, NavCommand::kLeft);
+  CHECK(page.Value(4) == "OFF");
+  CHECK(page.Value(5) == "D-PAD RIGHT");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(ConfiguredQuickRestartButton() == 0);
+  page.Step(4, NavCommand::kRight);
+  CHECK(page.Value(5) == "D-PAD RIGHT");
+}
+
+TEST_CASE("A saved QUICK RESTART button other than the D-pad sides is ignored", "[gameplay_page]") {
+  Page page("fm4_quick_restart = \"x\"\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(ConfiguredQuickRestartButton() == 0);
+  CHECK(page.Value(4) == "OFF");
+}
+
+TEST_CASE("AUTO RESTART ON DIRTY LAP is off by default and greyed out until QUICK RESTART is on",
+          "[gameplay_page]") {
+  Page page("");
+  const auto& rows = page.screen->rows();
+  CHECK(rows[7].label == "AUTO RESTART ON DIRTY LAP");
+  CHECK(page.Value(7) == "OFF");
+  CHECK_FALSE(rows[7].is_enabled());
+  CHECK_FALSE(page.screen->SetFocus(7));  // greyed out: it can't be selected
+  page.Step(4, NavCommand::kRight);  // QUICK RESTART on
+  CHECK(rows[7].is_enabled());
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "HOT LAP");
+  CHECK(rows[7].unapplied());
+  CHECK(ConfiguredAutoRestart() == AutoRestart::kOff);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() ==
+        "fm4_auto_restart_dirty_lap = \"hot_lap\"\nfm4_quick_restart = \"dpad_left\"\n");
+  CHECK(ConfiguredAutoRestart() == AutoRestart::kHotLap);
+  page.Step(4, NavCommand::kLeft);  // QUICK RESTART off again: greyed out, its value kept
+  CHECK_FALSE(rows[7].is_enabled());
+  CHECK(page.Value(7) == "HOT LAP");
+}
+
+TEST_CASE("AUTO RESTART ON DIRTY LAP goes through HOT LAP, RACES and both", "[gameplay_page]") {
+  Page page("fm4_quick_restart = \"dpad_left\"\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "HOT LAP");
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "RACES");
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "HOT LAP + RACES");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(ConfiguredAutoRestart() == AutoRestart::kAll);
+  page.Step(7, NavCommand::kLeft);
+  CHECK(page.Value(7) == "RACES");
+}
+
+TEST_CASE("A saved AUTO RESTART is applied at startup, a bad one ignored", "[gameplay_page]") {
+  {
+    Page page("fm4_auto_restart_dirty_lap = \"races\"\n");
+    ui::ApplySavedGameplaySettings(page.config);
+    CHECK(ConfiguredAutoRestart() == AutoRestart::kRaces);
+    CHECK(page.Value(7) == "RACES");
+  }
+  Page page("fm4_auto_restart_dirty_lap = \"often\"\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(ConfiguredAutoRestart() == AutoRestart::kOff);
+  CHECK(page.Value(7) == "OFF");
+}
+
+TEST_CASE("QUICK RESTART rows: the arrows stop at the ends and accept cycles", "[gameplay_page]") {
+  Page page("");
+  REQUIRE(page.screen->rows()[4].label == "QUICK RESTART");
+  REQUIRE(page.screen->rows()[5].label == "QUICK RESTART BUTTON");
+  REQUIRE(page.screen->rows()[6].label == "QUICK RESTART TRIGGER");
+  REQUIRE(page.screen->rows()[7].label == "AUTO RESTART ON DIRTY LAP");
+  page.Step(4, NavCommand::kLeft);
+  CHECK(page.Value(4) == "OFF");
+  CHECK_FALSE(page.screen->rows()[4].unapplied());
+  page.Step(4, NavCommand::kAccept);
+  CHECK(page.Value(4) == "ON");
+  page.Step(4, NavCommand::kRight);
+  CHECK(page.Value(4) == "ON");
+  page.Step(4, NavCommand::kAccept);
+  CHECK(page.Value(4) == "OFF");
+  page.Step(4, NavCommand::kRight);
+  CHECK(page.Value(4) == "ON");
+
+  CHECK(page.Value(5) == "D-PAD LEFT");
+  page.Step(5, NavCommand::kLeft);
+  CHECK(page.Value(5) == "D-PAD LEFT");
+  page.Step(5, NavCommand::kAccept);
+  CHECK(page.Value(5) == "D-PAD RIGHT");
+  page.Step(5, NavCommand::kRight);
+  CHECK(page.Value(5) == "D-PAD RIGHT");
+  page.Step(5, NavCommand::kAccept);
+  CHECK(page.Value(5) == "D-PAD LEFT");
+  page.Step(5, NavCommand::kRight);
+  CHECK(page.Value(5) == "D-PAD RIGHT");
+
+  page.Step(6, NavCommand::kLeft);
+  CHECK(page.Value(6) == "HOLD");
+  page.Step(6, NavCommand::kAccept);
+  CHECK(page.Value(6) == "TAP");
+  page.Step(6, NavCommand::kRight);
+  CHECK(page.Value(6) == "TAP");
+  page.Step(6, NavCommand::kAccept);
+  CHECK(page.Value(6) == "HOLD");
+
+  page.Step(7, NavCommand::kLeft);
+  CHECK(page.Value(7) == "OFF");
+  page.Step(7, NavCommand::kAccept);
+  CHECK(page.Value(7) == "HOT LAP");
+  page.Step(7, NavCommand::kAccept);
+  CHECK(page.Value(7) == "RACES");
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "HOT LAP + RACES");
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "HOT LAP + RACES");
+  page.Step(7, NavCommand::kAccept);
+  CHECK(page.Value(7) == "OFF");
+
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_quick_restart = \"dpad_right\"\n");
+  CHECK(ConfiguredQuickRestartButton() == 0x0008);
+  CHECK_FALSE(QuickRestartTap());
+  CHECK(ConfiguredAutoRestart() == AutoRestart::kOff);
 }

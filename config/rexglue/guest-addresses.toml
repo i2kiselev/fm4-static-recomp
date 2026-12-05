@@ -22,6 +22,13 @@ kTextSetupGetTextReturn = 0x8234FDA4
 kRaceCameraAspectReturn = 0x822CAC2C
 kRaceVisibilityAspectReturn = 0x822CAE8C
 
+# QUICK RESTART: the pause menu's "restart confirmed" handler (this = the pause menu), what
+# its RESTART box's YES button calls back.
+kPauseMenuRestartConfirmed = 0x825A9C40
+# QUICK RESTART: the pre-race screen's START RACE (this = the screen), its press handler's
+# item 7: sets the race going and asks the screen manager for the race.
+kPreRaceStartRace = 0x825C1630
+
 # Guest data the hooks read.
 [data]
 kCareerMainMenuVtable = 0x8203E384
@@ -94,3 +101,24 @@ kUiSoundTabRight = 0x82E023B4
 kUiSoundAccept = 0x82E024A0
 kUiSoundCancel = 0x82E023A8
 kUiSoundError = 0x82E024F8
+# QUICK RESTART's short start, the parsed 321Tuning.xml and 321Cams.xml (read as the first race
+# loads): OverrideRevsDuration (a float), and before it the slot of the start sequence's
+# controller, which keeps the duration plus one second at +8.
+kStartDuration = 0x82DDB130
+kStartControllerSlot = 0x82DDB12C
+# PreRaceCamsFadeOut's Duration (a float).
+kPreRaceCamsFade = 0x82DDB1D0
+# The AI's and the player's rev keyframes: vectors (begin pointer first) of
+# {average, deviation, throttle, target, timeout} floats.
+kAiRevKeyframes = 0x82DDB1A4
+kHumanRevKeyframes = 0x82DDB24C
+# The start cameras (321Cams.xml): a pointer to them, 0x1B0 bytes each, with each camera's
+# fade in {duration, hold} at +0x10 and fade out duration at +0x30.
+kStartCams = 0x82DDF344
+# AUTO RESTART ON DIRTY LAP: holds the race's owner, with the race's drivers at +0x310 (a vector
+# of driver pointers: begin, end, in race order). A driver's lap state is at its +0x10; the lap is
+# dirty while +0x392E, +0x3931 or +0x3932 is set, as the driver's IsLapClean (its vtable's slot 6,
+# 0x824A5BD8) tests. The lap timer's warning icon shows the same.
+kRaceDriversOwner = 0x82DC3704
+# The vtable of a player's controller (a driver's +0x20); an AI driver's is 0x8200254C.
+kPlayerControllerVtable = 0x8200265C

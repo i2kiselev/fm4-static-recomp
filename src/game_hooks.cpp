@@ -612,10 +612,84 @@ struct ScenarioFile {
   TilingGroup group;
   // Indexed by control id; only the ids the file sets.
   std::array<std::optional<uint32_t>, 3> tiling;
+  // A race's start sequence ("*_321_and_PostRace") rather than the race after GO ("*_Race").
+  bool countdown = false;
 };
 
 std::mutex g_scenario_files_mutex;
 std::vector<ScenarioFile> g_scenario_files;
+// The last render scenario pushed is a race one, and that one a start sequence (QUICK RESTART).
+std::atomic<bool> g_race_view{false};
+std::atomic<bool> g_race_countdown{false};
+
+double SteadySeconds() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// QUICK RESTART without the menus. The pause menu's "restart confirmed" handler and the pre-race
+// screen's START RACE are run on the UI thread, from a text element's update, once each screen
+// is up: the scene's name is set after its constructor, so the newest race menu scene is
+// checked by name each time.
+constexpr std::string_view kPauseMenuName = "925_PAUSE_MENU";
+constexpr std::string_view kPreRaceName = "4_C_INI_PRERACE";
+constexpr uint32_t kSceneName = 16;  // the scene's name
+// The scene's "going to another screen" flag (set when the screen manager takes a request; a
+// scene still opening refuses it, so the restart is asked again).
+constexpr uint32_t kSceneNavigating = 272;
+std::atomic<uint32_t> g_last_race_scene{0};
+std::atomic<double> g_last_race_scene_time{0};
+std::atomic<int> g_pause_restart{0};  // 0 off, 1 requested, 2 taken
+std::atomic<bool> g_prerace_start{false};
+// START RACE on the pre-race screen (UI thread): the scene called, when, how often, and whether it took it (its
+// navigating flag set). The pad thread clears them for a new restart (RequestPreRaceStart).
+std::atomic<uint32_t> g_prerace_called_scene{0};
+std::atomic<double> g_prerace_called_at{0};
+std::atomic<int> g_prerace_calls{0};
+std::atomic<bool> g_prerace_taken{false};
+std::atomic<int> g_pause_tries{0};  // the pause menu's refusals for this request
+
+bool SceneIs(const uint8_t* base, uint32_t scene, std::string_view name) {
+  return scene &&
+         std::string_view(reinterpret_cast<const char*>(base + scene + kSceneName), name.size()) == name;
+}
+
+void RunQuickRestartRequests(PPCContext& ctx, uint8_t* base, uint32_t stack) {
+  // Text elements update many times a frame: one look per 30 ms is plenty.
+  static double last_look = 0;
+  const double now = SteadySeconds();
+  if (now - last_look < 0.03) return;
+  last_look = now;
+  const uint32_t scene = g_last_race_scene.load(std::memory_order_relaxed);
+  if (g_prerace_start.load(std::memory_order_relaxed) && SceneIs(base, scene, kPreRaceName)) {
+    // Once, and again only if the screen ignored it (still not going anywhere a while later); never again once
+    // it has taken it.
+    if (scene != g_prerace_called_scene.load(std::memory_order_acquire)) {
+      g_prerace_called_scene.store(scene, std::memory_order_release);
+      g_prerace_calls.store(0, std::memory_order_relaxed);
+      g_prerace_taken.store(false, std::memory_order_relaxed);
+    }
+    if (base[scene + kSceneNavigating]) g_prerace_taken.store(true, std::memory_order_relaxed);
+    const int calls = g_prerace_calls.load(std::memory_order_relaxed);
+    if (!g_prerace_taken.load(std::memory_order_relaxed) &&
+        (calls == 0 || (calls < 3 && now - g_prerace_called_at.load(std::memory_order_relaxed) > 0.4))) {
+      g_prerace_calls.store(calls + 1, std::memory_order_relaxed);
+      g_prerace_called_at.store(now, std::memory_order_relaxed);
+      REXLOG_INFO("Quick restart: START RACE on the pre-race screen {:08X}", scene);
+      CallGuest(ctx, base, stack, fm4_guest::kPreRaceStartRace, {scene});
+      if (base[scene + kSceneNavigating]) g_prerace_taken.store(true, std::memory_order_relaxed);
+    }
+  }
+  if (g_pause_restart.load(std::memory_order_relaxed) != 1 || !SceneIs(base, scene, kPauseMenuName)) {
+    return;
+  }
+  CallGuest(ctx, base, stack, fm4_guest::kPauseMenuRestartConfirmed, {scene});
+  if (base[scene + kSceneNavigating]) {
+    REXLOG_INFO("Quick restart: RESTART on the pause menu {:08X}", scene);
+    g_pause_restart.store(2, std::memory_order_relaxed);
+  } else if (g_pause_tries.fetch_add(1, std::memory_order_relaxed) + 1 >= 8) {
+    g_pause_restart.store(0, std::memory_order_relaxed);  // QuickRestart closes the menu again
+  }
+}
 
 constexpr uint32_t kScenarioFileMaskOffset = 0x24;
 constexpr uint32_t kTilingIds[] = {kTilingScenario, kUITilingScenario};
@@ -1543,6 +1617,7 @@ void Fm4ScenarioFileLoaded(PPCRegister& r1, PPCRegister& r31) {
     return;
   }
   ScenarioFile file{r31.u32, *group, {}};
+  file.countdown = name.find("321") != std::string_view::npos;
   const uint32_t mask = LoadGuestWord(membase + r31.u32 + kScenarioFileMaskOffset);
   for (const uint32_t id : kTilingIds) {
     if (mask & (1u << id)) {
@@ -1565,6 +1640,9 @@ void Fm4ScenarioPush(PPCRegister& r4) {
   const std::lock_guard lock(g_scenario_files_mutex);
   for (const ScenarioFile& file : g_scenario_files) {
     if (file.address == address) {
+      g_race_view.store(file.group == TilingGroup::kRace, std::memory_order_relaxed);
+      g_race_countdown.store(file.group == TilingGroup::kRace && file.countdown,
+                             std::memory_order_relaxed);
       ApplyScenarioFileTiling(membase, file);
       if (file.tiling[kTilingScenario]) {
         REXLOG_INFO("Render scenario {:08X} pushed: {} MSAA, tiling {}{}", address,
@@ -1791,6 +1869,8 @@ void Fm4MainLoopSession(PPCRegister& r11) {
 
 void Fm4RaceMenuSceneCreated(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
+  g_last_race_scene.store(r3.u32, std::memory_order_relaxed);
+  g_last_race_scene_time.store(SteadySeconds(), std::memory_order_relaxed);
   fm4_static_recomp::input::GameInputContext().RaceMenuSceneCreated(r3.u32);
   REXLOG_INFO("Race menu scene created {:08X}", r3.u32);
 }
@@ -1803,6 +1883,8 @@ void Fm4RaceSubmenuSceneCreated(PPCRegister& r3) {
 
 void Fm4RaceMenuSceneDestroyed(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
+  uint32_t scene = r3.u32;
+  g_last_race_scene.compare_exchange_strong(scene, 0, std::memory_order_relaxed);
   fm4_static_recomp::input::GameInputContext().RaceMenuSceneDestroyed(r3.u32);
   REXLOG_INFO("Race menu scene destroyed {:08X}", r3.u32);
 }
@@ -1934,6 +2016,195 @@ void SetUltrawideWindowSize(uint32_t width, uint32_t height) {
 void SetGraphicsPageOpener(std::function<void()> opener) {
   const std::lock_guard lock(g_graphics_page_mutex);
   g_graphics_page_opener = std::move(opener);
+}
+
+bool PreRaceScreenStuck() {
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const uint32_t scene = g_last_race_scene.load(std::memory_order_relaxed);
+  if (!SceneIs(base, scene, kPreRaceName) || base[scene + kSceneNavigating] ||
+      g_prerace_taken.load(std::memory_order_relaxed)) {
+    return false;  // gone, or going: START RACE was taken
+  }
+  const double now = SteadySeconds();
+  if (now - g_last_race_scene_time.load(std::memory_order_relaxed) < 0.7) return false;
+  // Every direct call made and ignored for a while (or none could be made).
+  return g_prerace_calls.load(std::memory_order_relaxed) >= 3 &&
+         now - g_prerace_called_at.load(std::memory_order_relaxed) >= 0.7;
+}
+
+bool RaceMenuWaiting() {
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const uint32_t scene = g_last_race_scene.load(std::memory_order_relaxed);
+  // Not the pre-race screen, nor the pause menu the restart came from (it stays the newest scene while it closes).
+  return scene && !SceneIs(base, scene, kPreRaceName) && !SceneIs(base, scene, kPauseMenuName) &&
+         !base[scene + kSceneNavigating] &&
+         SteadySeconds() - g_last_race_scene_time.load(std::memory_order_relaxed) >= 1.5;
+}
+
+bool RaceMenuSceneUp() {
+  return g_last_race_scene.load(std::memory_order_relaxed) != 0;
+}
+
+bool PreRaceScreenUp() {
+  const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  return SceneIs(base, g_last_race_scene.load(std::memory_order_relaxed), kPreRaceName);
+}
+
+void RequestPauseMenuRestart(bool on) {
+  if (on) g_pause_tries.store(0, std::memory_order_relaxed);
+  g_pause_restart.store(on ? 1 : 0, std::memory_order_relaxed);
+}
+
+bool PauseMenuRestartDone() {
+  return g_pause_restart.load(std::memory_order_relaxed) == 2;
+}
+
+void RequestPreRaceStart(bool on) {
+  if (on) {  // a new restart: the screen may reuse the last address
+    g_prerace_calls.store(0, std::memory_order_relaxed);
+    g_prerace_taken.store(false, std::memory_order_relaxed);
+    g_prerace_called_scene.store(0, std::memory_order_release);
+  }
+  g_prerace_start.store(on, std::memory_order_relaxed);
+}
+
+bool RaceViewActive() {
+  return g_race_view.load(std::memory_order_relaxed);
+}
+
+bool RaceCountdownActive() {
+  return g_race_countdown.load(std::memory_order_relaxed);
+}
+
+bool PlayerLapDirty(bool alone, bool against_ai) {
+  constexpr uint32_t kDrivers = 0x310;   // vector of driver pointers: begin, end
+  constexpr uint32_t kMaxDrivers = 32;
+  constexpr uint32_t kLapState = 0x10;   // a driver's lap state
+  constexpr uint32_t kController = 0x20;  // a driver's controller: the player's, or the AI's
+  // The three reasons the lap is dirty, as the driver's IsLapClean reads them: 1.0 0x824A5BD8, Rev 1
+  // 0x824A9140, whose lap state has them 0x10 further on.
+  constexpr uint32_t kFlagsShift = fm4_guest::kCodeImage == "rev1" ? 0x10 : 0;
+  constexpr uint32_t kOffTrack = 0x392E + kFlagsShift;
+  constexpr uint32_t kWall = 0x3931 + kFlagsShift;
+  constexpr uint32_t kContact = 0x3932 + kFlagsShift;
+  rex::memory::Memory* const memory = rex::system::kernel_state()->memory();
+  const uint8_t* const base = memory->virtual_membase();
+  // Read on the input thread while the game may be tearing the race down: each pointer is
+  // followed only into committed, readable guest pages.
+  const auto readable = [memory](uint32_t address, uint32_t size) {
+    for (const uint32_t at : {address, address + size - 1}) {
+      if (at < address) return false;  // wrapped past 4 GB
+      auto* const heap = memory->LookupHeap(at);
+      uint32_t protect = 0;
+      if (!heap || !heap->QueryProtect(at, &protect) ||
+          !(protect & rex::memory::kMemoryProtectRead)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const uint32_t owner = LoadGuestWord(base, fm4_guest::kRaceDriversOwner);
+  if (!owner || !readable(owner + kDrivers, 8)) return false;
+  const uint32_t begin = LoadGuestWord(base, owner + kDrivers);
+  const uint32_t end = LoadGuestWord(base, owner + kDrivers + 4);
+  if (!begin || end <= begin || (end - begin) % 4 || (end - begin) / 4 > kMaxDrivers ||
+      !readable(begin, end - begin)) {
+    return false;  // no race
+  }
+  // The drivers are in race order: the player is found by their controller.
+  bool dirty = false;
+  bool player = false;
+  bool ai = false;
+  for (uint32_t at = begin; at < end; at += 4) {
+    const uint32_t driver = LoadGuestWord(base, at);
+    if (!driver || !readable(driver + kLapState, 4) || !readable(driver + kController, 4)) {
+      return false;
+    }
+    const uint32_t controller = LoadGuestWord(base, driver + kController);
+    if (!controller || !readable(controller, 4)) return false;
+    if (LoadGuestWord(base, controller) != fm4_guest::kPlayerControllerVtable) {
+      ai = true;
+      continue;
+    }
+    player = true;
+    const uint32_t lap = LoadGuestWord(base, driver + kLapState);
+    if (!lap || !readable(lap + kOffTrack, kContact - kOffTrack + 1)) return false;
+    dirty = dirty || base[lap + kOffTrack] || base[lap + kWall] || base[lap + kContact];
+  }
+  return player && dirty && (ai ? against_ai : alone);
+}
+
+namespace {
+
+float LoadGuestFloat(const uint8_t* base, uint32_t address) {
+  const uint32_t word = LoadGuestWord(base, address);
+  float value;
+  std::memcpy(&value, &word, sizeof(value));
+  return value;
+}
+
+void StoreGuestFloat(uint8_t* base, uint32_t address, float value) {
+  uint32_t word;
+  std::memcpy(&word, &value, sizeof(word));
+  word = std::byteswap(word);
+  std::memcpy(base + address, &word, sizeof(word));
+}
+
+struct StartValue {
+  uint32_t address;
+  float original;
+  float quick;
+};
+
+std::mutex g_quick_start_mutex;
+std::vector<StartValue> g_quick_start_applied;
+
+}  // namespace
+
+bool SetQuickStartSequence(bool on) {
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  const std::lock_guard lock(g_quick_start_mutex);
+  if (!on) {
+    for (const StartValue& value : g_quick_start_applied) {
+      if (std::fabs(LoadGuestFloat(base, value.address) - value.quick) > 0.001f) continue;  // not ours now
+      StoreGuestFloat(base, value.address, value.original);
+    }
+    g_quick_start_applied.clear();
+    return true;
+  }
+  if (!g_quick_start_applied.empty()) return true;
+  const uint32_t controller = LoadGuestWord(base, fm4_guest::kStartControllerSlot);
+  const uint32_t ai = LoadGuestWord(base, fm4_guest::kAiRevKeyframes);
+  const uint32_t human = LoadGuestWord(base, fm4_guest::kHumanRevKeyframes);
+  const uint32_t cams = LoadGuestWord(base, fm4_guest::kStartCams);
+  if (!controller || !ai || !human || !cams) return false;  // no race has loaded them yet
+  // 3.3 s instead of 8.5: the first camera's own 1.75 s fade in without the black hold before
+  // it, short dips between the cameras, and the 3 coming up as the picture does. The rev
+  // keyframes come forward with it.
+  constexpr uint32_t kCamera = 0x1B0;
+  const StartValue values[] = {
+      {fm4_guest::kStartDuration, 8.5f, 3.3f},
+      {controller + 8, 9.5f, 4.3f},
+      {fm4_guest::kPreRaceCamsFade, 1.0f, 0.1f},
+      {ai, 5.4f, 1.4f},
+      {ai + 4, 0.5f, 0.2f},
+      {human, 4.8f, 0.8f},
+      {cams + 0x14, 0.75f, 0.0f},
+      {cams + 0x30, 0.8f, 0.2f},
+      {cams + kCamera + 0x30, 0.8f, 0.2f},
+      {cams + 2 * kCamera + 0x10, 1.0f, 0.25f},
+      {cams + 2 * kCamera + 0x30, 1.549999f, 0.2f},
+  };
+  // Every value must be the disc's, or nothing is touched (a modded 321Tuning.xml or
+  // 321Cams.xml, or a mode whose start differs).
+  for (const StartValue& value : values) {
+    if (std::fabs(LoadGuestFloat(base, value.address) - value.original) > 0.001f) return false;
+  }
+  for (const StartValue& value : values) {
+    StoreGuestFloat(base, value.address, value.quick);
+    g_quick_start_applied.push_back(value);
+  }
+  return true;
 }
 
 void NoteGuestFileOpen(std::string_view guest_path) {
@@ -2106,6 +2377,7 @@ void fm4_static_recomp::PlayUiSound(uint32_t id_address) {
 void Fm4TextElementUpdate(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30) {
   FM4_HOOK_CENSUS();
   PlayQueuedUiSounds(ctx, base, r1.u32);
+  RunQuickRestartRequests(ctx, base, r1.u32);
   const uint32_t element = r30.u32;
   LivePromptText live;
   {

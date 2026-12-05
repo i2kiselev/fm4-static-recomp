@@ -42,6 +42,7 @@ set(FM4_HOST_SOURCES
     src/quick_race_laps.cpp
     src/free_camera.cpp
     src/dev_channel.cpp
+    src/quick_restart.cpp
     src/car_dirt.cpp
     src/code_image_check.cpp
     src/shadow_map.cpp
@@ -131,6 +132,7 @@ if(FM4_BUILD_TESTS)
         tests/wheel_page_test.cpp
         tests/menu_test.cpp
         tests/dev_tools_page_test.cpp
+        tests/quick_restart_test.cpp
         src/car_dirt.cpp
         src/audio_gain.cpp
         src/dlc_licenses.cpp
@@ -140,6 +142,7 @@ if(FM4_BUILD_TESTS)
         src/mixer_options.cpp
         src/narrator_mute.cpp
         src/quick_race_laps.cpp
+        src/quick_restart.cpp
         src/game_language.cpp
         src/string_log.cpp
         src/built_in_defaults.cpp

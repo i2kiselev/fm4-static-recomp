@@ -3,6 +3,7 @@
 #include "ui/gameplay_page.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <map>
@@ -16,6 +17,7 @@
 #include <rex/logging.h>
 
 #include "quick_race_laps.h"
+#include "quick_restart.h"
 
 REXCVAR_DEFINE_BOOL(fm4_hide_online_items, false, "Forza Motorsport 4",
                     "Leaves the menu items that need Xbox LIVE or the Forza servers off the "
@@ -46,6 +48,40 @@ constexpr const char* kFastPostRace = "fm4_fast_post_race";
 // FAST POST-RACE's values, in the order the row steps through them, and their labels.
 constexpr std::pair<std::string_view, std::string_view> kFastPostRaceValues[] = {
     {"off", "OFF"}, {"globe", "GLOBE"}, {"all", "GLOBE + XP BARS"}};
+constexpr const char* kQuickRestart = "fm4_quick_restart";
+constexpr const char* kRestartTrigger = "fm4_quick_restart_trigger";
+constexpr const char* kAutoRestart = "fm4_auto_restart_dirty_lap";
+
+// The pad buttons QUICK RESTART can use, as fm4_quick_restart names them, and as shown: the
+// D-pad's left and right, which every controller layout leaves unused while driving, so the
+// button does nothing else.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 2> kButtons = {{
+    {"dpad_left", "D-PAD LEFT"},
+    {"dpad_right", "D-PAD RIGHT"},
+}};
+constexpr std::string_view kDefaultButton = "dpad_left";
+
+// AUTO RESTART ON DIRTY LAP's settings, as fm4_auto_restart_dirty_lap names them, and as shown.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 4> kAutoRestarts = {{
+    {"off", "OFF"},
+    {"hot_lap", "HOT LAP"},
+    {"races", "RACES"},
+    {"all", "HOT LAP + RACES"},
+}};
+
+int AutoRestartIndex(std::string_view name) {
+  for (size_t i = 0; i < kAutoRestarts.size(); ++i) {
+    if (kAutoRestarts[i].first == name) return int(i);
+  }
+  return 0;
+}
+
+int ButtonIndex(std::string_view name) {
+  for (size_t i = 0; i < kButtons.size(); ++i) {
+    if (kButtons[i].first == name) return int(i);
+  }
+  return -1;
+}
 
 // A saved count the game takes, or nullopt.
 std::optional<int> ParseLaps(const std::string& value) {
@@ -79,6 +115,8 @@ struct Draft {
 
   config::HostConfig& config;
   std::map<std::string, std::string> pending;  // cvar -> drafted value
+  // The button QUICK RESTART goes back to when it is switched on again.
+  std::string last_button;
   bool leave_warned = false;
   bool applied = false;
   bool save_failed = false;
@@ -101,6 +139,14 @@ struct Draft {
   }
 
   int Laps() const { return std::atoi(Value(kLaps).c_str()); }
+
+  std::string RestartButton() const {
+    const std::string value = Value(kQuickRestart);
+    if (ButtonIndex(value) >= 0) return value;
+    if (ButtonIndex(last_button) >= 0) return last_button;
+    return std::string(kDefaultButton);
+  }
+  bool RestartOn() const { return ButtonIndex(Value(kQuickRestart)) >= 0; }
 
   void SaveAndApply() {
     if (pending.empty()) {
@@ -125,6 +171,12 @@ struct Draft {
         } else {
           config.Set(kFastPostRace, value);
         }
+      } else if (name == kQuickRestart) {
+        config.Set(kQuickRestart, "\"" + value + "\"");
+      } else if (name == kRestartTrigger) {
+        config.Set(kRestartTrigger, "\"" + value + "\"");
+      } else if (name == kAutoRestart) {
+        config.Set(kAutoRestart, "\"" + value + "\"");
       }
     }
     if (!config.Save()) {
@@ -232,6 +284,89 @@ MenuRow FastPostRaceRow(const std::shared_ptr<Draft>& draft) {
   return row;
 }
 
+MenuRow QuickRestartRow(const std::shared_ptr<Draft>& draft) {
+  MenuRow row;
+  row.label = "QUICK RESTART";
+  row.divider_above = true;
+  row.description =
+      "Press the QUICK RESTART BUTTON while racing (held for a moment, or one tap: see QUICK "
+      "RESTART TRIGGER) to restart the race at once: the screen fades to black and comes back on "
+      "the countdown, with no menus and a short start. Only while racing, never in menus or during "
+      "a countdown.";
+  row.value = [draft] { return std::string(draft->RestartOn() ? "ON" : "OFF"); };
+  row.adjust = [draft](int direction) {
+    if (!hostui::StepIndex(draft->RestartOn() ? 1 : 0, 2, direction)) {
+      draft->last_button = draft->RestartButton();
+      draft->Change(kQuickRestart, "off");
+    } else {
+      draft->Change(kQuickRestart, draft->RestartButton());
+    }
+  };
+  row.badge = [] { return LaunchOptionBadge(kQuickRestart); };
+  row.unapplied = [draft] { return draft->pending.contains(kQuickRestart); };
+  return row;
+}
+
+MenuRow QuickRestartButtonRow(const std::shared_ptr<Draft>& draft) {
+  MenuRow row;
+  row.label = "QUICK RESTART BUTTON";
+  row.description =
+      "The pad button for QUICK RESTART: the D-pad's left or right, which no controller layout "
+      "uses while driving, so it does nothing else. An extra button on your pad mapped to one "
+      "of them makes a dedicated restart button.";
+  row.value = [draft] {
+    return std::string(kButtons[size_t(std::max(ButtonIndex(draft->RestartButton()), 0))].second);
+  };
+  row.adjust = [draft](int direction) {
+    const int count = int(kButtons.size());
+    const int index = hostui::StepIndex(ButtonIndex(draft->RestartButton()), count, direction);
+    draft->last_button = std::string(kButtons[size_t(index)].first);
+    if (draft->RestartOn()) draft->Change(kQuickRestart, draft->last_button);
+  };
+  row.enabled = [draft] { return draft->RestartOn(); };
+  row.badge = [] { return LaunchOptionBadge(kQuickRestart); };
+  row.unapplied = [draft] { return draft->pending.contains(kQuickRestart); };
+  return row;
+}
+
+MenuRow RestartTriggerRow(const std::shared_ptr<Draft>& draft) {
+  MenuRow row;
+  row.label = "QUICK RESTART TRIGGER";
+  row.description =
+      "HOLD: hold the button while the screen fades to black; let go during the fade to cancel. "
+      "TAP: one press restarts, after a short fade, with no cancel.";
+  row.value = [draft] { return std::string(draft->Value(kRestartTrigger) == "tap" ? "TAP" : "HOLD"); };
+  row.adjust = [draft](int direction) {
+    const int current = draft->Value(kRestartTrigger) == "tap" ? 1 : 0;
+    draft->Change(kRestartTrigger, hostui::StepIndex(current, 2, direction) ? "tap" : "hold");
+  };
+  row.enabled = [draft] { return draft->RestartOn(); };
+  row.badge = [] { return LaunchOptionBadge(kRestartTrigger); };
+  row.unapplied = [draft] { return draft->pending.contains(kRestartTrigger); };
+  return row;
+}
+
+MenuRow AutoRestartRow(const std::shared_ptr<Draft>& draft) {
+  MenuRow row;
+  row.label = "AUTO RESTART ON DIRTY LAP";
+  row.description =
+      "A lap the game marks dirty (off the track, into a wall or contact: the warning by the lap "
+      "time) restarts at once, as QUICK RESTART does. HOT LAP: alone on track. RACES: in races "
+      "against AI cars, in Free Play and the career; the whole race restarts. Needs QUICK RESTART on.";
+  row.value = [draft] {
+    return std::string(kAutoRestarts[size_t(AutoRestartIndex(draft->Value(kAutoRestart)))].second);
+  };
+  row.adjust = [draft](int direction) {
+    const int count = int(kAutoRestarts.size());
+    const int index = hostui::StepIndex(AutoRestartIndex(draft->Value(kAutoRestart)), count, direction);
+    draft->Change(kAutoRestart, std::string(kAutoRestarts[size_t(index)].first));
+  };
+  row.enabled = [draft] { return draft->RestartOn(); };
+  row.badge = [] { return LaunchOptionBadge(kAutoRestart); };
+  row.unapplied = [draft] { return draft->pending.contains(kAutoRestart); };
+  return row;
+}
+
 }  // namespace
 
 std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
@@ -241,6 +376,10 @@ std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   rows.push_back(OnlineItemsRow(draft));
   rows.push_back(NarratorRow(draft));
   rows.push_back(FastPostRaceRow(draft));
+  rows.push_back(QuickRestartRow(draft));
+  rows.push_back(QuickRestartButtonRow(draft));
+  rows.push_back(RestartTriggerRow(draft));
+  rows.push_back(AutoRestartRow(draft));
   auto screen = std::make_unique<MenuScreen>("GAMEPLAY", std::move(rows));
   screen->set_apply([draft] { draft->SaveAndApply(); });
   screen->set_leave([draft] {
@@ -294,6 +433,25 @@ void ApplySavedGameplaySettings(const config::HostConfig& config) {
       } else {
         REXLOG_INFO("Gameplay settings: {} = {}", name, *value);
       }
+    }
+  }
+  if (const auto value = config.Get(kQuickRestart); value && !FromCommandLine(kQuickRestart)) {
+    if (*value == "off" || ButtonIndex(*value) >= 0) {
+      rex::cvar::SetFlagByName(kQuickRestart, *value);
+      REXLOG_INFO("Gameplay settings: {} = {}", kQuickRestart, *value);
+    } else {
+      REXLOG_WARN("Gameplay settings: ignored {} = {}", kQuickRestart, *value);
+    }
+  }
+  if (const auto value = config.Get(kRestartTrigger); value && !FromCommandLine(kRestartTrigger)) {
+    rex::cvar::SetFlagByName(kRestartTrigger, *value == "tap" ? "tap" : "hold");
+  }
+  if (const auto value = config.Get(kAutoRestart); value && !FromCommandLine(kAutoRestart)) {
+    if (ParseAutoRestart(*value)) {
+      rex::cvar::SetFlagByName(kAutoRestart, *value);
+      REXLOG_INFO("Gameplay settings: {} = {}", kAutoRestart, *value);
+    } else {
+      REXLOG_WARN("Gameplay settings: ignored {} = {}", kAutoRestart, *value);
     }
   }
   if (const auto value = config.Get(kFastPostRace); value && !FromCommandLine(kFastPostRace)) {
