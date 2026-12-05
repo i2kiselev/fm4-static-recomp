@@ -81,9 +81,9 @@ REXCVAR_DEFINE_INT32(fm4_debug_vblank_hz, 0, "Forza Motorsport 4",
     .range(0, 2000)
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(fm4_guest_fence_wait, true, "Forza Motorsport 4",
-                    "Windows: the game's GPU fence wait sleeps in short steps once it lasts "
-                    "longer than 50 us instead of polling one core at 100 %; false polls as "
-                    "the console code does")
+                    "Windows and Linux: the game's GPU fence wait sleeps in short steps once "
+                    "it lasts longer than 50 us instead of polling one core at 100 %; false "
+                    "polls as the console code does")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(fm4_ultrawide, false, "Forza Motorsport 4",
                     "Experimental: races, hot laps, replays and the Free Play car picker and "
@@ -955,7 +955,7 @@ void Fm4SplashIntroOption(PPCRegister& r23) {
 // so a wait still ends exactly where the game's own check ends it.
 void Fm4GuestFenceWait() {
   FM4_HOOK_CENSUS();
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__linux__)
   if (!REXCVAR_GET(fm4_guest_fence_wait)) return;
   using Clock = std::chrono::steady_clock;
   const auto now_us = [] {
