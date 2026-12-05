@@ -16,6 +16,17 @@ off: the main menu then shows PLAY CAREER, AUTOVISTA and FREE PLAY. Off (SHOWN) 
 menu shows the change the next time the game builds it: for the main menu, after you've been into
 another screen such as PLAY CAREER, or at the next start.
 
+## World Tour narrator
+
+**WORLD TOUR NARRATOR** set to **MUTED** silences the voice that introduces each World Tour event
+and track in the career menus, in every language. Jeremy Clarkson's Autovista commentary is not
+affected. On by default. Choose ON or MUTED, then SAVE & APPLY: the next narrator line follows
+that choice without restarting the game. A line already playing finishes normally. The choice
+is saved to `config\gameplay.toml` for the next start too.
+
+The switch skips narrator playback requests. It does not rewrite voice files or loaded audio
+banks, and ordinary menu sounds and music keep playing.
+
 ## Quick Race laps (experimental)
 
 **QUICK RACE LAPS** sets the number of laps of every Quick Race, from 1

@@ -29,6 +29,7 @@ using hostui::MenuScreen;
 
 constexpr const char* kLaps = "fm4_quick_race_laps";
 constexpr const char* kHideOnlineItems = "fm4_hide_online_items";
+constexpr const char* kMuteNarrator = "fm4_mute_narrator";
 
 // A saved count the game takes, or nullopt.
 std::optional<int> ParseLaps(const std::string& value) {
@@ -91,11 +92,11 @@ struct Draft {
         } else {
           config.Set(kLaps, value);
         }
-      } else if (name == kHideOnlineItems) {
-        if (value == "false") {  // the default: no line
-          config.Remove(kHideOnlineItems);
+      } else if (name == kHideOnlineItems || name == kMuteNarrator) {
+        if (value == "false") {
+          config.Remove(name);
         } else {
-          config.Set(kHideOnlineItems, value);
+          config.Set(name, value);
         }
       }
     }
@@ -154,6 +155,24 @@ MenuRow OnlineItemsRow(const std::shared_ptr<Draft>& draft) {
   return row;
 }
 
+MenuRow NarratorRow(const std::shared_ptr<Draft>& draft) {
+  MenuRow row;
+  row.label = "WORLD TOUR NARRATOR";
+  row.divider_above = true;
+  row.description =
+      "The voice that introduces World Tour events and tracks in the menus. MUTED skips "
+      "the next line in every language; a line already playing finishes. "
+      "Jeremy Clarkson's Autovista commentary stays.";
+  row.value = [draft] { return std::string(draft->Value(kMuteNarrator) == "true" ? "MUTED" : "ON"); };
+  row.adjust = [draft](int direction) {
+    const int current = draft->Value(kMuteNarrator) == "true" ? 1 : 0;
+    draft->Change(kMuteNarrator, hostui::StepIndex(current, 2, direction) ? "true" : "false");
+  };
+  row.badge = [] { return LaunchOptionBadge(kMuteNarrator); };
+  row.unapplied = [draft] { return draft->pending.contains(kMuteNarrator); };
+  return row;
+}
+
 }  // namespace
 
 std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
@@ -161,6 +180,7 @@ std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   std::vector<MenuRow> rows;
   rows.push_back(LapsRow(draft));
   rows.push_back(OnlineItemsRow(draft));
+  rows.push_back(NarratorRow(draft));
   auto screen = std::make_unique<MenuScreen>("GAMEPLAY", std::move(rows));
   screen->set_apply([draft] { draft->SaveAndApply(); });
   screen->set_leave([draft] {
@@ -202,14 +222,16 @@ void ApplySavedGameplaySettings(const config::HostConfig& config) {
       REXLOG_INFO("Gameplay settings: {} = {}", kLaps, *laps);
     }
   }
-  if (const auto value = config.Get(kHideOnlineItems)) {
-    if (FromCommandLine(kHideOnlineItems)) {
-      REXLOG_INFO("Gameplay settings: {} comes from the command line, not {}", kHideOnlineItems,
-                  config.path().string());
-    } else if ((*value != "true" && *value != "false") || !rex::cvar::SetFlagByName(kHideOnlineItems, *value)) {
-      REXLOG_WARN("Gameplay settings: ignored {} = {} in {}", kHideOnlineItems, *value, config.path().string());
-    } else {
-      REXLOG_INFO("Gameplay settings: {} = {}", kHideOnlineItems, *value);
+  for (const char* name : {kHideOnlineItems, kMuteNarrator}) {
+    if (const auto value = config.Get(name)) {
+      if (FromCommandLine(name)) {
+        REXLOG_INFO("Gameplay settings: {} comes from the command line, not {}", name,
+                    config.path().string());
+      } else if ((*value != "true" && *value != "false") || !rex::cvar::SetFlagByName(name, *value)) {
+        REXLOG_WARN("Gameplay settings: ignored {} = {} in {}", name, *value, config.path().string());
+      } else {
+        REXLOG_INFO("Gameplay settings: {} = {}", name, *value);
+      }
     }
   }
 }

@@ -12,6 +12,7 @@
 #include <rex/cvar.h>
 
 #include "config/host_config.h"
+#include "narrator_mute.h"
 #include "quick_race_laps.h"
 #include "ui/gameplay_page.h"
 #include "ui/hostui/menu.h"
@@ -50,6 +51,7 @@ struct Page {
   static void ResetFlags() {
     rex::cvar::SetFlagByName("fm4_quick_race_laps", "0");
     rex::cvar::SetFlagByName("fm4_hide_online_items", "false");
+    rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
   }
 
   std::string Value(size_t row = 0) const { return screen->rows()[row].value(); }
@@ -71,6 +73,94 @@ struct Page {
 };
 
 }  // namespace
+
+TEST_CASE("Narrator changes are drafted until apply and ON removes the saved mute", "[gameplay_page][narrator]") {
+  Page page("");
+  REQUIRE(page.screen->rows().size() == 3);
+  CHECK(page.screen->rows()[2].label == "WORLD TOUR NARRATOR");
+  CHECK(page.Value(2) == "ON");
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "MUTED");
+  CHECK(rex::cvar::GetFlagByName("fm4_mute_narrator") == "false");
+  CHECK(page.File().empty());
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(rex::cvar::GetFlagByName("fm4_mute_narrator") == "true");
+  CHECK(page.File() == "fm4_mute_narrator = true\n");
+  page.Step(2, NavCommand::kAccept);
+  CHECK(page.Value(2) == "ON");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(rex::cvar::GetFlagByName("fm4_mute_narrator") == "false");
+  CHECK(page.File().find("fm4_mute_narrator") == std::string::npos);
+}
+
+TEST_CASE("Saved narrator mute reaches playback at startup and rejects invalid values", "[gameplay_page][narrator]") {
+  {
+    Page page("fm4_mute_narrator = true\n");
+    ui::ApplySavedGameplaySettings(page.config);
+    CHECK(page.Value(2) == "MUTED");
+    CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  }
+  Page page("fm4_mute_narrator = maybe\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(page.Value(2) == "ON");
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+}
+
+TEST_CASE("A narrator launch option wins over the saved value", "[gameplay_page][narrator]") {
+  Page page("fm4_mute_narrator = true\n");
+  rex::cvar::ResetToDefault("fm4_mute_narrator");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_mute_narrator", "false"));
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(page.Value(2) == "ON");
+  CHECK_FALSE(page.screen->rows()[2].badge().empty());
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+}
+
+TEST_CASE("Narrator drafts discard and arrows stop without clearing applied confirmation", "[gameplay_page][narrator]") {
+  Page page("");
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "ON");
+  CHECK_FALSE(page.screen->rows()[2].unapplied());
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "MUTED");
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  auto reopened = ui::CreateGameplayPage(page.config);
+  CHECK(reopened->rows()[2].value() == "ON");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "MUTED");
+  CHECK_FALSE(page.screen->rows()[2].unapplied());
+  CHECK(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
+  page.Step(2, NavCommand::kAccept);
+  CHECK(page.Value(2) == "ON");
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+}
+
+TEST_CASE("A failed gameplay save cannot change narrator playback", "[gameplay_page][narrator]") {
+  Page page("");
+  page.Step(2, NavCommand::kRight);
+  REQUIRE(std::filesystem::remove(page.path));
+  REQUIRE(std::filesystem::create_directory(page.path));
+  page.screen->Handle(NavCommand::kApply);
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  CHECK(page.screen->rows()[2].unapplied());
+  CHECK(page.screen->status().warning);
+}
+
+TEST_CASE("Narrator apply preserves simultaneous lap and online menu drafts", "[gameplay_page][narrator]") {
+  Page page("");
+  page.Step(0, NavCommand::kRight);
+  page.Step(1, NavCommand::kRight);
+  page.Step(2, NavCommand::kRight);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.config.Get("fm4_quick_race_laps") == "1");
+  CHECK(page.config.Get("fm4_hide_online_items") == "true");
+  CHECK(page.config.Get("fm4_mute_narrator") == "true");
+  CHECK(QuickRaceLapsSetting() == 1);
+  CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+}
 
 TEST_CASE("Race setup takes the setting on tracks with a Quick Race count", "[quick_race_laps]") {
   CHECK(QuickRaceLaps(3, 2, 0) == 3);

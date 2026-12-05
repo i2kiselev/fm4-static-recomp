@@ -48,6 +48,7 @@
 #include "input/controller_layout.h"
 #include "input/input_context.h"
 #include "input/prompt_strings.h"
+#include "narrator_mute.h"
 #include "quick_race_laps.h"
 #include "scripted_input.h"
 #include "shadow_map.h"
@@ -2144,6 +2145,11 @@ void DeclickBlockStart(float* x, MixEdgeState& state) {
   state.valid = true;
 }
 }  // namespace
+
+bool Fm4NarratorEvent(PPCRegister& r5) {
+  FM4_HOOK_CENSUS();
+  return fm4_static_recomp::ShouldMuteNarratorEvent(r5.u32);
+}
 
 void Fm4AudioMixBlock(PPCContext&, uint8_t* base, PPCRegister& r4) {
   FM4_HOOK_CENSUS();

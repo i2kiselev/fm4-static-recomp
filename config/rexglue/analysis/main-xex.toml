@@ -601,6 +601,15 @@ address = 0x825BFAC0
 name = "Fm4RaceMenuSceneDestroyed"
 registers = ["r3"]
 
+# UI audio playback (manager, scene key, play ID in r5, optional position): skip narrator
+# requests before resolving or starting a cue. The normal epilogue keeps stops, duration
+# queries and already-playing clips unchanged; the stack and v31 have been saved here.
+[[midasm_hook]]
+address = 0x82991000
+name = "Fm4NarratorEvent"
+registers = ["r5"]
+jump_address_on_true = 0x82991088
+
 # The audio render thread hands each mixed block (r4: 6 channels of 256 big-endian floats) to
 # this function before submitting it: AUDIO POP FIX smooths the steps at the block's start.
 [[midasm_hook]]
