@@ -3,6 +3,7 @@
 #include "ui/gameplay_page.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <map>
 #include <optional>
@@ -20,9 +21,19 @@ REXCVAR_DEFINE_BOOL(fm4_hide_online_items, false, "Forza Motorsport 4",
                     "Leaves the menu items that need Xbox LIVE or the Forza servers off the "
                     "menus (COMMUNITY unless online play is on, MARKETPLACE, RIVALS, BUY TUNING SETUPS, BUY DESIGNS), from "
                     "the next time each menu is built");
+REXCVAR_DEFINE_STRING(fm4_fast_post_race, "off", "Forza Motorsport 4",
+                      "FAST POST-RACE: off; globe (the World Tour globe's spin and zoom to the "
+                      "next event play fast); all (also the post-race XP bars fill fast)");
 
 namespace fm4_static_recomp::ui {
 namespace {
+
+// fm4_fast_post_race as the guest's threads read it: the cvar is a string the UI thread sets.
+std::atomic<int> g_fast_post_race_mode{0};  // 0 off, 1 globe, 2 all
+
+void SetFastPostRaceMode(std::string_view mode) {
+  g_fast_post_race_mode.store(mode == "all" ? 2 : mode == "globe" ? 1 : 0, std::memory_order_relaxed);
+}
 
 using hostui::MenuRow;
 using hostui::MenuScreen;
@@ -30,6 +41,11 @@ using hostui::MenuScreen;
 constexpr const char* kLaps = "fm4_quick_race_laps";
 constexpr const char* kHideOnlineItems = "fm4_hide_online_items";
 constexpr const char* kMuteNarrator = "fm4_mute_narrator";
+constexpr const char* kFastPostRace = "fm4_fast_post_race";
+
+// FAST POST-RACE's values, in the order the row steps through them, and their labels.
+constexpr std::pair<std::string_view, std::string_view> kFastPostRaceValues[] = {
+    {"off", "OFF"}, {"globe", "GLOBE"}, {"all", "GLOBE + XP BARS"}};
 
 // A saved count the game takes, or nullopt.
 std::optional<int> ParseLaps(const std::string& value) {
@@ -38,6 +54,11 @@ std::optional<int> ParseLaps(const std::string& value) {
     return std::nullopt;
   }
   return laps;
+}
+
+bool IsFastPostRaceValue(std::string_view value) {
+  return std::any_of(std::begin(kFastPostRaceValues), std::end(kFastPostRaceValues),
+                     [value](const auto& entry) { return entry.first == value; });
 }
 
 bool FromCommandLine(const char* name) {
@@ -98,6 +119,12 @@ struct Draft {
         } else {
           config.Set(name, value);
         }
+      } else if (name == kFastPostRace) {
+        if (value == "off") {
+          config.Remove(kFastPostRace);
+        } else {
+          config.Set(kFastPostRace, value);
+        }
       }
     }
     if (!config.Save()) {
@@ -108,6 +135,7 @@ struct Draft {
     for (const auto& [name, value] : pending) {
       rex::cvar::SetFlagByName(name, value);
       REXLOG_INFO("Gameplay page: {} = {}", name, value);
+      if (name == kFastPostRace) SetFastPostRaceMode(value);
     }
     pending.clear();
     leave_warned = false;
@@ -173,6 +201,37 @@ MenuRow NarratorRow(const std::shared_ptr<Draft>& draft) {
   return row;
 }
 
+MenuRow FastPostRaceRow(const std::shared_ptr<Draft>& draft) {
+  MenuRow row;
+  row.label = "FAST POST-RACE";
+  row.divider_above = true;
+  row.description =
+      "Plays the waits after a race fast. GLOBE: the World Tour globe's spin and zoom to the "
+      "next event, after a race and on opening World Tour, take a second or two. GLOBE + XP "
+      "BARS: the post-race XP bars fill fast too. Level-up rewards, gift cars and every "
+      "other screen stay as they are. After SAVE & APPLY it works from the next race, with no restart.";
+  row.value = [draft] {
+    const std::string value = draft->Value(kFastPostRace);
+    for (const auto& [name, label] : kFastPostRaceValues) {
+      if (name == value) return std::string(label);
+    }
+    return std::string("OFF");
+  };
+  row.adjust = [draft](int direction) {
+    constexpr int count = int(std::size(kFastPostRaceValues));
+    const std::string value = draft->Value(kFastPostRace);
+    int index = 0;
+    for (int i = 0; i < count; ++i) {
+      if (kFastPostRaceValues[i].first == value) index = i;
+    }
+    index = hostui::StepIndex(index, count, direction);
+    draft->Change(kFastPostRace, std::string(kFastPostRaceValues[index].first));
+  };
+  row.badge = [] { return LaunchOptionBadge(kFastPostRace); };
+  row.unapplied = [draft] { return draft->pending.contains(kFastPostRace); };
+  return row;
+}
+
 }  // namespace
 
 std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
@@ -181,6 +240,7 @@ std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   rows.push_back(LapsRow(draft));
   rows.push_back(OnlineItemsRow(draft));
   rows.push_back(NarratorRow(draft));
+  rows.push_back(FastPostRaceRow(draft));
   auto screen = std::make_unique<MenuScreen>("GAMEPLAY", std::move(rows));
   screen->set_apply([draft] { draft->SaveAndApply(); });
   screen->set_leave([draft] {
@@ -210,6 +270,8 @@ std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   return screen;
 }
 
+int FastPostRaceMode() { return g_fast_post_race_mode.load(std::memory_order_relaxed); }
+
 void ApplySavedGameplaySettings(const config::HostConfig& config) {
   if (const auto value = config.Get(kLaps)) {
     if (FromCommandLine(kLaps)) {
@@ -234,6 +296,19 @@ void ApplySavedGameplaySettings(const config::HostConfig& config) {
       }
     }
   }
+  if (const auto value = config.Get(kFastPostRace); value && !FromCommandLine(kFastPostRace)) {
+    if (IsFastPostRaceValue(*value) && rex::cvar::SetFlagByName(kFastPostRace, *value)) {
+      REXLOG_INFO("Gameplay settings: {} = {}", kFastPostRace, *value);
+    } else {
+      REXLOG_WARN("Gameplay settings: ignored {} = {}", kFastPostRace, *value);
+    }
+  }
+  const std::string fast_post_race = REXCVAR_GET(fm4_fast_post_race);
+  if (!IsFastPostRaceValue(fast_post_race)) {
+    REXLOG_WARN("Gameplay settings: {} = {} is not one of off, globe, all: it stays off", kFastPostRace,
+                fast_post_race);
+  }
+  SetFastPostRaceMode(fast_post_race);
 }
 
 }  // namespace fm4_static_recomp::ui

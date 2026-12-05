@@ -69,6 +69,8 @@ kLoadSaveLiveryVtable = 0x8202CDDC
 kLoadSaveLiveryGroupVtable = 0x8203779C
 # Holds the front-end flow object (mode at +0x10).
 kFrontendFlowPointer = 0x82DC36E8
+# The hash of READY_FOR_TROPHY, set by the game at start (a World Tour scene event).
+kWorldTourReadyForTrophy = 0x82DDEEDC
 # Holds the render scenario manager.
 kScenarioManagerPointer = 0x82DC3750
 # Each scenario control's offset, indexed by control id.

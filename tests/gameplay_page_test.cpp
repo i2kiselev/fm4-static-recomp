@@ -52,6 +52,7 @@ struct Page {
     rex::cvar::SetFlagByName("fm4_quick_race_laps", "0");
     rex::cvar::SetFlagByName("fm4_hide_online_items", "false");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
+    rex::cvar::SetFlagByName("fm4_fast_post_race", "off");
   }
 
   std::string Value(size_t row = 0) const { return screen->rows()[row].value(); }
@@ -76,7 +77,7 @@ struct Page {
 
 TEST_CASE("Narrator changes are drafted until apply and ON removes the saved mute", "[gameplay_page][narrator]") {
   Page page("");
-  REQUIRE(page.screen->rows().size() == 3);
+  REQUIRE(page.screen->rows().size() == 4);
   CHECK(page.screen->rows()[2].label == "WORLD TOUR NARRATOR");
   CHECK(page.Value(2) == "ON");
   page.Step(2, NavCommand::kRight);
@@ -279,4 +280,101 @@ TEST_CASE("Online menu arrows stop at endpoints and accept cycles", "[gameplay_p
   CHECK(page.Value(1) == "HIDDEN");
   page.Step(1, NavCommand::kAccept);
   CHECK(page.Value(1) == "SHOWN");
+}
+
+TEST_CASE("FAST POST-RACE steps OFF, GLOBE, GLOBE + XP BARS and saves on apply", "[gameplay_page]") {
+  Page page("");
+  CHECK(page.screen->rows()[3].label == "FAST POST-RACE");
+  CHECK(page.Value(3) == "OFF");
+  page.Step(3, NavCommand::kLeft);
+  CHECK(page.Value(3) == "OFF");
+  CHECK_FALSE(page.screen->rows()[3].unapplied());
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(3) == "GLOBE");
+  CHECK(page.screen->rows()[3].unapplied());
+  CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "off");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_fast_post_race = globe\n");
+  CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "globe");
+  page.Step(3, NavCommand::kRight);
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(3) == "GLOBE + XP BARS");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_fast_post_race = all\n");
+  CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "all");
+}
+
+TEST_CASE("FAST POST-RACE OFF removes the saved value", "[gameplay_page]") {
+  Page page("fm4_fast_post_race = globe\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "globe");
+  CHECK(page.Value(3) == "GLOBE");
+  page.Step(3, NavCommand::kLeft);
+  CHECK(page.Value(3) == "OFF");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File().find("fm4_fast_post_race") == std::string::npos);
+  CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "off");
+}
+
+TEST_CASE("A saved FAST POST-RACE is applied at startup, a bad one ignored", "[gameplay_page]") {
+  {
+    Page page("fm4_fast_post_race = all\n");
+    ui::ApplySavedGameplaySettings(page.config);
+    CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "all");
+    CHECK(page.Value(3) == "GLOBE + XP BARS");
+  }
+  Page page("fm4_fast_post_race = fastest\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "off");
+}
+
+TEST_CASE("FAST POST-RACE arrows stop at the ends, accept cycles, and the guest's threads get the applied value",
+          "[gameplay_page]") {
+  Page page("");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(ui::FastPostRaceMode() == 0);
+  page.Step(3, NavCommand::kLeft);
+  CHECK(page.Value(3) == "OFF");
+  CHECK_FALSE(page.screen->rows()[3].unapplied());
+  page.Step(3, NavCommand::kAccept);
+  CHECK(page.Value(3) == "GLOBE");
+  page.Step(3, NavCommand::kAccept);
+  CHECK(page.Value(3) == "GLOBE + XP BARS");
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(3) == "GLOBE + XP BARS");
+  page.Step(3, NavCommand::kAccept);
+  CHECK(page.Value(3) == "OFF");
+  page.Step(3, NavCommand::kAccept);
+  page.Step(3, NavCommand::kAccept);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(ui::FastPostRaceMode() == 2);
+  page.Step(3, NavCommand::kLeft);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(ui::FastPostRaceMode() == 1);
+  page.Step(3, NavCommand::kLeft);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(ui::FastPostRaceMode() == 0);
+}
+
+TEST_CASE("A saved FAST POST-RACE sets what the guest's threads get, a bad one leaves it off",
+          "[gameplay_page]") {
+  {
+    Page page("fm4_fast_post_race = globe\n");
+    ui::ApplySavedGameplaySettings(page.config);
+    CHECK(ui::FastPostRaceMode() == 1);
+  }
+  Page page("fm4_fast_post_race = fastest\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(ui::FastPostRaceMode() == 0);
+}
+
+TEST_CASE("A FAST POST-RACE launch option wins over the saved value", "[gameplay_page]") {
+  Page page("fm4_fast_post_race = globe\n");
+  rex::cvar::ResetToDefault("fm4_fast_post_race");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_fast_post_race", "all"));
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "all");
+  CHECK(ui::FastPostRaceMode() == 2);
+  CHECK(page.Value(3) == "GLOBE + XP BARS");
+  CHECK_FALSE(page.screen->rows()[3].badge().empty());
 }

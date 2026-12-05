@@ -43,6 +43,8 @@ void SetUltrawideWindowSize(uint32_t width, uint32_t height);
 
 // Every guest file open, on the opening guest thread: the game's saving of a car
 // thumbnail ends the readback hold its render began.
+// Puts the guest clock back and ends the monitor: before the runtime goes away.
+void StopFastPostRace();
 void NoteGuestFileOpen(std::string_view guest_path);
 
 // Plays one of the game's UI sounds: `id_address` is the guest global holding its id

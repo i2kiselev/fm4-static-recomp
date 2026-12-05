@@ -26,6 +26,7 @@ or in the launcher's SETTINGS.
 | `--fm4_hide_online_items=true` | Leaves the menu items that need Xbox LIVE or the Forza servers off the menus: COMMUNITY, MARKETPLACE, RIVALS, BUY TUNING SETUPS and BUY DESIGNS. In the game: PC OPTIONS → GAMEPLAY → ONLINE MENU ITEMS ([Online menu items](gameplay.md#online-menu-items)) |
 | `--fm4_mute_narrator=true` | Silences the narrator who introduces World Tour events and tracks in the menus, in every language; Jeremy Clarkson's Autovista commentary stays. Off by default. In the game: PC OPTIONS → GAMEPLAY → WORLD TOUR NARRATOR; SAVE & APPLY changes the next line without a restart ([World Tour narrator](gameplay.md#world-tour-narrator)) |
 | `--fm4_quick_race_laps=<1-99>` | Experimental: the number of laps of every Quick Race; `0` (default) keeps each track's own count. In the game: PC OPTIONS → GAMEPLAY → QUICK RACE LAPS ([Quick Race laps](gameplay.md#quick-race-laps-experimental)) |
+| `--fm4_fast_post_race=globe` | Play the World Tour globe fast; `all` also the post-race XP bars, `off` (default) neither. In the game: PC OPTIONS → GAMEPLAY → FAST POST-RACE ([Fast post-race](gameplay.md#fast-post-race)) |
 | `--fm4_menu_music_folder=<folder>` | Shuffled menu MP3/WAV playlist; empty uses original music. See [Custom soundtrack](#custom-soundtrack) |
 | `--fm4_race_music_folder=<folder>` | Shuffled race MP3/WAV playlist; empty uses original music |
 | `--fm4_language=<code>` | The game's language (see [Languages](#languages)) |

@@ -105,6 +105,10 @@ image = "rev1"
 0x824CBD90 = { at = 0x824D0070, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4QuickRaceSetupLaps: identical function
 0x824D38BC = { at = 0x824D7FEC, fingerprint = "98e320c7d4b82ce7" }
+# hook Fm4XpScreenDestroyed: identical function through its vtables
+0x824D88C8 = { at = 0x824DCDE8, fingerprint = "59e63f9ae9a5584c" }
+# hook Fm4XpScreenCreated: identical function
+0x824D8D70 = { at = 0x824DD3F0, fingerprint = "686aad04dcb14b1b" }
 # hook Fm4ShowroomBackgroundMode: identical function
 0x824FB6F0 = { at = 0x824FFA48, fingerprint = "f70db89d861a12cf" }
 # hook Fm4CommunityClubItem: identical function
@@ -131,6 +135,8 @@ image = "rev1"
 0x8250F70C = { at = 0x825148F4, fingerprint = "8cfaa0a7011f8a3c" }
 # hook Fm4CommunityMessageCenterItem jump_address_on_true: identical function
 0x8250F710 = { at = 0x825148F8, fingerprint = "576a3b1d4456512b" }
+# hook Fm4XpBarsDone: identical function
+0x82537E8C = { at = 0x8253D1D4, fingerprint = "aab093449ef1a75e" }
 # hook Fm4AddGraphicsOption: identical function
 0x8256CCF4 = { at = 0x82572C0C, fingerprint = "9b13a0c5611cb98b" }
 # hook Fm4CareerRivalsItem: most similar function, aligned
@@ -203,6 +209,14 @@ image = "rev1"
 0x825E41A8 = { at = 0x825EA818, fingerprint = "16c4b6209661a516", changed = "reviewed: the hooked AddItem call and its arguments are unchanged; only call targets, string keys and a later call moved" }
 # hook Fm4QuickRaceTrackQuery: identical function
 0x825E7BB0 = { at = 0x825EE220, fingerprint = "bb2f4c0ea3bc95eb" }
+# hook Fm4WorldTourIntroEnter: identical function
+0x8261D8A8 = { at = 0x82623D28, fingerprint = "4815e76e5c69402e" }
+# hook Fm4WorldTourSceneEvent: identical function
+0x826351D4 = { at = 0x8263AEB4, fingerprint = "699f5ab252ee1a31" }
+# hook Fm4WorldTourPostRaceAnimate: changed function, aligned
+0x8263544C = { at = 0x8263B12C, fingerprint = "e6fca43c257a4190", changed = "reviewed: the hooked call and r31 are unchanged; an event id before it moved (0xF6 to 0xF7) but the hooks compare events by name hash, and the awards fields (0x2B0/0x2B4) and the state flag (+0x315) are at the same offsets" }
+# hook Fm4WorldTourIntroPostRace: changed function, aligned
+0x826355BC = { at = 0x8263B29C, fingerprint = "1bb1e39f6855e82d", changed = "reviewed: the hooked call and r31 are unchanged; an event id before it moved (0xF6 to 0xF7) but the hooks compare events by name hash, and the awards fields (0x2B0/0x2B4) and the state flag (+0x315) are at the same offsets" }
 # kMenuAddItem: identical function
 0x8266FF00 = { at = 0x82675768, fingerprint = "45ef72de459a5a8c" }
 # hook Fm4SceneCameraUpdated: identical function
@@ -338,6 +352,8 @@ image = "rev1"
 0x82DC36E8 = { at = 0x82DC3828, references = 518, changed = "reviewed: 522 references in 1.0, 518 in Rev 1; 411 equivalent sites agree on the global and the flow field is still at +0x10" }
 # kScenarioManagerPointer: data, 79 references in identical functions
 0x82DC3750 = { at = 0x82DC3890, references = 112 }
+# kWorldTourReadyForTrophy: data, 3 references in identical functions
+0x82DDEEDC = { at = 0x82DDEFC0, references = 3 }
 # kUiSoundSliderUp: data, 2 references in identical functions
 0x82E02148 = { at = 0x82E022C8, references = 2 }
 # kUiSoundMove: data, 3 references in identical functions
