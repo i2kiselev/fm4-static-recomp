@@ -84,6 +84,7 @@ struct Draft {
   }
 
   void Change(std::string_view key, int value) {
+    if (values.find(key)->second == value) return;
     values.find(key)->second = value;
     if (IsTypeKey(key)) {
       type = kCustom;
@@ -95,10 +96,9 @@ struct Draft {
     const auto types = WheelTypes();
     const auto current =
         std::ranges::find_if(types, [this](const WheelType& t) { return t.id == type; });
-    const int count = int(types.size());
-    const int index = current == types.end()
-                          ? (direction > 0 ? 0 : count - 1)
-                          : (int(current - types.begin()) + direction + count) % count;
+    const int current_index = current == types.end() ? -1 : int(current - types.begin());
+    const int index = hostui::StepIndex(current_index, int(types.size()), direction);
+    if (index == current_index) return;
     type = types[index].id;
     for (const auto& [key, value] : types[index].values) {
       values.find(key)->second = value;
@@ -193,7 +193,7 @@ MenuRow ValueRow(const std::shared_ptr<Draft>& draft, const WheelRow& wheel_row)
     const int rotation = WheelRotation(draft->config);
     const int low = key == kSteeringLockKey ? MinSteeringLock(rotation) : min;
     const int high = key == kSteeringLockKey ? rotation : max;
-    draft->Change(key, std::clamp(draft->values.find(key)->second + direction * step, low, high));
+    draft->Change(key, std::clamp(draft->values.find(key)->second + std::clamp(direction, -1, 1) * step, low, high));
   };
   row.badge = [key] { return LaunchOptionBadge(key); };
   row.unapplied = [draft, key] { return draft->Unapplied(key); };

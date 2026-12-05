@@ -67,6 +67,7 @@ struct Draft {
   }
 
   void Change(const char* name, std::string value) {
+    if (value == Value(name)) return;
     if (value == CurrentValue(name)) {
       pending.erase(name);
     } else {
@@ -125,7 +126,7 @@ MenuRow LapsRow(const std::shared_ptr<Draft>& draft) {
       "screen may not hold up.";
   row.value = [draft] { return LapsLabel(draft->Laps()); };
   row.adjust = [draft](int direction) {
-    draft->Change(kLaps, std::to_string(std::clamp(draft->Laps() + direction, 0, kQuickRaceLapsMax)));
+    draft->Change(kLaps, std::to_string(std::clamp(draft->Laps() + std::clamp(direction, -1, 1), 0, kQuickRaceLapsMax)));
   };
   row.badge = [] { return LaunchOptionBadge(kLaps); };
   row.unapplied = [draft] { return draft->pending.contains(kLaps); };
@@ -144,8 +145,9 @@ MenuRow OnlineItemsRow(const std::shared_ptr<Draft>& draft) {
   row.value = [draft] {
     return std::string(draft->Value(kHideOnlineItems) == "true" ? "HIDDEN" : "SHOWN");
   };
-  row.adjust = [draft](int) {
-    draft->Change(kHideOnlineItems, draft->Value(kHideOnlineItems) == "true" ? "false" : "true");
+  row.adjust = [draft](int direction) {
+    const int current = draft->Value(kHideOnlineItems) == "true" ? 1 : 0;
+    draft->Change(kHideOnlineItems, hostui::StepIndex(current, 2, direction) ? "true" : "false");
   };
   row.badge = [] { return LaunchOptionBadge(kHideOnlineItems); };
   row.unapplied = [draft] { return draft->pending.contains(kHideOnlineItems); };

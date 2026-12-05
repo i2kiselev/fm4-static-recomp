@@ -124,6 +124,7 @@ if(FM4_BUILD_TESTS)
         tests/tool_mode_test.cpp
         tests/wheel_settings_test.cpp
         tests/wheel_page_test.cpp
+        tests/menu_test.cpp
         src/car_dirt.cpp
         src/audio_gain.cpp
         src/dlc_licenses.cpp

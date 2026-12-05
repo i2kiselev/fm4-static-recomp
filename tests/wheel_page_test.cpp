@@ -119,12 +119,42 @@ TEST_CASE("Leaving CUSTOM for a wheel type asks for a second apply", "[wheel]") 
   CHECK(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
 }
 
+TEST_CASE("Wheel type arrows stop at endpoints while accept cycles one type", "[wheel]") {
+  Page page("");
+  page.Adjust("WHEEL TYPE", NavCommand::kLeft);
+  CHECK(page.Value("WHEEL TYPE") == "DIRECT DRIVE");
+  page.Adjust("WHEEL TYPE", NavCommand::kRight);
+  CHECK(page.Value("WHEEL TYPE") == "BELT");
+  page.Adjust("WHEEL TYPE", NavCommand::kAccept);
+  CHECK(page.Value("WHEEL TYPE") == "GEAR");
+  page.Adjust("WHEEL TYPE", NavCommand::kRight);
+  CHECK(page.Value("WHEEL TYPE") == "GEAR");
+  page.Adjust("WHEEL TYPE", NavCommand::kAccept);
+  CHECK(page.Value("WHEEL TYPE") == "DIRECT DRIVE");
+}
+
+TEST_CASE("Accept advances a wheel force by one step", "[wheel]") {
+  Page page("");
+  page.Adjust("STRENGTH", NavCommand::kAccept);
+  CHECK(page.Value("STRENGTH") == "90 %");
+}
+
+TEST_CASE("A wheel force endpoint preserves the applied confirmation", "[wheel]") {
+  Page page("");
+  for (int i = 0; i < 3; ++i) page.Adjust("STRENGTH", NavCommand::kRight);
+  page.screen->Handle(NavCommand::kApply);
+  REQUIRE(page.Value("STRENGTH") == "100 %");
+  REQUIRE(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
+  page.Adjust("STRENGTH", NavCommand::kRight);
+  CHECK(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
+}
+
 TEST_CASE("The wheel type cycle skips CUSTOM", "[wheel]") {
   Page page("wheel_type = \"gear\"\n");
-  page.Adjust("WHEEL TYPE", NavCommand::kRight);
+  page.Adjust("WHEEL TYPE", NavCommand::kAccept);
   CHECK(page.Value("WHEEL TYPE") == "DIRECT DRIVE");
   page.Adjust("WHEEL TYPE", NavCommand::kLeft);
-  CHECK(page.Value("WHEEL TYPE") == "GEAR");
+  CHECK(page.Value("WHEEL TYPE") == "DIRECT DRIVE");
 }
 
 TEST_CASE("STEERING LOCK stops at the wheel rotation and sets the steering scale", "[wheel]") {

@@ -145,7 +145,7 @@ TEST_CASE("ONLINE MENU ITEMS are shown by default and HIDDEN saves and applies",
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_hide_online_items = true\n");
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
-  page.Step(1, NavCommand::kRight);
+  page.Step(1, NavCommand::kAccept);
   CHECK(page.Value(1) == "SHOWN");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File().find("fm4_hide_online_items") == std::string::npos);  // SHOWN is the default: its line goes
@@ -177,4 +177,16 @@ TEST_CASE("Leaving online menu changes unapplied keeps saved and active settings
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
   auto reopened = ui::CreateGameplayPage(page.config);
   CHECK(reopened->rows()[1].value() == "SHOWN");
+}
+
+TEST_CASE("Online menu arrows stop at endpoints and accept cycles", "[gameplay_page]") {
+  Page page("");
+  page.Step(1, NavCommand::kLeft);
+  CHECK(page.Value(1) == "SHOWN");
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(1) == "HIDDEN");
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(1) == "HIDDEN");
+  page.Step(1, NavCommand::kAccept);
+  CHECK(page.Value(1) == "SHOWN");
 }
