@@ -40,6 +40,8 @@ set(FM4_HOST_SOURCES
     src/mixer_options.cpp
     src/narrator_mute.cpp
     src/quick_race_laps.cpp
+    src/free_camera.cpp
+    src/dev_channel.cpp
     src/car_dirt.cpp
     src/code_image_check.cpp
     src/shadow_map.cpp
@@ -61,6 +63,7 @@ set(FM4_HOST_SOURCES
     src/ui/controls_page.cpp
     src/ui/gameplay_page.cpp
     src/ui/wheel_page.cpp
+    src/ui/dev_tools_page.cpp
     src/ui/graphics_page.cpp
     src/ui/hostui/glyph_atlas.cpp
     src/ui/hostui/host_ui.cpp
@@ -127,6 +130,7 @@ if(FM4_BUILD_TESTS)
         tests/wheel_settings_test.cpp
         tests/wheel_page_test.cpp
         tests/menu_test.cpp
+        tests/dev_tools_page_test.cpp
         src/car_dirt.cpp
         src/audio_gain.cpp
         src/dlc_licenses.cpp
@@ -157,6 +161,7 @@ if(FM4_BUILD_TESTS)
         src/ui/controls_page.cpp
         src/ui/gameplay_page.cpp
         src/ui/wheel_page.cpp
+        src/ui/dev_tools_page.cpp
         src/ui/graphics_page.cpp
     )
     # Away from the game's staged runtime, which is only as new as the last game build;

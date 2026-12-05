@@ -67,6 +67,9 @@ std::string g_path;
 std::filesystem::file_time_type g_loaded_time;
 std::chrono::steady_clock::time_point g_next_reload_check;
 std::vector<Step> g_steps;
+// Steps the dev control channel queued: kept when the script file is reloaded.
+std::vector<Step> g_live_steps;
+std::function<rex::ui::Presenter*()> g_presenter;
 uint32_t g_last_packet = 0;
 const auto g_start = std::chrono::steady_clock::now();
 // Seconds since process start of each firing of each input event.
@@ -180,6 +183,7 @@ bool LoadScript(const std::string& path) {
     }
     g_steps.push_back(step);
   }
+  g_steps.insert(g_steps.end(), g_live_steps.begin(), g_live_steps.end());
   REXLOG_INFO("Scripted input: {} steps from {}", g_steps.size(), path);
   return true;
 }
@@ -707,6 +711,10 @@ void MarkInputEvent(const std::string& name) {
 }
 
 void StartCaptureWatcher(std::function<rex::ui::Presenter*()> presenter) {
+  {
+    std::lock_guard lock(g_mutex);
+    g_presenter = presenter;
+  }
   if (!g_path.empty() || g_recording) {
     std::thread(WatchSceneShown, presenter).detach();
   }
@@ -751,6 +759,55 @@ void StartCaptureWatcher(std::function<rex::ui::Presenter*()> presenter) {
       std::filesystem::rename(output + ".tmp", output, error);
     }
   }).detach();
+}
+
+bool QueuePress(const std::string& controls, double hold, std::string* error) {
+  if (g_path.empty()) {
+    *error = "scripted input is off (start the game with FM4_STATIC_RECOMP_INPUT_SCRIPT)";
+    return false;
+  }
+  Step step;
+  std::istringstream tokens(controls);
+  std::string token;
+  while (tokens >> token) {
+    if (!ParseControl(token, step)) {
+      *error = "unknown control " + token;
+      return false;
+    }
+  }
+  std::lock_guard lock(g_mutex);
+  step.start = Now() + 0.02;
+  step.end = step.start + std::max(hold, 0.02);
+  // forget the live steps that are over
+  std::erase_if(g_live_steps, [now = Now()](const Step& s) { return s.end < now - 5.0; });
+  g_live_steps.push_back(step);
+  g_steps.push_back(step);
+  return true;
+}
+
+bool CaptureFrame(const std::string& path, std::string* error) {
+  std::function<rex::ui::Presenter*()> presenter;
+  {
+    std::lock_guard lock(g_mutex);
+    presenter = g_presenter;
+  }
+  rex::ui::Presenter* const source = presenter ? presenter() : nullptr;
+  rex::ui::RawImage image;
+  if (!source || !source->CaptureGuestOutput(image) || !image.width || !image.height) {
+    *error = "no frame to capture";
+    return false;
+  }
+  if (!WriteBmp(path + ".tmp", image)) {
+    *error = "cannot write " + path;
+    return false;
+  }
+  std::error_code ec;
+  std::filesystem::rename(path + ".tmp", path, ec);
+  if (ec) {
+    *error = "cannot write " + path;
+    return false;
+  }
+  return true;
 }
 
 void ConfigureScriptedInput(rex::RuntimeConfig& config) {

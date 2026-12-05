@@ -51,6 +51,9 @@
 #include "input/prompt_strings.h"
 #include "input/prompt_swap.h"
 #include "mixer_options.h"
+#include "dev_channel.h"
+#include "free_camera.h"
+#include "ui/dev_tools_page.h"
 #include "scripted_input.h"
 #include "shader_cache/cache_writer.h"
 #include "shader_cache/disc_shaders.h"
@@ -65,6 +68,28 @@
 #include "wheel_settings.h"
 
 REXCVAR_DECLARE(std::string, fm4_config_root);
+REXCVAR_DECLARE(bool, fm4_dev_tools);
+
+// Text to the Windows clipboard (DEV TOOLS > COPY CAMERA POSITION).
+inline bool CopyToClipboard(const std::string& text) {
+#ifdef _WIN32
+  if (!OpenClipboard(nullptr)) return false;
+  EmptyClipboard();
+  HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
+  bool ok = false;
+  if (memory) {
+    std::memcpy(GlobalLock(memory), text.c_str(), text.size() + 1);
+    GlobalUnlock(memory);
+    ok = SetClipboardData(CF_TEXT, memory) != nullptr;
+    if (!ok) GlobalFree(memory);
+  }
+  CloseClipboard();
+  return ok;
+#else
+  (void)text;
+  return false;
+#endif
+}
 REXCVAR_DECLARE(std::string, fm4_write_graphics_schema);
 REXCVAR_DECLARE(std::string, fm4_dump_disc_shaders);
 REXCVAR_DECLARE(std::string, fm4_build_shader_cache);
@@ -184,6 +209,7 @@ class Fm4App final : public rex::ReXApp {
         std::make_unique<fm4_static_recomp::config::HostConfig>(config_root / "gameplay.toml");
     wheel_config_ =
         std::make_unique<fm4_static_recomp::config::HostConfig>(config_root / "wheel.toml");
+    fm4_static_recomp::free_camera::SetStateFolder(config_root.parent_path());
   }
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
@@ -345,6 +371,7 @@ class Fm4App final : public rex::ReXApp {
       return runtime() && runtime()->graphics_system() ? runtime()->graphics_system()->presenter()
                                                        : nullptr;
     });
+    fm4_static_recomp::dev_channel::Start();
     fm4_static_recomp::SetGraphicsPageOpener([this] {
       if (rex::ui::Window* const window = this->window()) {
         window->app_context().CallInUIThreadDeferred([this] { OpenGraphicsPage(); });
@@ -724,6 +751,19 @@ class Fm4App final : public rex::ReXApp {
         {"GAMEPLAY", [this] { return ui::CreateGameplayPage(*gameplay_config_); }}};
     if (REXCVAR_GET(wheel_enabled)) {
       tabs.push_back({"WHEEL", [this] { return ui::CreateWheelPage(*wheel_config_); }});
+    }
+    if (REXCVAR_GET(fm4_dev_tools)) {
+      tabs.push_back({"DEV TOOLS", [] {
+                        ui::DevToolsServices dev;
+                        dev.camera = [](const std::string& command, std::string* reply) {
+                          return fm4_static_recomp::free_camera::Command(command, reply);
+                        };
+                        dev.camera_speed = [] { return fm4_static_recomp::free_camera::Speed(); };
+                        dev.set_camera_speed = [](double speed) { fm4_static_recomp::free_camera::SetSpeed(speed); };
+                        dev.copy_to_clipboard = [](const std::string& text) { return CopyToClipboard(text); };
+                        dev.channel_listening = [] { return fm4_static_recomp::dev_channel::Listening(); };
+                        return ui::CreateDevToolsPage(std::move(dev));
+                      }});
     }
     host_ui_->Open(std::move(tabs), 0);
   }
