@@ -1,0 +1,200 @@
+# Copyright (c) 2026, i2kiselev
+# BSD 3-Clause License: see LICENSE in the repository root.
+"""The Linux setup script: its SDK patch across SDK pins, and the disc folder's spelling.
+
+Local repositories only, never the network."""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+FIBER_POSIX = 'src/core/fiber_posix.cpp'
+# Fiber::Destroy() as the pinned SDK has it, and as SDK PR 13 changes it: the same fix as the Linux
+# patch in another form (no report line, no new includes), which the patch's reverse check cannot match.
+FIBER_WITHOUT_FIX = '''
+#include <rex/thread/fiber.h>
+
+#include <cassert>
+
+namespace rex::thread {
+
+void Fiber::SwitchTo(Fiber* target) {
+  Fiber* from = tls_current_;
+  tls_current_ = target;
+  swapcontext(&from->context_, &target->context_);
+}
+
+void Fiber::Destroy() {
+  // Thread fibers are destroyed from the owning thread itself.
+  if (is_thread_fiber_) {
+    tls_current_ = nullptr;
+  } else {
+    assert(this != tls_current_ && "Destroy called on the currently running fiber");
+  }
+'''
+FIBER_WITH_PR13 = FIBER_WITHOUT_FIX.replace(
+    '  // Thread fibers are destroyed from the owning thread itself.\n',
+    '  // ~XThread runs on whichever host thread drops the last reference, so a thread fiber can be\n'
+    '  // destroyed from another thread: only clear the current fiber if it is this one.\n',
+).replace('    tls_current_ = nullptr;\n  } else {',
+          '    if (tls_current_ == this) {\n      tls_current_ = nullptr;\n    }\n  } else {')
+FIX_LINE = b'if (tls_current_ == this) {'
+
+
+def git(directory, *arguments):
+    result = subprocess.run(['git', '-C', str(directory), *arguments], text=True,
+                            capture_output=True, check=True)
+    return result.stdout.strip()
+
+
+def commit(directory):
+    git(directory, '-c', 'user.name=Setup Linux Test', '-c', 'user.email=test@example.invalid',
+        'commit', '-am', 'fixture')
+
+
+def setup_module():
+    spec = importlib.util.spec_from_file_location('setup_linux', ROOT / 'linux/setup-linux.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class LinuxSdkPatchesTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='fm4-setup-linux-test-')
+        self.addCleanup(self.temp.cleanup)
+        self.module = setup_module()
+        self.root = Path(self.temp.name) / 'repo'
+        self.origin = Path(self.temp.name) / 'origin'
+        (self.root / 'config').mkdir(parents=True)
+        self.origin.mkdir()
+        git(self.origin, 'init')
+        git(self.origin, 'config', 'core.autocrlf', 'false')
+        (self.origin / FIBER_POSIX).parent.mkdir(parents=True)
+        (self.origin / FIBER_POSIX).write_bytes(FIBER_WITHOUT_FIX.encode())
+        (self.origin / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.25)\n')
+        git(self.origin, 'add', '.')
+        commit(self.origin)
+        # Git keeps the patch with LF; a Windows working tree has CRLF, which git apply refuses.
+        self.patch = Path(self.temp.name) / 'sdk-0001-fiber-destroy-other-thread.patch'
+        self.patch.write_bytes((ROOT / 'linux/patches' / self.patch.name).read_bytes().replace(b'\r\n', b'\n'))
+        self.module.ROOT = self.root
+        self.module.SDK_PATCHES = [self.patch]
+        # Git checks out with LF, as on the build systems of Linux and macOS: a Windows checkout with
+        # core.autocrlf has CRLF, and git apply refuses the patch there.
+        environment = mock.patch.dict(os.environ, dict(
+            GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='core.autocrlf', GIT_CONFIG_VALUE_0='false'))
+        environment.start()
+        self.addCleanup(environment.stop)
+        os.environ.pop('FM4_SDK_ROOT', None)
+        self.pin()
+
+    def pin(self):
+        sdk = dict(repository=self.origin.as_uri(), revision=git(self.origin, 'rev-parse', 'HEAD'))
+        (self.root / 'config/macos-toolchain.json').write_text(json.dumps(dict(minimum_macos='14.0')))
+        (self.root / 'config/release-toolchain.json').write_text(json.dumps(dict(sdk=sdk)))
+
+    def linux_sdk(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return self.module.linux_sdk()
+
+    def test_the_pinned_sdk_gets_the_patch_on_every_run(self):
+        sdk, identity = self.linux_sdk()
+        self.assertEqual(Path(sdk).resolve().parent, (self.root / '.local/shiftglue-sdk-macos').resolve())
+        self.assertIn(FIX_LINE, (sdk / FIBER_POSIX).read_bytes())
+        self.assertIn(b'[linux-fiber] thread fiber destroyed from another thread', (sdk / FIBER_POSIX).read_bytes())
+        self.assertEqual(identity['linux_patches'], [self.patch.name])
+        again, repeated = self.linux_sdk()
+        self.assertEqual((sdk, identity), (Path(again), repeated))
+        self.assertIn(FIX_LINE, (again / FIBER_POSIX).read_bytes())
+
+    def test_a_pin_that_took_sdk_pr_13_needs_no_patch(self):
+        (self.origin / FIBER_POSIX).write_bytes(FIBER_WITH_PR13.encode())
+        commit(self.origin)
+        self.pin()
+        sdk, identity = self.linux_sdk()
+        self.assertEqual(identity['linux_patches'], [])
+        self.assertEqual(git(sdk, 'status', '--porcelain'), '')
+        self.assertIn(FIX_LINE, (sdk / FIBER_POSIX).read_bytes())
+
+    def test_a_pin_that_took_the_patch_itself_needs_it_no_more(self):
+        git(self.origin, 'apply', str(self.patch))
+        commit(self.origin)
+        self.pin()
+        _, identity = self.linux_sdk()
+        self.assertEqual(identity['linux_patches'], [])
+
+    def test_a_patch_that_fits_neither_way_fails_with_its_name(self):
+        (self.origin / FIBER_POSIX).write_bytes(b'some other fiber implementation\n')
+        commit(self.origin)
+        self.pin()
+        with self.assertRaisesRegex(RuntimeError, 'sdk-0001-fiber-destroy-other-thread.patch'):
+            self.linux_sdk()
+
+    def test_an_sdk_without_the_patched_file_fails_with_the_patch_s_name_too(self):
+        git(self.origin, 'rm', '-q', FIBER_POSIX)
+        commit(self.origin)
+        self.pin()
+        with self.assertRaisesRegex(RuntimeError, 'sdk-0001-fiber-destroy-other-thread.patch'):
+            self.linux_sdk()
+
+
+    def test_the_system_check_runs_for_builds_that_need_a_gpu_and_not_for_the_tests(self):
+        self.module.LOGS = self.root / '.local/logs'
+        for arguments, checks in ((['--stage', 'tests'], 0),
+                                  (['--stage', 'game', '--game-root', str(self.root)], 1),
+                                  (['--game-root', str(self.root), '--cache-root', str(self.root / 'cache')], 1)):
+            with self.subTest(arguments=arguments), \
+                    mock.patch.object(sys, 'argv', ['setup-linux.py', *arguments]), \
+                    mock.patch.object(self.module, 'check_tools'), \
+                    mock.patch.object(self.module, 'preflight') as preflight, \
+                    mock.patch.object(self.module, 'stage_tests'), mock.patch.object(self.module, 'stage_game'), \
+                    mock.patch.object(self.module, 'stage_sdk'), \
+                    mock.patch.object(self.module, 'build_shader_cache', return_value='shaders are ready to compile'), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.module.main(), 0)
+            self.assertEqual(preflight.call_count, checks, arguments)
+
+
+class DiscFolderSpellingTest(unittest.TestCase):
+    def test_a_disc_folder_spelled_MEDIA_is_reported_with_the_rename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'MEDIA' / 'Shaders').mkdir(parents=True)
+            (root / 'default.xex').write_bytes(b'x')
+            warning = setup_module().spelling_warning(root)
+            self.assertIn(str(root / 'MEDIA'), warning)
+            self.assertIn('Media', warning)
+
+    def test_the_manifest_spelling_and_a_folder_without_the_disc_raise_no_warning(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            module = setup_module()
+            self.assertIsNone(module.spelling_warning(root))
+            (root / 'Media').mkdir()
+            self.assertIsNone(module.spelling_warning(root))
+
+
+class CheckSystemTest(unittest.TestCase):
+    def test_steam_os_and_bazzite_are_read_only_and_the_families_they_descend_from_are_not(self):
+        spec = importlib.util.spec_from_file_location('check_system', ROOT / 'linux/check-system.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertTrue(module.read_only(dict(ID='steamos', ID_LIKE='arch')))
+        self.assertTrue(module.read_only(dict(ID='bazzite', ID_LIKE='fedora')))
+        self.assertTrue(module.read_only(dict(ID='fedora', VARIANT_ID='bazzite', ID_LIKE='fedora')))
+        self.assertFalse(module.read_only(dict(ID='arch')))
+        self.assertFalse(module.read_only(dict(ID='fedora')))
+        self.assertFalse(module.read_only({}))
+
+
+if __name__ == '__main__':
+    unittest.main()

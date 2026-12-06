@@ -45,9 +45,10 @@ game program is distributed.
 
    Setup verifies the disc, downloads the SDK and builds the game; the originals you chose stay
    where they are.
-6. Press **PLAY**. Unlike on Windows, the first start reaches the title in seconds: on a Mac,
-   shaders compile while you play, so the first races can stutter briefly. The game saves the
-   shaders it compiled, and later starts prepare them before the title with a progress bar.
+6. Press **PLAY**. Setup builds the shader cache from your disc, so the first start prepares
+   shaders for your GPU before the title screen, with a progress bar, as on Windows. Should
+   that step fail, the game compiles shaders while you play and the first races can stutter
+   briefly.
 
 Start with vanilla FM4 and a 60 FPS limit. Project Forza Plus 4 can be chosen at setup, but it
 has not been tested on a Mac yet.

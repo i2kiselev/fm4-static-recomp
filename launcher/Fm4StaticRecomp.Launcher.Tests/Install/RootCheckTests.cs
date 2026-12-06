@@ -30,6 +30,16 @@ public class RootCheckTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(problem, @"\bMove\b"));
     }
 
+    [Theory]
+    [InlineData("/usr", "Linux")]
+    [InlineData("/Applications", "macOS")]
+    public void Names_the_system_that_protects_the_folder(string folder, string system)
+    {
+        var problem = RootCheck.Problem(Path.Combine(folder, "FM4", "data"),
+            new RootEnvironment([folder], Path.GetTempPath(), WindowsPathLimits: false, ProtectedBy: system))!;
+        Assert.Contains($"it is inside {folder}, which {system} protects.", problem);
+    }
+
     [Fact]
     public void Uses_setup_s_own_texts_for_the_cmake_limits()
     {

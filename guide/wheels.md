@@ -4,7 +4,9 @@
 
 Any wheel Windows sees as a game controller works: direct drive, belt and gear wheels, with
 their own pedals or separate ones. You set it up once in the launcher, and adjust the force
-feedback there or in the game.
+feedback there or in the game. On Linux the same code runs through SDL; force feedback needs
+the wheel's Linux driver, and no wheel has been tested there yet
+([Linux guide](linux.md#what-is-different-from-windows)).
 
 ## Set up your wheel
 

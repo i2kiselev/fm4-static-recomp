@@ -15,7 +15,8 @@ upscalers need.
    recent Ryzen APU (Windows only), otherwise FSR 3 or FSR 2 (any GPU). The row skips an upscaler your GPU
    cannot run. FSR 4 comes from AMD's FidelityFX SDK 2.4.0 Vulkan runtime, staged in
    `upscalers/fidelityfx/2.4.0/`; the RX 9000 Series runs AMD's full model, older GPUs and
-   APUs lighter ones.
+   APUs lighter ones. Linux and macOS have no DLSS and no FSR 4: FSR 1, 2 and 3 only
+   ([Linux](linux.md#what-is-different-from-windows), [macOS](macos-upscaling.md)).
 3. **RESOLUTION SCALE**: the render size, from the table below.
 4. **SHARPNESS**: 30 % by default; Off to 100 %.
 5. **SAVE & APPLY** (**Y**). The upscaler switches at once, MSAA from the next screen.

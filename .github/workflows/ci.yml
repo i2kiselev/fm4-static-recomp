@@ -109,6 +109,82 @@ jobs:
             out/ci-package/FM4StaticRecomp-Launcher-macos-arm64.zip.sha256
             out/ci-evidence/macos-sdk-identity.json
 
+  linux:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.ref, 'refs/tags/') ||
+      contains(github.event.pull_request.labels.*.name, 'linux-ci')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Build packages and flatpak
+        run: |
+          # linux/check-system.py prints the install command for everything this machine lacks
+          # (its build packages and clang 20). A runner has no GPU, which the second run says.
+          sudo apt-get update
+          python3 linux/check-system.py > /tmp/check-system.txt || true
+          sed -n 's/^    sudo apt install/apt-get install -y --no-install-recommends/p' /tmp/check-system.txt |
+            sudo DEBIAN_FRONTEND=noninteractive sh -e
+          sudo apt-get install -y --no-install-recommends flatpak
+          python3 linux/check-system.py || true
+      - name: Check runner and tagged inputs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          test "$(uname -m)" = x86_64
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          mac = json.loads(Path('config/macos-toolchain.json').read_text())
+          release = json.loads(Path('config/release.json').read_text())
+          if os.environ['EVENT_NAME'] == 'push':
+              assert 'sdk' not in mac, 'Release requires the approved shared SDK pin'
+              assert os.environ['REF_NAME'] == 'v' + release['version']
+          PY
+          cmake --version
+          ninja --version
+          clang-20 --version || clang --version
+          dotnet --version
+          python3 --version
+          flatpak --version
+      - name: Launcher tests
+        run: dotnet test launcher/Fm4StaticRecomp.Launcher.sln -c Release
+      - name: Python tests
+        run: python3 -m unittest discover -s tools/tests
+      - name: Prepare the pinned SDK and build its translator
+        run: python3 linux/setup-linux.py --stage sdk
+      - name: Build and run native and SDK tests without game files
+        run: python3 linux/setup-linux.py --stage tests
+      - name: Package and verify game-free launcher
+        run: |
+          python3 linux/package-launcher-linux.py --output-dir out/ci-package
+          cd out/ci-package
+          sha256sum -c FM4StaticRecomp-Launcher-linux-x64.tar.gz.sha256
+      - name: Flatpak
+        run: python3 linux/flatpak/build-flatpak.py
+      # Also when the Flatpak step fails: the package and the logs are what says whether Linux is fine.
+      - name: Retain build artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FM4StaticRecomp-Launcher-linux-x64-${{ github.sha }}
+          if-no-files-found: warn
+          path: |
+            out/ci-package/FM4StaticRecomp-Launcher-linux-x64.tar.gz
+            out/ci-package/FM4StaticRecomp-Launcher-linux-x64.tar.gz.sha256
+            out/flatpak/FM4StaticRecomp.flatpak
+            .local/logs/*
+
   windows:
     if: >-
       github.event_name == 'workflow_dispatch' ||

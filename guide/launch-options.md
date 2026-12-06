@@ -39,7 +39,7 @@ or in the launcher's SETTINGS.
 | `--fullscreen=false` | Start in a window; **Alt+Enter** switches while you play. In the launcher: [WINDOWED](windowed.md) |
 | `--window_width=<n>`, `--window_height=<n>` | The window's size, multiplied by Windows' display scale (at 150 %, 1600 opens 2400 pixels wide). In the launcher, WINDOW SIZE is in real pixels |
 | `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` leaves it free, with black bars around the 16:9 picture |
-| `--vulkan_present_via_dxgi=true` | Present through DXGI, for [frame generation tools](#frame-generation) |
+| `--vulkan_present_via_dxgi=true` | Present through DXGI, for [frame generation tools](#frame-generation); Windows only |
 | `--pad_rumble_strength=0..200` | Controller vibration in percent of the game's own (`100`); above 100 each motor tops out at full speed, `0` turns it off. In the launcher: SETTINGS → VIBRATION STRENGTH |
 | `--wheel_enabled=true` | Play with a racing wheel. In the launcher: WHEEL → Use a racing wheel ([Racing wheels](wheels.md)) |
 | `--wheel_ffb_strength=0..100` | Force feedback strength in percent (`85`). In the game: PC OPTIONS → WHEEL → STRENGTH |
@@ -85,7 +85,8 @@ looks the same there, it is most likely the game's own look.
 Lossless Scaling and NVIDIA Smooth Motion do not see frames presented through the Vulkan
 swapchain. `--vulkan_present_via_dxgi=true` presents through DXGI instead, and both tools then
 work; in the launcher it is SETTINGS → ADVANCED → **PRESENT THROUGH DXGI**. It is off by default
-because Smooth Motion's frame pacing does not look right with it yet.
+because Smooth Motion's frame pacing does not look right with it yet. Windows only: the macOS
+and Linux launchers do not offer **PRESENT THROUGH DXGI**.
 
 **Debug and A/B options**: switches of individual rendering fixes, debug views of the
 upscaler's inputs and renderer diagnostics are listed in [DEBUG_OPTIONS.md](../DEBUG_OPTIONS.md).

@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 from mac_sdk import prepare_sdk
+from shader_cache import build as build_shader_cache
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -105,7 +106,8 @@ def build(args):
                            for path in [binary, *sorted(output.rglob('*.dylib'))] if not path.is_symlink()},
                  gameplay_validated=False)
     (ROOT / '.local/logs/macos-build.json').write_text(json.dumps(built, indent=2) + '\n')
-    event('shaders', 100, 'Built. Shaders will compile on the first play.')
+    event('shaders', 0, 'Building the shader cache from the disc.')
+    event('shaders', 100, build_shader_cache([binary], args.game_root, args.cache_root, ROOT / '.local/logs/shaders.log'))
 
 
 def main():
