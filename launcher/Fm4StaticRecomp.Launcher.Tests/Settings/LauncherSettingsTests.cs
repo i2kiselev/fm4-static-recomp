@@ -45,6 +45,22 @@ public class LauncherSettingsTests
     }
 
     [Fact]
+    public void Start_on_the_main_menu_requires_opt_in_and_survives_save()
+    {
+        using var temp = new TempDir();
+        var path = Path.Combine(temp.Path, "launcher.toml");
+        File.WriteAllText(path, "audio_pop_fix = true\n");
+        var settings = LauncherSettings.Load(path);
+        Assert.False(settings.SkipTitleScreen);
+        settings.SkipTitleScreen = true;
+        settings.Save();
+        Assert.True(LauncherSettings.Load(path).SkipTitleScreen);
+        settings.SkipTitleScreen = false;
+        settings.Save();
+        Assert.False(LauncherSettings.Load(path).SkipTitleScreen);
+    }
+
+    [Fact]
     public void Music_folder_settings_survive_save_and_can_restore_originals_independently()
     {
         using var temp = new TempDir();
@@ -71,6 +87,7 @@ public class LauncherSettingsTests
         using var temp = new TempDir();
         var settings = LauncherSettings.Load(Path.Combine(temp.Path, "launcher.toml"));
         Assert.True(settings.SkipIntro);
+        Assert.False(settings.SkipTitleScreen);
         Assert.False(settings.ShowFps);
         Assert.True(settings.ControllerVibration);
         Assert.True(settings.AsyncReadbacks);
@@ -145,6 +162,7 @@ public class LauncherSettingsTests
         settings.ActiveVersion = "0.2.0";
         settings.PreviousVersion = "0.1.3";
         settings.SkipIntro = false;
+        settings.SkipTitleScreen = true;
         settings.ShowFps = true;
         settings.ControllerVibration = false;
         settings.AsyncReadbacks = false;
@@ -165,6 +183,7 @@ public class LauncherSettingsTests
         Assert.Equal(("main", "0.2.0", "0.1.3"), (read.ActiveProfile, read.ActiveVersion, read.PreviousVersion));
         Assert.Equal((false, false, true, true, true), (read.SkipIntro, read.AsyncReadbacks, read.PresentViaDxgi, read.Compat,
             read.UseVisualStudioInstaller));
+        Assert.True(read.SkipTitleScreen);
         Assert.True(read.ShowFps);
         Assert.False(read.ControllerVibration);
         Assert.True(read.Diagnostic30Fps);

@@ -18,6 +18,7 @@ public sealed class LauncherSettings
         ActiveVersion = _file.Get("active_version");
         PreviousVersion = _file.Get("previous_version");
         SkipIntro = _file.Get("skip_intro") != "false";
+        SkipTitleScreen = _file.Get("skip_title_screen") == "true";
         ShowFps = _file.Get("show_fps") == "true";
         ControllerVibration = _file.Get("controller_vibration") != "false";
         AudioPopFix = _file.Get("audio_pop_fix") != "false";
@@ -46,6 +47,7 @@ public sealed class LauncherSettings
     public string? ActiveVersion { get; set; }
     public string? PreviousVersion { get; set; }
     public bool SkipIntro { get; set; }
+    public bool SkipTitleScreen { get; set; }
     public bool ShowFps { get; set; }
     public bool ControllerVibration { get; set; }
     public bool AudioPopFix { get; set; }
@@ -83,6 +85,7 @@ public sealed class LauncherSettings
         Text("active_version", ActiveVersion);
         Text("previous_version", PreviousVersion);
         Flag("skip_intro", SkipIntro);
+        Flag("skip_title_screen", SkipTitleScreen);
         Flag("show_fps", ShowFps);
         Flag("controller_vibration", ControllerVibration);
         Flag("audio_pop_fix", AudioPopFix);

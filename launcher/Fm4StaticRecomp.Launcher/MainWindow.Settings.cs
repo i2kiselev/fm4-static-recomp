@@ -25,7 +25,7 @@ public partial class MainWindow
 
     private GraphicsSettings? _graphics;
     private string? _graphicsProblem;
-    private bool _skipIntro, _audioPopFix = true, _audioCompatibility, _keepMusicOnCrash, _lightMusicFilter, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _diagnostic30Fps, _windowed;
+    private bool _skipIntro, _skipTitleScreen, _audioPopFix = true, _audioCompatibility, _keepMusicOnCrash, _lightMusicFilter, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _diagnostic30Fps, _windowed;
     private (int Width, int Height) _windowSize = WindowSizes.Default;
     private int _buildJobs, _vibrationStrength = LauncherSettings.GameVibrationStrength;
     private string _language = GameLanguages.Default.Code;
@@ -64,6 +64,7 @@ public partial class MainWindow
         var settings = host.Settings;
         (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language) =
             (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs, settings.Language);
+        _skipTitleScreen = settings.SkipTitleScreen;
         (_windowed, _windowSize) = (settings.Windowed, settings.WindowSize);
         _diagnostic30Fps = settings.Diagnostic30Fps;
         _audioPopFix = settings.AudioPopFix;
@@ -148,6 +149,7 @@ public partial class MainWindow
                || (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language, _commandLineOptions.Trim())
                != (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs,
                    settings.Language, settings.CommandLineOptions)
+               || _skipTitleScreen != settings.SkipTitleScreen
                || (_windowed, _windowSize) != (settings.Windowed, settings.WindowSize)
                || _diagnostic30Fps != settings.Diagnostic30Fps
                || _audioPopFix != settings.AudioPopFix
@@ -239,6 +241,9 @@ public partial class MainWindow
             "The game's text and voice-over. Korean, Chinese, Portuguese, Czech, Hungarian and Dutch keep the English voice-over.",
             alwaysHelp: true));
         SettingsBody.Children.Add(Option("SKIP INTRO VIDEOS", "The game starts at its title screen.", _skipIntro, v => _skipIntro = v));
+        SettingsBody.Children.Add(Option("START ON THE MAIN MENU",
+            "The game starts at its main menu instead of the title screen, and Back there is EXIT TO DESKTOP.", _skipTitleScreen,
+            v => _skipTitleScreen = v));
         SettingsBody.Children.Add(Option("CONTROLLER VIBRATION",
             "Controller rumble for impacts, road bumps and engine revs. Off turns all vibration off; VIBRATION STRENGTH "
             + "keeps its value for later.", _controllerVibration, v => _controllerVibration = v));
@@ -570,6 +575,7 @@ public partial class MainWindow
             var settings = host.Settings;
             (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs, settings.Language) =
                 (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language);
+            settings.SkipTitleScreen = _skipTitleScreen;
             (settings.Windowed, settings.WindowSize) = (_windowed, _windowSize);
             settings.Diagnostic30Fps = _diagnostic30Fps;
             settings.AudioPopFix = _audioPopFix;

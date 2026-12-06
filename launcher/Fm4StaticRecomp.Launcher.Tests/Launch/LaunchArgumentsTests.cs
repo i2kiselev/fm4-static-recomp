@@ -292,6 +292,33 @@ public class LaunchArgumentsTests
         else Assert.Equal(new[] { expected }, options);
     }
 
+    [Theory]
+    [InlineData(false, "0.4.0", null)]
+    [InlineData(true, "0.3.3", null)]
+    [InlineData(true, "0.4.0", "--fm4_skip_title_screen=true")]
+    public void Start_on_the_main_menu_requires_opt_in_and_a_supported_version(bool skip, string version, string? expected)
+    {
+        var (layout, profile, settings, temp) = Setup();
+        using var _ = temp;
+        settings.SkipTitleScreen = skip;
+        var options = LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform())
+            .Where(a => a.StartsWith("--fm4_skip_title_screen")).ToArray();
+        if (expected is null) Assert.Empty(options);
+        else Assert.Equal(new[] { expected }, options);
+    }
+
+    [Fact]
+    public void An_explicit_title_screen_option_replaces_the_switch()
+    {
+        var (layout, profile, settings, temp) = Setup();
+        using var _ = temp;
+        settings.SkipTitleScreen = true;
+        Assert.Contains("--fm4_skip_title_screen=true", LaunchArguments.ForPlay(layout, "0.4.0", profile, settings, new WindowsPlatform()));
+        settings.CommandLineOptions = "--fm4_skip_title_screen=false";
+        Assert.Equal(["--fm4_skip_title_screen=false"], LaunchArguments.ForPlay(layout, "0.4.0", profile, settings, new WindowsPlatform())
+            .Where(a => a.StartsWith("--fm4_skip_title_screen")));
+    }
+
     [Fact]
     public void An_explicit_audio_compatibility_override_wins()
     {
