@@ -83,7 +83,8 @@ Views and measurements:
 | `--fm4_manufacturer_carousel_wide` | `false` | Internal live SDK flag set by `--fm4_ultrawide` for both Quick Race pickers. Their shared wide carousel clip retains the stock side insets instead of shrinking toward the middle. |
 | `--fh1_hud_squeeze_y` | `1` | Live. Squeezes the HUD vertically about the middle by this factor; `--fm4_ultrawide` sets it for 16:10 views (and uses `--fh1_hud_squeeze` for wider views) |
 | `--present_source_aspect` | `0` | Live. The aspect the frame is fitted to the window by (`0`: the game's 16:9); `--fm4_ultrawide` sets it for adapted views. `--present_letterbox` still decides bars or stretching for a window of another shape |
-| `--gpu_recorder_own_core` | `true` | Windows: the GPU recorder gets one physical core to itself and the game's other threads stay off it (fewer slow frames in races on CPUs with hyperthreading). Skipped, with a log line, below 4 physical cores or 4 cores in the fastest class; `false` lets every thread float as before |
+| `--gpu_recorder_own_core` | `true` | Windows and Linux: the GPU recorder gets one physical core to itself and the game's other threads stay off it (on Windows: fewer slow frames in races on CPUs with hyperthreading; on Linux: not measured yet). Skipped, with a log line, below 4 physical cores or 4 cores in the fastest class, and on Linux while `--linux_thread_cores` places the threads. `false` lets every thread float as before; the log then says so |
+| `--linux_thread_cores` | empty | Linux only: pins the game's threads to logical CPUs by thread name, as `NAME=CORES;NAME=CORES`, with `*` for every thread no entry names (CORES such as `6` or `0-3,5`; `_` in a name also matches a space). Empty: the scheduler places the threads. `auto`: the SDK's Steam Deck layout, measured on another title whose guest threads its entries name; for FM4 it puts every thread except the three GPU threads on CPUs 5 and 7, so FM4 starts empty. A layout set here wins: `--gpu_recorder_own_core` steps aside while one places the threads |
 | `--fm4_physics_log` | empty | A CSV file receiving every main loop time step and each car's physics substeps |
 | `--fm4_car_min_substeps` | `0` | A car's physics substeps per tick are at least this many; the launcher passes `6` on Project Forza Plus 4 |
 | `--fm4_log_keys` | `false` | Log each key the game window receives, pressed and released, with the controls in force (menu or driving) and the pad buttons the current keys give it (`Key log: Semicolon (0xBA) down in driving -> dpad_down`). Keys typed into the PC OPTIONS pages are logged too |
@@ -103,6 +104,22 @@ Views and measurements:
 | `--xma_stream_start_resets_carry` | `true` | A stream's first frame drops the samples the decoder kept from the stream before, as the hardware does; `false` joins them to the new stream (#37) |
 | `--xma_frameless_end_of_stream` | `true` | The packets after a stream's last frame that start no frame end the input, as on the hardware; `false` flags error 4 and decodes the buffer again from its start (#37) |
 | `--xma_decode_kicks_inline` | `true` | Decode game audio on the game thread that starts it; `false` decodes it on the XMA decoder thread instead; the mixer then now and then reads a block before it is decoded, heard as crackle (#37) |
+
+### Comparing thread placement on Linux
+
+Which placement is fastest on Linux, on a Steam Deck in particular, is not measured yet. To compare, drive the same race from the same saved spot with a warmed cache, several runs each, and note the average FPS (`--fm4_show_fps=true`) and how steady it feels. The runtime log then has one `GPU recorder:` line:
+
+| Launch options | What runs | On a Steam Deck |
+|---|---|---|
+| none | The recorder alone on one physical core, the other threads on the rest | `own core 6 (cpus 0xc0, ...)` |
+| `--gpu_recorder_own_core=false` | Every thread wherever the scheduler puts it | `no core of its own: gpu_recorder_own_core is off` |
+| `--linux_thread_cores=auto` | The SDK's Steam Deck layout, measured on another title | `no core of its own: linux_thread_cores places the threads` |
+
+A report needs that line, the `thread_cores:` lines around it, the device and the numbers of each run. `--linux_thread_cores` also takes a layout of your own. In `fm4_static_recomp.toml`, this keeps the SDK layout's three GPU pins and gives every other thread what that layout left empty on FM4 (core 0 and CPU 2) besides CPU 5:
+
+```toml
+linux_thread_cores = "GPU_Submission=3;GPU_Commands=4;GPU_Recorder=6;*=0-2,5"
+```
 
 ### Ultrawide photo limitation
 

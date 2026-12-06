@@ -47,6 +47,13 @@ constexpr std::array kAfterGpuPlugin = {
     // The SDK's changes since pinyon-shift-v0.3.0, held at the behaviour FM4 was verified
     // with until each is measured here. The SDK's own default otherwise.
     Default{"fh1_msaa_single_sample", "false"},
+#if defined(__linux__) && !defined(__ANDROID__)
+    // The SDK's linux_thread_cores auto layout was measured on another title, whose guest
+    // threads its entries name: on a Steam Deck, every FM4 thread but the three GPU threads
+    // landed on two logical CPUs. The scheduler places them, as on every other Linux PC,
+    // until a layout is measured on FM4.
+    Default{"linux_thread_cores", ""},
+#endif
 #if defined(__APPLE__)
     // Mac testers observed driver-model clipping with the zero-product emulation.
     Default{"spirv_ieee_vertex_math", "true"},
