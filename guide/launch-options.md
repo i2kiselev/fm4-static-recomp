@@ -37,8 +37,9 @@ or in the launcher's SETTINGS.
 | `--fm4_config_root=<folder>` | Where `graphics.toml` and `controls.toml` live (default: the state folder's `config`) |
 | `--fh1_async_readbacks=false` | Turn off asynchronous readbacks, if you ever see a corrupted texture |
 | `--fullscreen=false` | Start in a window; **Alt+Enter** switches while you play. In the launcher: [WINDOWED](windowed.md) |
+| `--fm4_aspect_ratio=auto` | The shape races and the other adapted views are drawn at: `auto` (the default) takes the screen's own; `16:9`, `16:10`, `21:9` or `32:9` fit it with black bars and give a window that shape. In the game: GRAPHICS → ASPECT RATIO; in the launcher: GRAPHICS → ASPECT RATIO ([Graphics](graphics.md)) |
 | `--window_width=<n>`, `--window_height=<n>` | The window's size, multiplied by Windows' display scale (at 150 %, 1600 opens 2400 pixels wide). In the launcher, WINDOW SIZE is in real pixels |
-| `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` leaves it free, with black bars around the 16:9 picture |
+| `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` leaves it free, with black bars around the 16:9 picture. It overrides the shape ASPECT RATIO gives the window |
 | `--vulkan_present_via_dxgi=true` | Present through DXGI, for [frame generation tools](#frame-generation); Windows only |
 | `--pad_rumble_strength=0..200` | Controller vibration in percent of the game's own (`100`); above 100 each motor tops out at full speed, `0` turns it off. In the launcher: SETTINGS → VIBRATION STRENGTH |
 | `--wheel_enabled=true` | Play with a racing wheel. In the launcher: WHEEL → Use a racing wheel ([Racing wheels](wheels.md)) |

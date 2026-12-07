@@ -40,8 +40,14 @@ public partial class MainWindow
     private (int Width, int Height)? _displaySize, _primarySize;
     private string? _upscalerNote;
 
-    // What the game's picture ends up on, which decides whether an upscaler runs.
-    private (int Width, int Height)? OutputSize => _windowed ? _windowSize : _displaySize;
+    // ASPECT RATIO as drafted; auto for a game version without the row.
+    private string Ratio => _graphics is { } graphics && graphics.Schema.SettingRows.Any(r => r.Key == WindowSizes.RatioKey)
+        ? graphics.Value(WindowSizes.RatioKey)
+        : "auto";
+
+    // What the game's picture ends up on, which decides whether an upscaler runs: the window, or the
+    // screen with ASPECT RATIO's shape fitted into it.
+    private (int Width, int Height)? OutputSize => _windowed ? _windowSize : _displaySize is { } screen ? WindowSizes.Fitted(Ratio, screen) : null;
 
     private static readonly string[] AntiAliasingKeys = ["fm4_showroom_msaa", "fm4_race_msaa", "swap_post_effect"];
 
@@ -66,6 +72,9 @@ public partial class MainWindow
             (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs, settings.Language);
         _skipTitleScreen = settings.SkipTitleScreen;
         (_windowed, _windowSize) = (settings.Windowed, settings.WindowSize);
+        // The row may have changed in the game since the size was saved: the panel offers the sizes of
+        // the shape the game uses now.
+        _windowSize = WindowSizes.Nearest(Ratio, _windowSize);
         _diagnostic30Fps = settings.Diagnostic30Fps;
         _audioPopFix = settings.AudioPopFix;
         _audioCompatibility = settings.AudioCompatibility;
@@ -198,7 +207,7 @@ public partial class MainWindow
             _windowSize = sizes[size.SelectedIndex];
             if (_windowed) OutputSizeChanged();
         };
-        rows.Children.Add(Labelled("WINDOW SIZE", size, "The size the window starts at, and the size Alt+Enter leaves fullscreen to.", alwaysHelp: true));
+        rows.Children.Add(Labelled("WINDOW SIZE", size, "The size the window starts at, and the size Alt+Enter leaves fullscreen to, in the shape ASPECT RATIO names below.", alwaysHelp: true));
         SettingsBody.Children.Add(rows);
     }
 
@@ -452,6 +461,7 @@ public partial class MainWindow
                 if (AntiAliasingKeys.Contains(row.Key) && graphics.TemporalUpscaler(OutputSize) is { } upscaler)
                     return Labelled(row.Label, Combo([$"OFF ({upscaler})"], 0, enabled: false), row.Description);
                 var upscalerRow = row.Key == "present_effect";
+                var aspectRow = row.Key == WindowSizes.RatioKey;
                 var choices = row.Key == "resolution_scale" ? graphics.ScaleChoices(OutputSize) : row.Choices!;
                 var index = choices.Select(c => c.Value).ToList().IndexOf(graphics.Value(row.Key!));
                 var combo = Combo(choices.Select(c => c.Label).ToList(), index);
@@ -459,10 +469,13 @@ public partial class MainWindow
                 {
                     if (combo.SelectedIndex < 0) return;
                     graphics.Set(row.Key!, choices[combo.SelectedIndex].Value);
-                    if (upscalerRow) NoteLoweredScale(graphics);
-                    // Rows shown only for some of this setting's values, and the rows the upscaler
-                    // and scale decide, follow it.
-                    if (upscalerRow || row.Key == "resolution_scale"
+                    // The upscaler decides the scale, and ASPECT RATIO the size of the picture the
+                    // scale has to fit: both may lower it. The window takes ASPECT RATIO's shape.
+                    if (upscalerRow || aspectRow) NoteLoweredScale(graphics);
+                    if (aspectRow) _windowSize = WindowSizes.Nearest(Ratio, _windowSize);
+                    // Rows shown only for some of this setting's values, the rows the upscaler
+                    // and scale decide, and WINDOW SIZE, follow it.
+                    if (upscalerRow || aspectRow || row.Key == "resolution_scale"
                         || graphics.Schema.SettingRows.Any(r => r.ShownWhen?.ContainsKey(row.Key!) == true))
                         BuildSettingsPanel("");
                     else

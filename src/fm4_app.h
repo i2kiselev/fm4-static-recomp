@@ -131,7 +131,7 @@ class FullscreenToggle final : public rex::ui::WindowInputListener {
   rex::ui::Window& window_;
 };
 
-// Feeds the window's client size to fm4_ultrawide.
+// Feeds the window's client size to ASPECT RATIO.
 class UltrawideResize final : public rex::ui::WindowListener {
  public:
   explicit UltrawideResize(rex::ui::Window& window) : window_(window) {
@@ -264,7 +264,7 @@ class Fm4App final : public rex::ReXApp {
           }
           return false;
         });
-    fm4_static_recomp::PrepareBrandAssets(game_data_root() / "Media" / "UI.zip");
+    fm4_static_recomp::SetBrandAssetArchive(game_data_root() / "Media" / "UI.zip");
     fm4_static_recomp::InstallPixelShaderSwitches();
     fm4_static_recomp::InstallAudioPopFix();
     fm4_static_recomp::InstallAudioCompatibility();
@@ -876,8 +876,7 @@ class Fm4App final : public rex::ReXApp {
       if (!REXCVAR_GET(present_letterbox)) {
         return std::pair{width, height};
       }
-      return uint64_t(width) * 9 > uint64_t(height) * 16 ? std::pair{height * 16 / 9, height}
-                                                         : std::pair{width, width * 9 / 16};
+      return fm4_static_recomp::AdaptedPictureSize(width, height);
     };
     services.upscalers = [presenter] { return presenter->GetUpscalers(); };
     namespace ui = fm4_static_recomp::ui;

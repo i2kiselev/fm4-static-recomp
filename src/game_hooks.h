@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fm4_static_recomp {
 
@@ -35,11 +36,16 @@ void InstallPixelShaderSwitches();
 void InstallAudioPopFix();
 void InstallAudioCompatibility();
 
-void PrepareBrandAssets(const std::filesystem::path& archive_path);
+// The archive the wide pickers' scenes are expanded from, the first time an adapted view loads one.
+void SetBrandAssetArchive(const std::filesystem::path& archive_path);
 
 // The game window's client size in physical pixels, from the UI thread at start and on every
-// resize: fm4_ultrawide widens the race view by its aspect over 16:9.
+// resize: ASPECT RATIO is resolved for a window of this size.
 void SetUltrawideWindowSize(uint32_t width, uint32_t height);
+
+// The size a race is shown at in a window of this size: the aspect fitted in as the presenter
+// fits it.
+std::pair<uint32_t, uint32_t> AdaptedPictureSize(uint32_t width, uint32_t height);
 
 // Every guest file open, on the opening guest thread: the game's saving of a car
 // thumbnail ends the readback hold its render began.

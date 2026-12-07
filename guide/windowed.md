@@ -14,6 +14,11 @@ At the top of the launcher's **GRAPHICS**:
 | **WINDOWED** | Starts the game in a window. |
 | **WINDOW SIZE** | The window's size in real pixels: 1280x720 (the default), 1600x900, 1920x1080, 2560x1440 or 3840x2160; the larger sizes are offered while they fit your main display. |
 
+**ASPECT RATIO**, lower in GRAPHICS, gives the window its shape: with Auto (the default) and 16:9
+the sizes above; 16:10 lists 1280x800, 1920x1200 and 2560x1600; 21:9 lists 1680x720, 2520x1080 and
+3360x1440; 32:9 lists 2560x720, 3840x1080 and 5120x1440. Races then fill the window of that shape.
+More on the setting: [Graphics](graphics.md).
+
 Press **SAVE**; both apply from the next start. For a size the list does not have, use
 [launch options](#launch-options).
 
@@ -28,12 +33,13 @@ On macOS, use **Option+Enter**. F11 may be assigned to Show Desktop in macOS key
 
 ## Resizing
 
-Drag the window's edges to resize it: it keeps its 16:9 shape. The next start goes back to WINDOW
-SIZE; a dragged size is not remembered.
+Drag the window's edges to resize it: it keeps the shape of ASPECT RATIO, 16:9 unless you choose
+16:10, 21:9 or 32:9. The next start goes back to WINDOW SIZE; a dragged size is not remembered.
 
-The picture always stays 16:9. A maximised window, or one set to another shape by launch options,
-shows black bars around it. A window smaller than 1280x720 shows the game's usual 720p layout,
-scaled down.
+Races, replays and the other views that adapt fill the window, and a menu that is 16:9 only shows
+black bars at the sides of the 16:9 picture. In a window of another shape (maximised, or left free
+by a launch option) both keep their shape, with black bars around them. A window smaller than
+1280x720 shows the game's usual 720p layout, scaled down.
 
 ## Upscalers in a window
 
@@ -55,8 +61,9 @@ For the [manual install](manual-install.md#4-play), or a size the launcher does 
 | Option | Meaning |
 |---|---|
 | `--fullscreen=false` | Start in a window. |
+| `--fm4_aspect_ratio=auto` | The shape races and the other adapted views are drawn at: `auto` (the default) takes the window's, the screen's in fullscreen; `16:9`, `16:10`, `21:9` or `32:9` fit it with black bars, and give a window that shape. In the game and the launcher: ASPECT RATIO ([Graphics](graphics.md)) |
 | `--window_width=<n>`, `--window_height=<n>` | The window's size, multiplied by Windows' display scale: at 150 %, `--window_width=1600` opens a window 2400 pixels wide. WINDOW SIZE in the launcher is in real pixels instead. |
-| `--window_aspect_ratio=16:9` | The shape the window keeps at its start and while resized (the default). `free` leaves it free, with black bars around the 16:9 picture. |
+| `--window_aspect_ratio=16:9` | The shape the window keeps at its start and while resized (the default). `free` leaves it free, with black bars around the 16:9 picture. It overrides the shape ASPECT RATIO gives the window. |
 
 ## Older versions
 

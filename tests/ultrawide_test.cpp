@@ -514,6 +514,9 @@ TEST_CASE("A showroom aspect applies only to its own fullscreen camera slot", "[
 using fm4_static_recomp::PixelSpan;
 using fm4_static_recomp::PlaceUiSiblings;
 using fm4_static_recomp::PlaceUiViewportX;
+using fm4_static_recomp::AspectScale;
+using fm4_static_recomp::FitAspectRatio;
+using fm4_static_recomp::ForcedAspectRatio;
 using fm4_static_recomp::TextSpan;
 using fm4_static_recomp::UiPlacement;
 using fm4_static_recomp::UiPlacementMap;
@@ -1236,4 +1239,55 @@ TEST_CASE("A UI control's viewport follows its element into the squeezed frame",
   CHECK(PlaceUiViewportX(1022, 193, 0, 1280,
                          UiPlacementMap(UiPlacement::kRight, Span(382, 575), 2.0f),
                          2.0f) == PixelSpan{1087, 193});
+}
+
+TEST_CASE("A ratio is forced by its name; auto and an unknown name force nothing",
+          "[ultrawide][aspect]") {
+  CHECK(ForcedAspectRatio("16:9")->ratio == 16.0f / 9.0f);
+  CHECK(ForcedAspectRatio("16:10")->ratio == 1.6f);
+  CHECK(ForcedAspectRatio("21:9")->ratio == 21.0f / 9.0f);
+  CHECK(ForcedAspectRatio("32:9")->ratio == 32.0f / 9.0f);
+  CHECK(ForcedAspectRatio("auto") == nullptr);
+  CHECK(ForcedAspectRatio("") == nullptr);
+  CHECK(ForcedAspectRatio("4:3") == nullptr);
+  CHECK(ForcedAspectRatio("AUTO") == nullptr);
+}
+
+TEST_CASE("A forced ratio sets the race scale whatever the window", "[ultrawide][aspect]") {
+  CHECK(AspectScale(ForcedAspectRatio("16:9"), 1920, 1080) == 1.0f);
+  CHECK(AspectScale(ForcedAspectRatio("16:10"), 1920, 1080) == 0.9f);
+  CHECK(AspectScale(ForcedAspectRatio("21:9"), 1920, 1080) == 1.3125f);
+  CHECK(AspectScale(ForcedAspectRatio("32:9"), 1920, 1080) == 2.0f);
+  CHECK(AspectScale(ForcedAspectRatio("21:9"), 1280, 720) == 1.3125f);
+  CHECK(AspectScale(ForcedAspectRatio("21:9"), 0, 0) == 1.3125f);
+}
+
+TEST_CASE("Auto takes the window's own shape", "[ultrawide][aspect]") {
+  CHECK(AspectScale(nullptr, 2560, 1080) == Catch::Approx(2560.0 / 1080.0 / (16.0 / 9.0)));
+  CHECK(AspectScale(nullptr, 1920, 1080) == 1.0f);
+  CHECK(AspectScale(nullptr, 0, 0) == 1.0f);
+}
+
+TEST_CASE("A forced ratio within 3 % of the screen's own takes the screen's", "[ultrawide][aspect]") {
+  CHECK(AspectScale(ForcedAspectRatio("21:9"), 2560, 1080) ==
+        Catch::Approx(2560.0 / 1080.0 / (16.0 / 9.0)));
+  CHECK(AspectScale(ForcedAspectRatio("21:9"), 3440, 1440) ==
+        Catch::Approx(3440.0 / 1440.0 / (16.0 / 9.0)));
+  // 3.1 % from 21:9.
+  CHECK(AspectScale(ForcedAspectRatio("21:9"), 2598, 1080) == 1.3125f);
+  // A 16:9 screen forced to 16:9 is the stock view, with or without the snap.
+  CHECK(AspectScale(ForcedAspectRatio("16:9"), 1920, 1080) == 1.0f);
+  CHECK(AspectScale(ForcedAspectRatio("16:9"), 1920, 1200) == 1.0f);
+}
+
+TEST_CASE("The picture of a ratio is fitted into the output as the presenter fits it",
+          "[ultrawide][aspect]") {
+  CHECK(FitAspectRatio(21.0 / 9.0, 1920, 1080) == std::pair{1920u, 823u});
+  CHECK(FitAspectRatio(16.0 / 9.0, 1920, 1200) == std::pair{1920u, 1080u});
+  CHECK(FitAspectRatio(32.0 / 9.0, 1920, 1080) == std::pair{1920u, 540u});
+  CHECK(FitAspectRatio(1.6, 1920, 1080) == std::pair{1728u, 1080u});
+  CHECK(FitAspectRatio(16.0 / 9.0, 1920, 1080) == std::pair{1920u, 1080u});
+  CHECK(FitAspectRatio(16.0 / 9.0, 1366, 768) == std::pair{1366u, 768u});
+  CHECK(FitAspectRatio(2560.0 / 1080.0, 2560, 1080) == std::pair{2560u, 1080u});
+  CHECK(FitAspectRatio(16.0 / 9.0, 0, 0) == std::pair{0u, 0u});
 }

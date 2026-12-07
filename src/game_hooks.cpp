@@ -90,12 +90,10 @@ REXCVAR_DEFINE_BOOL(fm4_guest_fence_wait, true, "Forza Motorsport 4",
                     "it lasts longer than 50 us instead of polling one core at 100 %; false "
                     "polls as the console code does")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_BOOL(fm4_ultrawide, false, "Forza Motorsport 4",
-                    "Experimental: races, hot laps, replays and the Free Play car picker and "
-                    "showroom fill windows from 16:10 to 32:9. The cameras see more to the sides on wider windows "
-                    "and more above and below on taller ones. UI follows the edges without "
-                    "stretching. Other screens keep 16:9 with bars. A window needs "
-                    "--window_aspect_ratio=free to take another shape")
+REXCVAR_DEFINE_STRING(fm4_aspect_ratio, "auto", "Forza Motorsport 4",
+                      "The shape races and the other adapted views are drawn at: auto takes the "
+                      "screen's own; 16:9, 16:10, 21:9 or 32:9 fit it with bars and shape a window")
+    .allowed({"auto", "16:9", "16:10", "21:9", "32:9"})
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_INT32(fm4_menu_vblank_hz, 0, "Forza Motorsport 4",
                      "Diagnostics: vblanks per second the game's main loop sees outside races, "
@@ -215,6 +213,33 @@ void NoteHookHit(const char* hook) {
 
 std::atomic<bool> g_race_session{false};
 std::atomic<float> g_window_aspect_scale{1.0f};
+std::atomic<const fm4_static_recomp::AspectRatioChoice*> g_forced_aspect{nullptr};
+std::atomic<uint32_t> g_output_width{0}, g_output_height{0};
+
+// True while the output's shape has the views adapted. A 16:9 screen never is, whatever ASPECT
+// RATIO says: its picture stays the stock one, hooks included.
+bool ViewAdapts() { return g_window_aspect_scale.load(std::memory_order_relaxed) != 1.0f; }
+
+float StoredAspectScale() {
+  return fm4_static_recomp::AspectScale(g_forced_aspect.load(std::memory_order_relaxed),
+                                        g_output_width.load(std::memory_order_relaxed),
+                                        g_output_height.load(std::memory_order_relaxed));
+}
+
+void ApplyAspectRatio(std::string_view setting) {
+  g_forced_aspect.store(fm4_static_recomp::ForcedAspectRatio(setting), std::memory_order_relaxed);
+  g_window_aspect_scale.store(StoredAspectScale(), std::memory_order_relaxed);
+}
+
+// The saved settings, the GRAPHICS page and the dev tools each change fm4_aspect_ratio their own
+// way: the views follow every one of them from here.
+struct AspectRatioChanges {
+  AspectRatioChanges() {
+    rex::cvar::RegisterChangeCallback(
+        "fm4_aspect_ratio", [](std::string_view, std::string_view value) { ApplyAspectRatio(value); });
+  }
+} const g_aspect_ratio_changes;
+
 std::atomic<float> g_view_aspect_scale{1.0f};
 std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
@@ -883,7 +908,7 @@ void UpdateUltrawide() {
   static fm4_static_recomp::WideViewSwitch race_view, showroom_view;
   static float applied = 1.0f;
   static std::string letterbox;
-  const bool on = REXCVAR_GET(fm4_ultrawide) && !fm4_static_recomp::NativeMoviePlaying();
+  const bool on = !fm4_static_recomp::NativeMoviePlaying();
   g_ui_tick.fetch_add(1, std::memory_order_relaxed);
   race_view.Tick(g_race_view_seen.exchange(false, std::memory_order_relaxed) && on);
   const uint32_t seen = g_showroom_view_seen.exchange(0, std::memory_order_relaxed);
@@ -1224,7 +1249,7 @@ void Fm4DepthOfFieldOption(PPCRegister& r4) {
 }
 
 // The viewport aspect helper's return (Rev 1 822B5E34): the race camera's 1280x720 view widens
-// with fm4_ultrawide, for its projection and the CPU visibility record alike. Mirrors (384x128),
+// with ASPECT RATIO, for its projection and the CPU visibility record alike. Mirrors (384x128),
 // menus' and thumbnails' views come from other callers or sizes.
 void Fm4ViewportAspect(PPCContext& ctx, uint8_t* base, PPCRegister& r3, PPCRegister& f1) {
   FM4_HOOK_CENSUS();
@@ -1258,20 +1283,32 @@ void Fm4RaceCameraFov(PPCRegister& r31, PPCRegister& f1) {
 
 namespace {
 std::optional<fm4_static_recomp::brand::Assets> g_brand_assets;
+std::filesystem::path g_brand_archive;
+std::once_flag g_brand_once;
+// Set once the allocation hook has sized a brand scene for a wide view.
+std::atomic<bool> g_brand_expanding{false};
+
+// The wide pickers' scenes, expanded the first time an adapted view loads one: a 16:9 screen
+// never does, and never pays for them.
+void EnsureBrandAssets() {
+  std::call_once(g_brand_once, [] {
+    const auto archive = fm4_static_recomp::hostui::UiArchive::Open(g_brand_archive);
+    if (archive) g_brand_assets = fm4_static_recomp::brand::Expand(*archive);
+  });
+}
 }
 
-void fm4_static_recomp::PrepareBrandAssets(const std::filesystem::path& archive_path) {
-  if (!REXCVAR_GET(fm4_ultrawide) || rex::cvar::GetFlagByName("fm4_manufacturer_carousel_wide").empty()) return;
-  const auto archive = hostui::UiArchive::Open(archive_path);
-  if (archive) g_brand_assets = brand::Expand(*archive);
+void fm4_static_recomp::SetBrandAssetArchive(const std::filesystem::path& archive_path) {
+  // A runtime without the wide carousel clip never shows the expanded scenes.
+  if (rex::cvar::GetFlagByName("fm4_manufacturer_carousel_wide").empty()) return;
+  g_brand_archive = archive_path;
 }
 
 void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3) {
   using namespace fm4_static_recomp::brand;
-  if (!g_brand_assets) return;
   for (size_t i = 0; i < std::size(kMembers); ++i) {
     const auto& m = kMembers[i];
-    if (r3.u32 != m.stock_size + 1 || r30.u32 != m.stock_size || (*g_brand_assets)[i].empty()) continue;
+    if (r3.u32 != m.stock_size + 1 || r30.u32 != m.stock_size) continue;
     const uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
     const uint8_t* resource = base + r31.u32;
     const uint32_t size = LoadGuestWord(resource + 0x78), capacity = LoadGuestWord(resource + 0x7c);
@@ -1284,6 +1321,9 @@ void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3
     // Scene members can load on different threads or survive a resize in the scene cache.
     static const bool wide = g_window_aspect_scale.load(std::memory_order_relaxed) > 1.0f;
     if (!wide) return;
+    g_brand_expanding.store(true, std::memory_order_relaxed);
+    EnsureBrandAssets();
+    if (!g_brand_assets || (*g_brand_assets)[i].empty()) return;
     r3.u32 = m.expanded_size + 1;
     // This path reads the stock length from the resource, not r30; keep the capacity until the read returns.
     r30.u32 = m.expanded_size;
@@ -1292,18 +1332,21 @@ void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3
 }
 
 void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
-  if (r30.u32 == fm4_static_recomp::kSavedItemSceneBytes && REXCVAR_GET(fm4_ultrawide)) {
+  if (r30.u32 == fm4_static_recomp::kSavedItemSceneBytes && ViewAdapts()) {
     uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
     const uint8_t* resource = base + r31.u32;
     if (!resource[0x88] && !resource[0x89] && LoadGuestWord(resource + 0x90) == r30.u32 &&
         fm4_static_recomp::WidenSavedItemMask({base + LoadGuestWord(resource + 0x8c), r30.u32})) return;
   }
   using namespace fm4_static_recomp::brand;
-  if (!g_brand_assets) return;
+  if (!g_brand_expanding.load(std::memory_order_relaxed)) return;
   for (size_t i = 0; i < std::size(kMembers); ++i) {
     const auto& m = kMembers[i];
+    if (r30.u32 != m.expanded_size) continue;
+    EnsureBrandAssets();
+    if (!g_brand_assets) return;
     const auto& data = (*g_brand_assets)[i];
-    if (r30.u32 != m.expanded_size || data.empty()) continue;
+    if (data.empty()) continue;
     uint8_t* base = rex::system::kernel_state()->memory()->virtual_membase();
     uint8_t* resource = base + r31.u32;
     if (LoadGuestWord(resource + 0x90) != m.stock_size || resource[0x88] || resource[0x89]) return;
@@ -1425,7 +1468,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
             flow, table, fm4_guest::kMyCarsSceneVtable, fm4_guest::kHomespaceSelectSceneVtable,
             fm4_guest::kManufacturerPickerSceneVtable, fm4_guest::kCarPickerSceneVtable, initialized);
     if (picker != FreePlayPicker::kNone) {
-      if (REXCVAR_GET(fm4_ultrawide)) PublishPickerRows(base, scene, picker);
+      if (ViewAdapts()) PublishPickerRows(base, scene, picker);
       g_picker_seen.store(picker, std::memory_order_relaxed);
     }
   }
@@ -2042,7 +2085,15 @@ void SetInputTick(std::function<void()> tick) {
 }
 
 void SetUltrawideWindowSize(uint32_t width, uint32_t height) {
-  g_window_aspect_scale.store(UltrawideScale(width, height), std::memory_order_relaxed);
+  g_output_width.store(width, std::memory_order_relaxed);
+  g_output_height.store(height, std::memory_order_relaxed);
+  // The setting is read here as well: a value from the command line fires no change callback.
+  ApplyAspectRatio(REXCVAR_GET(fm4_aspect_ratio));
+}
+
+std::pair<uint32_t, uint32_t> AdaptedPictureSize(uint32_t width, uint32_t height) {
+  const float scale = g_window_aspect_scale.load(std::memory_order_relaxed);
+  return FitAspectRatio(scale == 1.0f ? 16.0 / 9.0 : double(16.0f / 9.0f) * scale, width, height);
 }
 
 void SetGraphicsPageOpener(std::function<void()> opener) {
@@ -2801,7 +2852,7 @@ fm4_static_recomp::UiBox TextBox(uint8_t* base, uint32_t element, uint32_t matri
   return box;
 }
 
-// fm4_ultrawide's UI placement state per Anark traversal: the open path from the root, each
+// A wide view's UI placement state per Anark traversal: the open path from the root, each
 // subtree's content box before placement, from the last tick (decides) and this one (grows), and
 // the placements its children got when their parent was visited.
 struct UiPathEntry {

@@ -52,8 +52,9 @@ repair; car files and saves stay unchanged.
 ## Playing in a window
 
 **WINDOWED** and **WINDOW SIZE**, at the top of GRAPHICS, start the game in a window, and
-**Alt+Enter** switches between a window and fullscreen while you play. Resizing, black bars and
-upscalers in a window: [Playing in a window](windowed.md).
+**Alt+Enter** switches between a window and fullscreen while you play. WINDOW SIZE offers the
+sizes of the shape **ASPECT RATIO** names. Resizing, black bars and upscalers in a window:
+[Playing in a window](windowed.md).
 
 ## Profiles and saves
 

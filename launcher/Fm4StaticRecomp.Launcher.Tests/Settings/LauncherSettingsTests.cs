@@ -153,6 +153,53 @@ public class LauncherSettingsTests
         Assert.Equal(WindowSizes.All, WindowSizes.Fitting(null, (1280, 720)));
 
     [Fact]
+    public void Lists_the_sizes_of_each_ratio()
+    {
+        Assert.Equal([(1280, 800), (1920, 1200), (2560, 1600)], WindowSizes.For("16:10"));
+        Assert.Equal([(1680, 720), (2520, 1080), (3360, 1440)], WindowSizes.For("21:9"));
+        Assert.Equal([(2560, 720), (3840, 1080), (5120, 1440)], WindowSizes.For("32:9"));
+        Assert.Equal(WindowSizes.All, WindowSizes.For("auto"));
+        Assert.Equal(WindowSizes.All, WindowSizes.For("16:9"));
+        Assert.Equal(WindowSizes.All, WindowSizes.For("4:3"));
+    }
+
+    [Fact]
+    public void Keeps_a_saved_size_of_another_ratio_until_the_panel_maps_it()
+    {
+        Assert.Equal((2520, 1080), WindowSizes.Parse("2520x1080"));
+        Assert.Equal(WindowSizes.Default, WindowSizes.Parse("1920x800"));
+    }
+
+    [Fact]
+    public void Shows_the_nearest_size_of_a_ratio_when_the_saved_one_is_of_another()
+    {
+        Assert.Equal((2520, 1080), WindowSizes.Nearest("21:9", (1920, 1080)));
+        Assert.Equal((1920, 1080), WindowSizes.Nearest("16:9", (2520, 1080)));
+        Assert.Equal((1280, 720), WindowSizes.Nearest("16:9", (1280, 800)));
+        Assert.Equal((2520, 1080), WindowSizes.Nearest("21:9", (2520, 1080)));
+        Assert.Equal((3840, 1080), WindowSizes.Nearest("32:9", (1920, 1080)));
+    }
+
+    [Fact]
+    public void Offers_a_ratio_s_sizes_by_the_display()
+    {
+        Assert.Equal([(1680, 720), (2520, 1080)], WindowSizes.Fitting((2560, 1440), (1680, 720)));
+        Assert.Equal([(1680, 720)], WindowSizes.Fitting((1920, 1080), (1680, 720)));
+    }
+
+    [Fact]
+    public void Fits_a_ratio_into_the_screen_as_the_game_does()
+    {
+        Assert.Equal((1920, 823), WindowSizes.Fitted("21:9", (1920, 1080)));
+        Assert.Equal((1728, 1080), WindowSizes.Fitted("16:10", (1920, 1080)));
+        Assert.Equal((1920, 540), WindowSizes.Fitted("32:9", (1920, 1080)));
+        Assert.Equal((1920, 1080), WindowSizes.Fitted("16:9", (1920, 1200)));
+        Assert.Equal((2560, 1080), WindowSizes.Fitted("21:9", (2560, 1080)));
+        Assert.Equal((3440, 1440), WindowSizes.Fitted("21:9", (3440, 1440)));
+        Assert.Equal((1920, 1200), WindowSizes.Fitted("auto", (1920, 1200)));
+    }
+
+    [Fact]
     public void Round_trips_every_property()
     {
         using var temp = new TempDir();

@@ -2,6 +2,10 @@
 // Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root).
 #include "ui/graphics_page.h"
 
+#include "built_in_defaults.h"
+#include "game_hooks.h"
+#include "ultrawide.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -53,6 +57,13 @@ struct Setting {
 };
 
 const Setting kFrameRate = {"fm4_frame_rate", false, {}, 60, 240};
+const Setting kAspectRatio = {"fm4_aspect_ratio",
+                              true,
+                              {{"AUTO", "auto"},
+                               {"16:9", "16:9"},
+                               {"16:10", "16:10"},
+                               {"21:9", "21:9"},
+                               {"32:9", "32:9"}}};
 const Setting kVsync = {"vulkan_present_mode", true, {{"OFF", "immediate"}, {"ON", "fifo"}}};
 const Setting kDetail = {"fm4_level_of_detail",
                          true,
@@ -117,7 +128,7 @@ const Setting* const kPresetSettings[] = {
 constexpr size_t kPresetSettingCount = std::size(kPresetSettings);
 
 const Setting* const kSettings[] = {
-    &kFrameRate, &kVsync, &kScale, &kUpscaler, &kDlssPreset, &kSharpness, &kPostAa,
+    &kFrameRate, &kAspectRatio, &kVsync, &kScale, &kUpscaler, &kDlssPreset, &kSharpness, &kPostAa,
     &kShowroomMsaa, &kRaceMsaa, &kAnisotropy,
     &kSceneryShadows, &kReflectionUpdates, &kDetail, &kMirror, &kBloom, &kSoftParticles, &kCrowds,
     &kMotionBlur, &kDepthOfField, &kCarDirt};
@@ -162,6 +173,11 @@ const RowText kRows[] = {
      "Frames per second in races, menus and the showroom, from the console's 60 up to your "
      "display's refresh rate. A rate the GPU cannot hold stutters: lower it or the resolution "
      "scale."},
+    {"ASPECT RATIO", &kAspectRatio,
+     "The shape races and the other wide views are drawn in. Auto fills a wider or taller "
+     "screen: 21:9 and 32:9 show more to the sides, 16:10 more above and below. Another shape "
+     "draws them that wide or tall, with black bars where your screen differs, and gives a "
+     "window that shape. Menus that are 16:9 only fill the screen."},
     {"VSYNC", &kVsync,
      "On stops tearing on a display without G-Sync or FreeSync. With either, leave it off: "
      "on, an Nvidia GPU shows frames through the desktop, without variable refresh and at a "
@@ -573,12 +589,27 @@ void SetFsr1Sharpness() {
   rex::cvar::SetFlagByName(kReduction, std::to_string(stops));
 }
 
+// A forced ratio shapes the window too, through the SDK's window_aspect_ratio; auto and 16:9
+// leave it the built-in 16:9. A shape given as a launch option stays the player's.
+void ApplyAspectRatioToWindow() {
+  if (rex::cvar::GetFlagSource("window_aspect_ratio") == rex::cvar::Source::kCommandLine) {
+    return;
+  }
+  const std::string setting = Live(kAspectRatio.name);
+  rex::cvar::SetFlagByName(
+      "window_aspect_ratio",
+      ForcedAspectRatio(setting) ? setting : std::string(*BuiltInDefault("window_aspect_ratio")));
+}
+
 void SetLive(const Setting& setting, const std::string& value) {
   if (!rex::cvar::SetFlagByName(setting.name, value)) {
     REXLOG_ERROR("Graphics page: {} refused {}", setting.name, value);
     return;
   }
   REXLOG_INFO("Graphics page: {} = {}", setting.name, value);
+  if (&setting == &kAspectRatio) {
+    ApplyAspectRatioToWindow();
+  }
   if (&setting == &kSharpness) {
     SetFsr1Sharpness();
   }
@@ -810,6 +841,7 @@ void ApplySavedGraphicsSettings(const config::HostConfig& config) {
       REXLOG_INFO("Graphics settings: {} = {}", setting->name, *value);
     }
   }
+  ApplyAspectRatioToWindow();
   SetFsr1Sharpness();
 }
 
@@ -897,6 +929,8 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
     }
   };
   rows.push_back(std::move(fullscreen));
+
+  rows.push_back(Row("ASPECT RATIO", kAspectRatio, draft));
 
   MenuRow vsync = Row("VSYNC", kVsync, draft);
   rows.push_back(std::move(vsync));

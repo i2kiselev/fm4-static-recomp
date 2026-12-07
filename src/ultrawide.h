@@ -15,7 +15,7 @@
 
 namespace fm4_static_recomp {
 
-// fm4_ultrawide (#21): the race camera keeps its 1280x720 targets and the presenter stretches the
+// ASPECT RATIO (#21): the race camera keeps its 1280x720 targets and the presenter stretches the
 // frame over the window. Wider than 16:9 (Hor+), the camera keeps its vertical field of view and
 // its aspect grows by this factor; at most 2 (32:9, the widest supported: the wide artwork is
 // drawn for it). Taller (Vert+), the camera keeps its horizontal view and sees more above and
@@ -33,6 +33,57 @@ inline float UltrawideScale(uint32_t width, uint32_t height) {
     return 1.0f;
   }
   return std::clamp(scale, kUltrawideMinScale, kUltrawideMaxScale);
+}
+
+// fm4_aspect_ratio: a shape a player forces by name. Its scale is written out, not divided from
+// the ratio, so that it is exact.
+struct AspectRatioChoice {
+  std::string_view name;
+  float ratio;  // width / height
+  float scale;
+};
+
+inline constexpr AspectRatioChoice kAspectRatios[] = {
+    {"16:9", 16.0f / 9.0f, 1.0f}, {"16:10", 1.6f, kUltrawideMinScale},
+    {"21:9", 21.0f / 9.0f, 1.3125f}, {"32:9", 32.0f / 9.0f, kUltrawideMaxScale}};
+
+// 21:9 monitors are 21.33:9 or 21.5:9: a screen this close to the forced shape is taken as it is,
+// or it would show a sliver of a bar.
+inline constexpr float kAspectRatioSnap = 0.03f;
+
+// Null for auto or a name not known.
+inline const AspectRatioChoice* ForcedAspectRatio(std::string_view setting) {
+  for (const AspectRatioChoice& choice : kAspectRatios) {
+    if (setting == choice.name) return &choice;
+  }
+  return nullptr;
+}
+
+// The race scale of an output this size: the forced shape's, or the output's own for auto and for
+// a forced shape the output already has.
+inline float AspectScale(const AspectRatioChoice* forced, uint32_t width, uint32_t height) {
+  if (!forced) return UltrawideScale(width, height);
+  if (width && height) {
+    const float own = float(width) / float(height);
+    if (std::abs(own / forced->ratio - 1.0f) < kAspectRatioSnap) return UltrawideScale(width, height);
+  }
+  return forced->scale;
+}
+
+// The size of a picture of this ratio in an output of this size, as the presenter fits it
+// (GetGuestOutputPaintFlow, without an overscan cutoff).
+inline std::pair<uint32_t, uint32_t> FitAspectRatio(double ratio, uint32_t width, uint32_t height) {
+  if (!width || !height) return {};
+  const uint32_t x = uint32_t(std::lround(ratio * 10000.0)), y = 10000;
+  const auto rescale = [](uint64_t value, uint32_t to, uint32_t from) {
+    return uint32_t((value * to + from / 2) / from);
+  };
+  if (uint64_t(width) * y > uint64_t(height) * x) {
+    const uint32_t fitted = rescale(width, y, x);
+    return fitted > height ? std::pair{rescale(height, x, y), height} : std::pair{width, fitted};
+  }
+  const uint32_t fitted = rescale(height, x, y);
+  return fitted > width ? std::pair{width, rescale(width, y, x)} : std::pair{fitted, height};
 }
 
 // Vert+: the vertical field of view (radians) whose projection Y scale is the original's times
@@ -187,7 +238,7 @@ class WideViewSwitch {
   uint32_t ticks_without_ = 0;
 };
 
-// fm4_ultrawide's race UI: the game lays its UI out on a 1280x720 canvas (x -640..640, centre
+// A wide race view's UI: the game lays its UI out on a 1280x720 canvas (x -640..640, centre
 // origin) that the presenter squeezes back to 16:9 in the middle of the wide frame, so the wide
 // frame's edges are at +-640 * scale on the canvas. Placement maps canvas x to x' = scale * x +
 // offset for a whole UI subtree.
