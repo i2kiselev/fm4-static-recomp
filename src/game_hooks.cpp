@@ -1285,11 +1285,8 @@ namespace {
 std::optional<fm4_static_recomp::brand::Assets> g_brand_assets;
 std::filesystem::path g_brand_archive;
 std::once_flag g_brand_once;
-// Set once the allocation hook has sized a brand scene for a wide view.
 std::atomic<bool> g_brand_expanding{false};
 
-// The wide pickers' scenes, expanded the first time an adapted view loads one: a 16:9 screen
-// never does, and never pays for them.
 void EnsureBrandAssets() {
   std::call_once(g_brand_once, [] {
     const auto archive = fm4_static_recomp::hostui::UiArchive::Open(g_brand_archive);
@@ -1318,9 +1315,9 @@ void Fm4BrandAssetAllocation(PPCRegister& r31, PPCRegister& r30, PPCRegister& r3
     if (!std::equal(file.begin(), file.end(), m.name.begin(), m.name.end(), [](char a, char b) {
       return (a >= 'A' && a <= 'Z' ? a + ('a' - 'A') : a) == b;
     })) return;
-    // Scene members can load on different threads or survive a resize in the scene cache.
-    static const bool wide = g_window_aspect_scale.load(std::memory_order_relaxed) > 1.0f;
-    if (!wide) return;
+    // Cached picker members must agree even when the aspect changes between their reads.
+    static const bool wide_workshop = g_window_aspect_scale.load(std::memory_order_relaxed) > 1.0f;
+    if (i >= kWorkshopMemberStart && !wide_workshop) return;
     g_brand_expanding.store(true, std::memory_order_relaxed);
     EnsureBrandAssets();
     if (!g_brand_assets || (*g_brand_assets)[i].empty()) return;
