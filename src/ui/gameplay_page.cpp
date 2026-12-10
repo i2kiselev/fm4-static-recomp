@@ -19,7 +19,7 @@
 #include "quick_race_laps.h"
 #include "quick_restart.h"
 
-REXCVAR_DEFINE_BOOL(fm4_hide_online_items, false, "Forza Motorsport 4",
+REXCVAR_DEFINE_BOOL(fm4_hide_online_items, true, "Forza Motorsport 4",
                     "Leaves the menu items that need Xbox LIVE or the Forza servers off the "
                     "menus (COMMUNITY unless online play is on, MARKETPLACE, RIVALS, BUY TUNING SETUPS, BUY DESIGNS), from "
                     "the next time each menu is built");
@@ -160,7 +160,8 @@ struct Draft {
           config.Set(kLaps, value);
         }
       } else if (name == kHideOnlineItems || name == kMuteNarrator) {
-        if (value == "false") {
+        const std::string_view default_value = name == kHideOnlineItems ? "true" : "false";
+        if (value == default_value) {
           config.Remove(name);
         } else {
           config.Set(name, value);

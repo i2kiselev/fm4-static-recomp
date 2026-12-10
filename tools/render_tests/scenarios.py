@@ -34,7 +34,8 @@ from .images import ImageLimits, Rect
 
 BASE_ARGS = ["--fm4_skip_intro=true", "--audio_mute=true", "--fullscreen=false",
              "--window_width=1280", "--window_height=720", "--fm4_log_file_opens=true",
-             "--fm4_log_strings=true", "--fm4_hook_census=true"]
+             "--fm4_log_strings=true", "--fm4_hook_census=true",
+             "--fm4_hide_online_items=false"]  # Keep the menu layout in the reference captures.
 
 # The white Abarth's paint in each fixed view, measured on the reference captures.
 THUMBNAIL_CAR = Rect(0.12, 0.25, 0.65, 0.80)

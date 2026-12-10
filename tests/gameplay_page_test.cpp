@@ -55,7 +55,7 @@ struct Page {
 
   static void ResetFlags() {
     rex::cvar::SetFlagByName("fm4_quick_race_laps", "0");
-    rex::cvar::SetFlagByName("fm4_hide_online_items", "false");
+    rex::cvar::ResetToDefault("fm4_hide_online_items");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
     rex::cvar::SetFlagByName("fm4_fast_post_race", "off");
     rex::cvar::SetFlagByName("fm4_quick_restart", "off");
@@ -160,14 +160,14 @@ TEST_CASE("A failed gameplay save cannot change narrator playback", "[gameplay_p
 TEST_CASE("Narrator apply preserves simultaneous lap and online menu drafts", "[gameplay_page][narrator]") {
   Page page("");
   page.Step(0, NavCommand::kRight);
-  page.Step(1, NavCommand::kRight);
+  page.Step(1, NavCommand::kLeft);
   page.Step(2, NavCommand::kRight);
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.config.Get("fm4_quick_race_laps") == "1");
-  CHECK(page.config.Get("fm4_hide_online_items") == "true");
+  CHECK(page.config.Get("fm4_hide_online_items") == "false");
   CHECK(page.config.Get("fm4_mute_narrator") == "true");
   CHECK(QuickRaceLapsSetting() == 1);
-  CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
+  CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
 }
 
@@ -232,47 +232,49 @@ TEST_CASE("A saved count out of range is ignored", "[gameplay_page]") {
   CHECK(QuickRaceLapsSetting() == 0);
 }
 
-TEST_CASE("ONLINE MENU ITEMS are shown by default and HIDDEN saves and applies",
+TEST_CASE("ONLINE MENU ITEMS defaults to HIDDEN and saves SHOWN",
           "[gameplay_page]") {
   Page page("");
+  ui::ApplySavedGameplaySettings(page.config);
   CHECK(page.screen->rows()[1].label == "ONLINE MENU ITEMS");
+  REQUIRE(page.Value(1) == "HIDDEN");
+  page.Step(1, NavCommand::kLeft);
   CHECK(page.Value(1) == "SHOWN");
-  page.Step(1, NavCommand::kRight);
-  CHECK(page.Value(1) == "HIDDEN");
   CHECK(page.screen->rows()[1].unapplied());
-  CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
-  page.screen->Handle(NavCommand::kApply);
-  CHECK(page.File() == "fm4_hide_online_items = true\n");
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
-  page.Step(1, NavCommand::kAccept);
-  CHECK(page.Value(1) == "SHOWN");
   page.screen->Handle(NavCommand::kApply);
-  CHECK(page.File().find("fm4_hide_online_items") == std::string::npos);  // SHOWN is the default: its line goes
+  CHECK(page.File() == "fm4_hide_online_items = false\n");
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
+  page.Step(1, NavCommand::kAccept);
+  CHECK(page.Value(1) == "HIDDEN");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File().find("fm4_hide_online_items") == std::string::npos);
+  CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
 }
 
 TEST_CASE("A saved online items setting is applied at startup, a bad one ignored",
           "[gameplay_page]") {
   {
-    Page page("fm4_hide_online_items = true\n");
+    Page page("fm4_hide_online_items = false\n");
     ui::ApplySavedGameplaySettings(page.config);
-    CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
-    CHECK(page.Value(1) == "HIDDEN");
+    CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
+    CHECK(page.Value(1) == "SHOWN");
   }
   Page page("fm4_hide_online_items = sometimes\n");
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
+  CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
 }
 
 TEST_CASE("Leaving online menu changes unapplied keeps saved and active settings", "[gameplay_page]") {
-  Page page("");
+  Page page("fm4_hide_online_items = false\n");
+  ui::ApplySavedGameplaySettings(page.config);
   REQUIRE(page.screen->rows().size() > 1);
   REQUIRE(page.screen->rows()[1].label == "ONLINE MENU ITEMS");
   REQUIRE(page.screen->SetFocus(1));
   page.screen->Handle(NavCommand::kRight);
   CHECK(page.screen->rows()[1].value() == "HIDDEN");
   CHECK(page.screen->rows()[1].unapplied());
-  CHECK(page.File().empty());
+  CHECK(page.File() == "fm4_hide_online_items = false\n");
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
   auto reopened = ui::CreateGameplayPage(page.config);
   CHECK(reopened->rows()[1].value() == "SHOWN");
@@ -280,14 +282,14 @@ TEST_CASE("Leaving online menu changes unapplied keeps saved and active settings
 
 TEST_CASE("Online menu arrows stop at endpoints and accept cycles", "[gameplay_page]") {
   Page page("");
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(1) == "HIDDEN");
   page.Step(1, NavCommand::kLeft);
   CHECK(page.Value(1) == "SHOWN");
-  page.Step(1, NavCommand::kRight);
-  CHECK(page.Value(1) == "HIDDEN");
-  page.Step(1, NavCommand::kRight);
-  CHECK(page.Value(1) == "HIDDEN");
-  page.Step(1, NavCommand::kAccept);
+  page.Step(1, NavCommand::kLeft);
   CHECK(page.Value(1) == "SHOWN");
+  page.Step(1, NavCommand::kAccept);
+  CHECK(page.Value(1) == "HIDDEN");
 }
 
 TEST_CASE("FAST POST-RACE steps OFF, GLOBE, GLOBE + XP BARS and saves on apply", "[gameplay_page]") {
