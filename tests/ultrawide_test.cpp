@@ -922,6 +922,22 @@ TEST_CASE("The tall picker's header fills its extra height without moving the pr
   CHECK(UiPlacementMapY(UiPlacement::kRight, {191.0f, 308.0f}, 0.9f)(191.0f) == Catch::Approx(231.0f));
 }
 
+TEST_CASE("Split screen adapts the race projection and its shared pickers", "[ultrawide]") {
+  using fm4_static_recomp::FreePlayPicker;
+  using fm4_static_recomp::IsRaceAspectViewport;
+  using fm4_static_recomp::RacePickerForScene;
+  using fm4_static_recomp::kSplitScreenFlow;
+
+  CHECK(IsRaceAspectViewport(1280, 720, false));
+  CHECK(IsRaceAspectViewport(1280, 368, true));
+  CHECK_FALSE(IsRaceAspectViewport(1280, 368, false));
+  CHECK_FALSE(IsRaceAspectViewport(384, 128, true));
+  CHECK(RacePickerForScene(kSplitScreenFlow, 101, 101, 102, 104, 105, true) == FreePlayPicker::kCar);
+  CHECK(RacePickerForScene(kSplitScreenFlow, 102, 101, 102, 104, 105, true) == FreePlayPicker::kManufacturer);
+  CHECK(RacePickerForScene(kSplitScreenFlow, 104, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(RacePickerForScene(kSplitScreenFlow, 105, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+}
+
 TEST_CASE("The race view widens by the window's aspect over 16:9", "[ultrawide]") {
   CHECK(UltrawideScale(2560, 1080) == Catch::Approx(2560.0 / 1080.0 / (16.0 / 9.0)));
   CHECK(UltrawideScale(5120, 1440) == Catch::Approx(2.0));

@@ -243,6 +243,7 @@ struct AspectRatioChanges {
 std::atomic<float> g_view_aspect_scale{1.0f};
 std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
+std::atomic<bool> g_split_screen{false};
 std::atomic<uint32_t> g_showroom_control{0};
 std::atomic<uint32_t> g_showroom_background{0};
 fm4_static_recomp::PaintExitView g_paint_exit_view;
@@ -1248,14 +1249,15 @@ void Fm4DepthOfFieldOption(PPCRegister& r4) {
   }
 }
 
-// The viewport aspect helper's return (Rev 1 822B5E34): the race camera's 1280x720 view widens
-// with ASPECT RATIO, for its projection and the CPU visibility record alike. Mirrors (384x128),
+// The viewport aspect helper's return (Rev 1 822B5E34): ASPECT RATIO applies to the race
+// camera's projection and the CPU visibility record alike. Mirrors (384x128),
 // menus' and thumbnails' views come from other callers or sizes.
 void Fm4ViewportAspect(PPCContext& ctx, uint8_t* base, PPCRegister& r3, PPCRegister& f1) {
   FM4_HOOK_CENSUS();
   const uint32_t caller = uint32_t(ctx.lr);
   if ((caller != kRaceCameraAspectReturn && caller != kRaceVisibilityAspectReturn) ||
-      LoadGuestWord(base, r3.u32 + 8) != 1280 || LoadGuestWord(base, r3.u32 + 12) != 720) {
+      !fm4_static_recomp::IsRaceAspectViewport(LoadGuestWord(base, r3.u32 + 8),
+          LoadGuestWord(base, r3.u32 + 12), g_split_screen.load(std::memory_order_relaxed))) {
     return;
   }
   g_race_view_seen.store(true, std::memory_order_relaxed);
@@ -1275,7 +1277,8 @@ void Fm4RaceCameraFov(PPCRegister& r31, PPCRegister& f1) {
     return;
   }
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
-  if (LoadGuestWord(base, r31.u32 + 0x10) != 1280 || LoadGuestWord(base, r31.u32 + 0x14) != 720) {
+  if (!fm4_static_recomp::IsRaceAspectViewport(LoadGuestWord(base, r31.u32 + 0x10),
+          LoadGuestWord(base, r31.u32 + 0x14), g_split_screen.load(std::memory_order_relaxed))) {
     return;
   }
   f1.f64 = double(fm4_static_recomp::VertPlusFov(float(f1.f64), scale));
@@ -1365,7 +1368,9 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   g_replay_theater.store(flow == 24, std::memory_order_relaxed);
   static thread_local uint32_t home_scene = 0;
   static thread_local bool profile_on_stack = false;
-  const bool race_picker_flow = flow == 5 || flow == fm4_static_recomp::kTestDriveFlow;
+  const bool split_screen = flow == fm4_static_recomp::kSplitScreenFlow;
+  g_split_screen.store(split_screen, std::memory_order_relaxed);
+  const bool race_picker_flow = flow == 5 || split_screen || flow == fm4_static_recomp::kTestDriveFlow;
   if (!profile_on_stack && flow != 0 && flow != 2 && !race_picker_flow && !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
     g_career_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
