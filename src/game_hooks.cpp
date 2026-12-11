@@ -1400,6 +1400,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (flow == 15 && table == fm4_guest::kQuickUpgradeVtable) navigation_page = CareerPage::kWorkshopPicker;
     if (flow == 17 && table == fm4_guest::kRegisterCarVtable && base[candidate + 0x4C]) register_car = candidate;
     if ((flow == 16 || flow == 17) && table == fm4_guest::kLoadingCareerVtable) navigation_page = CareerPage::kRaceLoading;
+    if (flow == 17 && table == fm4_guest::kWorldTourVtable && base[candidate + 0x4C]) navigation_page = CareerPage::kWorldTour;
     if (flow == 17 && table == fm4_guest::kRaceInfoVtable) navigation_page = CareerPage::kRaceInfo;
     if (flow == 17 && table == fm4_guest::kCalendarCarCheckVtable && scene &&
         LoadGuestWord(base, scene) == fm4_guest::kWorldTourVtable) navigation_page = CareerPage::kWorldTour;
@@ -3561,7 +3562,16 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
   if (scale <= 1.0f) return;
   const auto page = g_career_event_layout.load(std::memory_order_relaxed);
   if (page == CareerPage::kWorldTour || page == CareerPage::kRaceInfo) {
-    DrawWorldTourPosterEdges(rex::system::kernel_state()->memory()->virtual_membase(), r1.u32, r27.u32, r31.u32, scale);
+    auto* const base = rex::system::kernel_state()->memory()->virtual_membase();
+    DrawWorldTourPosterEdges(base, r1.u32, r27.u32, r31.u32, scale);
+    if (page == CareerPage::kWorldTour && UiTexturePath(base, r31.u32).starts_with(
+            R"(game:\media\ui\textures\ui4\world_tour\season_event_bckgd_)")) {
+      const auto placed = FindPlacedUiElement(r27.u32, scale);
+      if (placed && placed->map.scale > 1.0f) {
+        const float height = 1.0f / placed->map.scale;
+        MapUiMatrix(base, r1.u32 + 0x130, {height, (1.0f - height) * 0.5f}, true);
+      }
+    }
   }
   const bool splash = g_splash_layout.load(std::memory_order_relaxed);
   if (!splash && !UsesCarPickerBackdrop(g_picker_layout.load(std::memory_order_relaxed)) &&
