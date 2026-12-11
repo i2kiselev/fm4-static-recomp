@@ -393,6 +393,8 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(2, 3, 101) == 0);
   CHECK(FrontendShowroomControl(5, 15, 101) == 0);
   CHECK(FrontendShowroomControl(5, 7, 101) == 101);
+  CHECK(FrontendShowroomControl(7, 7, 101) == 101);
+  CHECK(FrontendShowroomControl(7, 3, 101) == 0);
   CHECK(FrontendShowroomControl(5, 3, 101) == 0);
   CHECK(FrontendShowroomControl(10, 0, 101) == 101);
   CHECK(FrontendShowroomControl(0, 0, 101) == 0);
@@ -406,7 +408,7 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(15, 3, 101) == 0);
   CHECK(FrontendShowroomControl(11, 6, 101) == 101);
   CHECK(FrontendShowroomControl(11, 3, 101) == 0);
-  CHECK(FrontendShowroomControl(7, 7, 101) == 0);
+  CHECK(FrontendShowroomControl(8, 7, 101) == 0);
 }
 
 TEST_CASE("Paint Back projects the outgoing car until its parent replaces the view", "[ultrawide]") {
@@ -920,6 +922,65 @@ TEST_CASE("The tall picker's header fills its extra height without moving the pr
   CHECK(UiPlacementMapY(UiPlacement::kLeft, {-252.0f, -128.0f}, 0.9f, true)(-128.0f) == Catch::Approx(-168.0f));
   CHECK(UiPlacementMapY(UiPlacement::kLeft, {-325.0f, -301.0f}, 0.9f, true)(-325.0f) == Catch::Approx(-365.0f));
   CHECK(UiPlacementMapY(UiPlacement::kRight, {191.0f, 308.0f}, 0.9f)(191.0f) == Catch::Approx(231.0f));
+}
+
+TEST_CASE("Split lobby rails and native pictures keep their panel anchors", "[ultrawide]") {
+  using fm4_static_recomp::SplitScreenMenu;
+  using fm4_static_recomp::SplitScreenMenuMap;
+  using fm4_static_recomp::SplitScreenLobbyDrawMap;
+  constexpr auto shadow = R"(game:\media\ui\textures\ui4\common\title_gradient.xds)";
+  constexpr auto photo = R"(game:\media\ui\textures\ui4\track_images\alps1.xds)";
+  constexpr auto logo = R"(game:\media\ui\textures\ui4\logos\track_logos_sm\l_trk_alps.xds)";
+  constexpr auto ribbon = R"(game:\media\ui\textures\ui4\logos\mini_track_ribbons\rib_alps1.xds)";
+  for (const float scale : {1.3125f, 2.0f}) {
+    const float edge = (scale - 1) * 640;
+    for (const float y : {270.f, 310.f}) {
+      const auto rail = SplitScreenMenuMap(SplitScreenMenu::kLobby, 5, 1, -535, y, {}, scale);
+      REQUIRE(rail);
+      CHECK(rail->scale == 1);
+      CHECK(rail->offset == -edge);
+    }
+    const auto shade = SplitScreenMenuMap(SplitScreenMenu::kLobby, 5, 2, -517, 1, shadow, scale);
+    REQUIRE(shade);
+    CHECK(shade->offset == -edge);
+    CHECK(shade->scale == 1);
+    const auto description = SplitScreenMenuMap(SplitScreenMenu::kOptions, 6, 1, -268, 191, {}, scale);
+    REQUIRE(description);
+    CHECK(description->offset == edge);
+    for (const auto texture : {photo, logo, ribbon}) {
+      const auto map = SplitScreenLobbyDrawMap(texture, {{378, 576}, {-77, 26}}, scale);
+      CHECK(map(378) == Catch::Approx(378 + edge));
+      CHECK(map(576) - map(378) == Catch::Approx(198));
+    }
+    const auto border = SplitScreenLobbyDrawMap({}, {{378, 576}, {-78, -77}}, scale);
+    CHECK(border.offset == edge);
+    const auto row = SplitScreenLobbyDrawMap({}, {{-281, 377}, {-78.5f, -77.5f}}, scale);
+    CHECK(row(-281) == Catch::Approx(-281 - edge));
+    CHECK(row(377) == Catch::Approx(377 + edge));
+  }
+  for (const float scale : {0.9f, 1.f}) {
+    CHECK_FALSE(SplitScreenMenuMap(SplitScreenMenu::kLobby, 5, 1, -535, 270, {}, scale));
+    CHECK(SplitScreenLobbyDrawMap(photo, {{378, 576}, {-77, 26}}, scale).identity());
+  }
+  CHECK_FALSE(SplitScreenMenuMap(SplitScreenMenu::kOptions, 5, 2, -517, 1, shadow, 2));
+  CHECK_FALSE(SplitScreenMenuMap(SplitScreenMenu::kLobby, 5, 2, -517, 1, {}, 2));
+  CHECK_FALSE(SplitScreenMenuMap(SplitScreenMenu::kNone, 5, 1, -535, 270, {}, 2));
+  CHECK(SplitScreenLobbyDrawMap(photo, {{-171, -72}, {-77, 26}}, 2).identity());
+  CHECK(SplitScreenLobbyDrawMap("other", {{378, 576}, {-77, 26}}, 2).identity());
+  CHECK(SplitScreenLobbyDrawMap(photo, {{-281, 377}, {-78.5f, -77.5f}}, 2).identity());
+  CHECK(SplitScreenLobbyDrawMap({}, {{-281, 377}, {-400, -399}}, 2).identity());
+  CHECK(SplitScreenLobbyDrawMap({}, {{378, 576}, {100, 101}}, 2).identity());
+}
+
+TEST_CASE("Split menus adapt only initialized split-screen scenes", "[ultrawide]") {
+  using fm4_static_recomp::SplitScreenMenu;
+  using fm4_static_recomp::SplitScreenMenuForScene;
+  constexpr auto flow = fm4_static_recomp::kSplitScreenFlow;
+  CHECK(SplitScreenMenuForScene(flow, 101, 101, 102, true) == SplitScreenMenu::kLobby);
+  CHECK(SplitScreenMenuForScene(flow, 102, 101, 102, true) == SplitScreenMenu::kOptions);
+  CHECK(SplitScreenMenuForScene(flow, 103, 101, 102, true) == SplitScreenMenu::kNone);
+  CHECK(SplitScreenMenuForScene(flow, 101, 101, 102, false) == SplitScreenMenu::kNone);
+  CHECK(SplitScreenMenuForScene(5, 101, 101, 102, true) == SplitScreenMenu::kNone);
 }
 
 TEST_CASE("Split screen adapts the race projection and its shared pickers", "[ultrawide]") {

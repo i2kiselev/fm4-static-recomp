@@ -244,6 +244,8 @@ std::atomic<float> g_view_aspect_scale{1.0f};
 std::atomic<float> g_race_aspect_scale{1.0f};
 std::atomic<bool> g_race_view_seen{false};
 std::atomic<bool> g_split_screen{false};
+using fm4_static_recomp::SplitScreenMenu;
+std::atomic<SplitScreenMenu> g_split_menu{SplitScreenMenu::kNone};
 std::atomic<uint32_t> g_showroom_control{0};
 std::atomic<uint32_t> g_showroom_background{0};
 fm4_static_recomp::PaintExitView g_paint_exit_view;
@@ -931,7 +933,8 @@ void UpdateUltrawide() {
   const bool career_event = career_page != CareerPage::kNone && window_scale > 1.0f;
   // Replay Theater drops the Profile scene before the first replay camera submits a view.
   const bool replay_theater = window_scale > 1.0f && g_replay_theater.load(std::memory_order_relaxed);
-  const float requested = on && (replay_theater || career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide())
+  const bool split_menu = g_split_menu.load(std::memory_order_relaxed) != SplitScreenMenu::kNone;
+  const float requested = on && (replay_theater || career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide() || split_menu)
                               ? window_scale : 1.0f;
   g_career_event_layout.store(on && career_event ? career_page : CareerPage::kNone, std::memory_order_relaxed);
   g_splash_layout.store(on && splash, std::memory_order_relaxed);
@@ -968,7 +971,7 @@ void UpdateUltrawide() {
                 : picker == FreePlayPicker::kAutovista ? "Autovista car picker"
                 : picker == FreePlayPicker::kCar ? "Free Play car picker"
                 : picker == FreePlayPicker::kManufacturer ? "Free Play manufacturer picker"
-                : picker == FreePlayPicker::kTrack ? "track picker" : "race view",
+                : picker == FreePlayPicker::kTrack ? "track picker" : split_menu ? "split-screen menu" : "race view",
                 scale);
   }
   applied = scale;
@@ -1370,6 +1373,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   static thread_local bool profile_on_stack = false;
   const bool split_screen = flow == fm4_static_recomp::kSplitScreenFlow;
   g_split_screen.store(split_screen, std::memory_order_relaxed);
+  if (!split_screen) g_split_menu.store(SplitScreenMenu::kNone, std::memory_order_relaxed);
   const bool race_picker_flow = flow == 5 || split_screen || flow == fm4_static_recomp::kTestDriveFlow;
   if (!profile_on_stack && flow != 0 && flow != 2 && !race_picker_flow && !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
@@ -1410,6 +1414,12 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     scene = candidate;
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kSplashSceneVtable) splash = true;
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kMyProfileSceneVtable) profile = candidate;
+  }
+  if (split_screen) {
+    g_split_menu.store(scene ? fm4_static_recomp::SplitScreenMenuForScene(flow, LoadGuestWord(base, scene),
+        fm4_guest::kSplitLobbyVtable, fm4_guest::kSplitOptionsVtable, base[scene + 0x4C] != 0) : SplitScreenMenu::kNone,
+        std::memory_order_relaxed);
+    if (splash) g_splash_seen.store(true, std::memory_order_relaxed);
   }
   // Keep the underlying page across modal dialogs and presents without a guest scene update.
   g_career_navigation.store(navigation_page, std::memory_order_relaxed);
@@ -1463,7 +1473,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     const uint32_t table = LoadGuestWord(base, scene);
     const bool initialized = base[scene + 0x4C] != 0;
     const auto picker = race_picker_flow ? fm4_static_recomp::RacePickerForScene(
-        flow, table, fm4_guest::kCarPickerSceneVtable, fm4_guest::kManufacturerPickerSceneVtable,
+        flow, table, split_screen ? fm4_guest::kLobbyCarSelectVtable : fm4_guest::kCarPickerSceneVtable,
+        fm4_guest::kManufacturerPickerSceneVtable,
         fm4_guest::kTrackPickerSceneVtable, fm4_guest::kEnvironmentPickerSceneVtable, initialized)
         : (flow == 16 || flow == 17) ? fm4_static_recomp::EventPickerForScene(
             flow, table, fm4_guest::kCareerRaceSelectVtable, fm4_guest::kRegisterCarVtable, initialized)
@@ -3364,6 +3375,15 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       }
     }
   }
+  if (!vertical) {
+    const auto map = fm4_static_recomp::SplitScreenMenuMap(g_split_menu.load(std::memory_order_relaxed),
+        depth, kind, LoadGuestFloat(base, node + 0x6C), LoadGuestFloat(base, node + 0x70),
+        quad ? UiElementTexturePath(base, LoadGuestWord(base, node)) : std::string_view{}, scale);
+    if (map) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
+    }
+  }
   // The saved-item mask already covers 32:9. A second stretch widens the hole over the selected tile.
   if (!vertical && quad && depth == 5 && std::abs(LoadGuestFloat(base, node + 0x74) - 25) < 0.5f) {
     const auto box = QuadBox(base, node);
@@ -3585,12 +3605,19 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
 }
 
 void Fm4SplashRailDraw(PPCRegister& r27, PPCRegister& r4, PPCRegister& r6, PPCRegister& r8, PPCRegister& r10) {
-  if (!g_splash_layout.load(std::memory_order_relaxed)) return;
-  const float y = std::bit_cast<float>(uint32_t(r10.u64));
-  if (std::abs(y + 238.0f) >= 2.0f) return;
+  const bool lobby = g_split_menu.load(std::memory_order_relaxed) == SplitScreenMenu::kLobby;
+  const bool splash = g_splash_layout.load(std::memory_order_relaxed);
+  if (!lobby && !splash) return;
+  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
-  const auto map = fm4_static_recomp::SplashRailDrawMap(ElementBox(base, r27.u32, r27.u32 + 0x10),
-                                                        g_view_aspect_scale.load(std::memory_order_relaxed));
+  const auto box = ElementBox(base, r27.u32, r27.u32 + 0x10);
+  fm4_static_recomp::XMap map;
+  if (lobby) {
+    // The lobby overwrites these draw packets after Anark has placed their nodes.
+    map = fm4_static_recomp::SplitScreenLobbyDrawMap(UiElementTexturePath(base, r27.u32), box, scale);
+  } else if (splash && std::abs(std::bit_cast<float>(uint32_t(r10.u64)) + 238.0f) < 2.0f) {
+    map = fm4_static_recomp::SplashRailDrawMap(box, scale);
+  }
   if (map.identity()) return;
   // Only the upload's by-value X components change: the guest measures its original rail on the next layout.
   const auto map_x = [&](PPCRegister& xy, float offset) {

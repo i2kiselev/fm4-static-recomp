@@ -97,7 +97,7 @@ inline float VertPlusFov(float fov, float scale) {
 
 inline constexpr uint32_t FrontendShowroomControl(uint32_t flow, uint32_t background_mode,
                                                   uint32_t control) {
-  return ((flow == 2 && background_mode == 15) || (flow == 5 && background_mode == 7) ||
+  return ((flow == 2 && background_mode == 15) || ((flow == 5 || flow == 7) && background_mode == 7) ||
           (flow == 10 && background_mode == 0) || (flow == 11 && background_mode == 6) ||
           (flow == 12 && (background_mode == 9 || background_mode == 10)) ||
           (flow == 13 && background_mode == 0) || (flow == 14 && background_mode == 1)) ? control : 0;
@@ -115,6 +115,16 @@ inline constexpr bool PickerCarouselWide(FreePlayPicker picker, float scale, boo
 
 inline constexpr uint32_t kSplitScreenFlow = 7;
 inline constexpr uint32_t kTestDriveFlow = 22;
+
+enum class SplitScreenMenu { kNone, kLobby, kOptions };
+
+inline constexpr SplitScreenMenu SplitScreenMenuForScene(uint32_t flow, uint32_t table,
+    uint32_t lobby, uint32_t options, bool initialized) {
+  if (flow != kSplitScreenFlow || !initialized) return SplitScreenMenu::kNone;
+  if (table == lobby) return SplitScreenMenu::kLobby;
+  if (table == options) return SplitScreenMenu::kOptions;
+  return SplitScreenMenu::kNone;
+}
 
 inline constexpr bool IsRaceAspectViewport(uint32_t width, uint32_t height, bool split_screen) {
   // The split-screen projection includes eight rows beyond each visible half.
@@ -636,6 +646,38 @@ inline bool IsWorldTourTitleRail(uint32_t depth, float y, float parent_x, float 
 inline bool IsWorldTourMapFade(const UiBox& box) {
   return std::abs(box.x.lo + 642) < 0.25f && std::abs(box.x.hi - 642) < 0.25f &&
          std::abs(box.y.lo + 362) < 0.25f && std::abs(box.y.hi - 362) < 0.25f;
+}
+
+inline std::optional<XMap> SplitScreenMenuMap(SplitScreenMenu menu, uint32_t depth, uint8_t kind,
+    float x, float y, std::string_view texture, float scale) {
+  if (scale <= 1) return {};
+  const auto at = [](float a, float b) { return std::abs(a - b) < 0.25f; };
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (menu == SplitScreenMenu::kLobby) {
+    if (kind == 1 && ((depth == 4 && at(x, -640) && at(y, 360)) ||
+                     (at(x, -535) && ((depth == 4 && at(y, 310)) || depth == 5)))) return XMap{1, -edge};
+    if (kind == 1 && depth == 4 && at(x, 380) && at(y, 147)) return XMap{1, edge};
+    if ((kind == 2 || kind == 9) && depth == 5 && at(x, -517) && at(y, 1) &&
+        texture == R"(game:\media\ui\textures\ui4\common\title_gradient.xds)") return XMap{1, -edge};
+  }
+  if (menu == SplitScreenMenu::kOptions && kind == 1 && depth == 6 && at(x, -268) && at(y, 191))
+    return XMap{1, edge};
+  return {};
+}
+
+inline XMap SplitScreenLobbyDrawMap(std::string_view texture, const UiBox& box, float scale) {
+  if (scale <= 1 || box.empty()) return {};
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (box.x.lo >= 377 && box.x.hi <= 640 &&
+      (texture.starts_with(R"(game:\media\ui\textures\ui4\track_images\)") ||
+       texture.starts_with(R"(game:\media\ui\textures\ui4\logos\track_logos_sm\)") ||
+       texture.starts_with(R"(game:\media\ui\textures\ui4\logos\mini_track_ribbons\)"))) return {1, edge};
+  if (!texture.empty()) return {};
+  if (std::abs(box.x.lo - 378) < 0.25f && std::abs(box.x.hi - 576) < 0.25f &&
+      box.y.lo >= -82 && box.y.hi <= 30) return {1, edge};
+  if (box.x.lo >= -282 && box.x.lo <= -270 && box.x.hi >= 373 && box.x.hi <= 378 &&
+      box.y.lo >= -293 && box.y.hi <= 267) return ProfileRowSpan(box.x, -edge, edge);
+  return {};
 }
 
 inline std::optional<XMap> WorldTourSetupMap(std::string_view texture, const UiBox& box, float scale) {

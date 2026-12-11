@@ -426,3 +426,10 @@ image = "rev1"
 0x82E025C0 = { at = 0x82E02740, references = 4 }
 # kYesNoSound: data, 21 references in identical functions
 0x82E025D4 = { at = 0x82E02754, references = 22 }
+
+# kSplitLobbyVtable: data, constructor reference in identical function
+0x8204659C = { at = 0x82046BD4, references = 1 }
+# kSplitOptionsVtable: data, two references in identical functions
+0x820458C4 = { at = 0x82045F04, references = 2 }
+# kLobbyCarSelectVtable: data, constructor reference in identical function
+0x8203953C = { at = 0x82039ACC, references = 1 }
