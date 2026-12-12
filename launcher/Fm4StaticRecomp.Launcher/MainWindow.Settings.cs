@@ -68,6 +68,7 @@ public partial class MainWindow
             _graphicsProblem = $"The graphics settings list could not be read: {error.Message}";
         }
         var settings = host.Settings;
+        settings.RefreshSkipTitleScreen();
         (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language) =
             (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs, settings.Language);
         _skipTitleScreen = settings.SkipTitleScreen;
@@ -251,7 +252,8 @@ public partial class MainWindow
             alwaysHelp: true));
         SettingsBody.Children.Add(Option("SKIP INTRO VIDEOS", "The game starts at its title screen.", _skipIntro, v => _skipIntro = v));
         SettingsBody.Children.Add(Option("START ON THE MAIN MENU",
-            "The game starts at its main menu instead of the title screen, and Back there is EXIT TO DESKTOP.", _skipTitleScreen,
+            "The game starts at its main menu instead of the title screen, and Back there is EXIT TO DESKTOP. "
+            + "Shared with PC OPTIONS → GAMEPLAY; applies at the next start.", _skipTitleScreen,
             v => _skipTitleScreen = v));
         SettingsBody.Children.Add(Option("CONTROLLER VIBRATION",
             "Controller rumble for impacts, road bumps and engine revs. Off turns all vibration off; VIBRATION STRENGTH "

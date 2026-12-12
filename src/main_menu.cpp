@@ -23,7 +23,8 @@
 
 REXCVAR_DEFINE_BOOL(fm4_skip_title_screen, false, "Forza Motorsport 4",
                     "Passes the title screen (\"Press A to start the game\") on its own, and makes the main "
-                    "menu's Back ask to exit to the desktop; off keeps the game's own front end");
+                    "menu's Back ask to exit to the desktop; off keeps the game's own front end. "
+                    "The GAMEPLAY setting saves the choice for the next start");
 
 namespace fm4_static_recomp::main_menu {
 namespace {

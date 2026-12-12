@@ -304,4 +304,73 @@ public class LauncherSettingsTests
         settings.Save();
         Assert.StartsWith("future_key = 3\n", File.ReadAllText(path));
     }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_legacy_title_preference_is_preserved_and_migrated_before_play(bool enabled)
+    {
+        using var temp = new TempDir();
+        var path = Path.Combine(temp.Path, "launcher.toml");
+        File.WriteAllText(path, $"skip_title_screen = {enabled.ToString().ToLowerInvariant()}\n");
+        var settings = LauncherSettings.Load(path);
+        Assert.Equal(enabled, settings.SkipTitleScreen);
+        settings.SaveSkipTitleScreen();
+        var gameplay = TomlFile.Load(Path.Combine(temp.Path, "gameplay.toml"));
+        Assert.Equal(enabled ? "true" : null, gameplay.Get("fm4_skip_title_screen"));
+        Assert.Equal(enabled, LauncherSettings.Load(path).SkipTitleScreen);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Shared_title_preference_wins_over_the_legacy_switch(bool enabled)
+    {
+        using var temp = new TempDir();
+        var path = Path.Combine(temp.Path, "launcher.toml");
+        File.WriteAllText(path, $"skip_title_screen = {(!enabled).ToString().ToLowerInvariant()}\n");
+        File.WriteAllText(Path.Combine(temp.Path, "gameplay.toml"), $"fm4_skip_title_screen = {enabled.ToString().ToLowerInvariant()}\n");
+        Assert.Equal(enabled, LauncherSettings.Load(path).SkipTitleScreen);
+    }
+
+    [Fact]
+    public void Game_changes_refresh_in_both_directions_and_survive_unrelated_launcher_saves()
+    {
+        using var temp = new TempDir();
+        var path = Path.Combine(temp.Path, "launcher.toml");
+        var gameplayPath = Path.Combine(temp.Path, "gameplay.toml");
+        var settings = LauncherSettings.Load(path);
+        settings.SkipTitleScreen = true;
+        settings.Save();
+        Assert.Equal("true", TomlFile.Load(gameplayPath).Get("fm4_skip_title_screen"));
+        File.WriteAllText(gameplayPath, "fm4_skip_title_screen = false\nfm4_quick_race_laps = 12\n");
+        settings.ShowFps = true;
+        settings.Save();
+        Assert.False(settings.SkipTitleScreen);
+        Assert.Equal("false", TomlFile.Load(gameplayPath).Get("fm4_skip_title_screen"));
+        Assert.Equal("12", TomlFile.Load(gameplayPath).Get("fm4_quick_race_laps"));
+        File.WriteAllText(gameplayPath, "fm4_skip_title_screen = true\nfm4_quick_race_laps = 12\n");
+        settings.RefreshSkipTitleScreen();
+        Assert.True(settings.SkipTitleScreen);
+        settings.SkipTitleScreen = false;
+        settings.Save();
+        Assert.Equal("false", TomlFile.Load(gameplayPath).Get("fm4_skip_title_screen"));
+        Assert.Equal("12", TomlFile.Load(gameplayPath).Get("fm4_quick_race_laps"));
+        Assert.False(LauncherSettings.Load(path).SkipTitleScreen);
+    }
+
+    [Fact]
+    public void A_title_launch_override_is_not_written_to_the_shared_preference()
+    {
+        using var temp = new TempDir();
+        var path = Path.Combine(temp.Path, "launcher.toml");
+        var settings = LauncherSettings.Load(path);
+        settings.SkipTitleScreen = true;
+        settings.CommandLineOptions = "--fm4_skip_title_screen=false";
+        settings.Save();
+        Assert.Equal("true", TomlFile.Load(Path.Combine(temp.Path, "gameplay.toml")).Get("fm4_skip_title_screen"));
+        Assert.True(LauncherSettings.Load(path).SkipTitleScreen);
+        settings.CommandLineOptions = "";
+        settings.Save();
+        Assert.True(LauncherSettings.Load(path).SkipTitleScreen);
+    }
 }

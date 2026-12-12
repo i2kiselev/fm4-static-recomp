@@ -9,6 +9,8 @@ public sealed class LauncherSettings
     public const int MaximumVibrationStrength = 200;
     private readonly string _path;
     private readonly TomlFile _file;
+    private bool _savedSkipTitleScreen;
+    private string GameplayPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_path))!, "gameplay.toml");
 
     private LauncherSettings(string path)
     {
@@ -19,6 +21,7 @@ public sealed class LauncherSettings
         PreviousVersion = _file.Get("previous_version");
         SkipIntro = _file.Get("skip_intro") != "false";
         SkipTitleScreen = _file.Get("skip_title_screen") == "true";
+        RefreshSkipTitleScreen();
         ShowFps = _file.Get("show_fps") == "true";
         ControllerVibration = _file.Get("controller_vibration") != "false";
         AudioPopFix = _file.Get("audio_pop_fix") != "false";
@@ -73,8 +76,29 @@ public sealed class LauncherSettings
 
     public static LauncherSettings Load(string path) => new(path);
 
+    public void RefreshSkipTitleScreen()
+    {
+        if (TomlFile.Load(GameplayPath).Get("fm4_skip_title_screen") is var value && value is "true" or "false")
+            SkipTitleScreen = value == "true";
+        _savedSkipTitleScreen = SkipTitleScreen;
+    }
+
+    public void SaveSkipTitleScreen()
+    {
+        var gameplay = TomlFile.Load(GameplayPath);
+        if (SkipTitleScreen != _savedSkipTitleScreen ||
+            (gameplay.Get("fm4_skip_title_screen") is not ("true" or "false") && SkipTitleScreen))
+        {
+            gameplay.Set("fm4_skip_title_screen", SkipTitleScreen ? "true" : "false", quoted: false);
+            gameplay.Save(GameplayPath);
+            _savedSkipTitleScreen = SkipTitleScreen;
+        }
+        else RefreshSkipTitleScreen();
+    }
+
     public void Save()
     {
+        SaveSkipTitleScreen();
         void Text(string key, string? value)
         {
             if (value is null) _file.Remove(key);

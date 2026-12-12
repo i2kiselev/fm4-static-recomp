@@ -7,6 +7,19 @@ Open PC OPTIONS (**F6**, **BACK + START** held together on a controller, or Play
 Profile → Options → PC OPTIONS) and press **RB** (the menu's RB key on the keyboard, **E** by
 default) until **GAMEPLAY** is shown; **LB** goes back, and clicking a tab's name works too.
 
+## Start on the main menu
+
+**START ON THE MAIN MENU** is off by default. Turn it **ON** and select **SAVE & APPLY**
+to pass the title screen automatically on the next start. Your profile and career load as
+if you had pressed A. The main menu's Back then asks to exit to the desktop
+([Controls](controls.md#the-main-menu)). Turn it **OFF** to restore the title screen next time.
+The current session keeps its existing Back and exit controls.
+
+This choice is shared with **SETTINGS → START ON THE MAIN MENU** in the launcher and saved
+in `config\gameplay.toml`. A change in the game appears in the launcher after exit.
+An explicit `--fm4_skip_title_screen=true` or `--fm4_skip_title_screen=false` in COMMAND-LINE
+OPTIONS changes only that launch; the GAMEPLAY row still shows the saved choice for the next start.
+
 ## Online menu items
 
 Some menu items need Xbox LIVE or the Forza servers, so here they only say the service is

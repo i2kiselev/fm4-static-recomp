@@ -536,4 +536,26 @@ public class LaunchArgumentsTests
                 "--fm4_skip_intro=true", "--fm4_write_wheel_schema=w.json"],
             LaunchArguments.ForWheelSchema(layout, "w.json"));
     }
+    [Theory]
+    [InlineData("0.3.3", false)]
+    [InlineData("0.4.0", true)]
+    public void Shared_title_changes_are_used_on_the_next_play_and_overrides_remain_temporary(string version, bool supported)
+    {
+        var (layout, profile, settings, temp) = Setup();
+        using var _ = temp;
+        settings.SkipTitleScreen = true;
+        settings.SaveSkipTitleScreen();
+        Assert.Equal(supported, LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform())
+            .Contains("--fm4_skip_title_screen=true"));
+        settings.CommandLineOptions = "--fm4_skip_title_screen=false";
+        Assert.Equal(["--fm4_skip_title_screen=false"], LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform())
+            .Where(a => a.StartsWith("--fm4_skip_title_screen")));
+        Assert.Equal("true", TomlFile.Load(Path.Combine(layout.Config, "gameplay.toml")).Get("fm4_skip_title_screen"));
+        settings.CommandLineOptions = "";
+        File.WriteAllText(Path.Combine(layout.Config, "gameplay.toml"), "fm4_skip_title_screen = false\n");
+        settings.SaveSkipTitleScreen();
+        Assert.False(settings.SkipTitleScreen);
+        Assert.DoesNotContain(LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform()),
+            a => a.StartsWith("--fm4_skip_title_screen"));
+    }
 }

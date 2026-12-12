@@ -18,6 +18,8 @@
 #include "ui/gameplay_page.h"
 #include "ui/hostui/menu.h"
 
+REXCVAR_DEFINE_BOOL(fm4_skip_title_screen, false, "Forza Motorsport 4", "Test stand-in");
+
 namespace {
 
 namespace config = fm4_static_recomp::config;
@@ -56,6 +58,7 @@ struct Page {
   static void ResetFlags() {
     rex::cvar::SetFlagByName("fm4_quick_race_laps", "0");
     rex::cvar::ResetToDefault("fm4_hide_online_items");
+    rex::cvar::ResetToDefault("fm4_skip_title_screen");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
     rex::cvar::SetFlagByName("fm4_fast_post_race", "off");
     rex::cvar::SetFlagByName("fm4_quick_restart", "off");
@@ -85,7 +88,7 @@ struct Page {
 
 TEST_CASE("Narrator changes are drafted until apply and ON removes the saved mute", "[gameplay_page][narrator]") {
   Page page("");
-  REQUIRE(page.screen->rows().size() == 8);
+  REQUIRE(page.screen->rows().size() == 9);
   CHECK(page.screen->rows()[2].label == "WORLD TOUR NARRATOR");
   CHECK(page.Value(2) == "ON");
   page.Step(2, NavCommand::kRight);
@@ -550,4 +553,137 @@ TEST_CASE("QUICK RESTART rows: the arrows stop at the ends and accept cycles", "
   CHECK(ConfiguredQuickRestartButton() == 0x0008);
   CHECK_FALSE(QuickRestartTap());
   CHECK(ConfiguredAutoRestart() == AutoRestart::kOff);
+}
+
+TEST_CASE("START ON THE MAIN MENU drafts and saves for the next start", "[gameplay_page][skip_title]") {
+  Page page("");
+  REQUIRE(page.screen->rows()[8].label == "START ON THE MAIN MENU");
+  CHECK(page.Value(8) == "OFF");
+  page.Step(8, NavCommand::kLeft);
+  CHECK_FALSE(page.screen->rows()[8].unapplied());
+  page.Step(8, NavCommand::kAccept);
+  CHECK(page.Value(8) == "ON");
+  CHECK(page.File().empty());
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
+  page.Step(8, NavCommand::kRight);
+  CHECK(page.Value(8) == "ON");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_skip_title_screen = true\n");
+  CHECK_FALSE(page.screen->rows()[8].unapplied());
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
+  auto reopened = ui::CreateGameplayPage(page.config);
+  CHECK(reopened->rows()[8].value() == "ON");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "true");
+  page.Step(8, NavCommand::kAccept);
+  CHECK(page.Value(8) == "OFF");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_skip_title_screen = false\n");
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "true");
+  rex::cvar::ResetToDefault("fm4_skip_title_screen");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
+}
+
+TEST_CASE("The title launch override never replaces the saved preference", "[gameplay_page][skip_title]") {
+  Page page("fm4_skip_title_screen = true\n");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_skip_title_screen", "false"));
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
+  CHECK(page.Value(8) == "ON");
+  CHECK_FALSE(page.screen->rows()[8].badge().empty());
+  page.Step(8, NavCommand::kLeft);
+  page.Step(8, NavCommand::kRight);
+  CHECK_FALSE(page.screen->rows()[8].unapplied());
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_skip_title_screen = true\n");
+  rex::cvar::ResetToDefault("fm4_skip_title_screen");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "true");
+}
+
+TEST_CASE("An unsaved title launch override can be saved for future starts", "[gameplay_page][skip_title]") {
+  Page page("");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_skip_title_screen", "true"));
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(page.Value(8) == "OFF");
+  page.Step(8, NavCommand::kAccept);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.File() == "fm4_skip_title_screen = true\n");
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "true");
+}
+
+TEST_CASE("Title preference discards and ignores malformed saved values", "[gameplay_page][skip_title]") {
+  Page page("fm4_skip_title_screen = maybe\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(page.Value(8) == "OFF");
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
+  page.Step(8, NavCommand::kLeft);
+  CHECK_FALSE(page.screen->rows()[8].unapplied());
+  page.Step(8, NavCommand::kRight);
+  CHECK(page.Value(8) == "ON");
+  auto reopened = ui::CreateGameplayPage(page.config);
+  CHECK(reopened->rows()[8].value() == "OFF");
+  CHECK(page.File() == "fm4_skip_title_screen = maybe\n");
+}
+
+TEST_CASE("A failed title preference save preserves the saved config and a retryable draft", "[gameplay_page][skip_title]") {
+  const std::string original = "fm4_skip_title_screen = false\nfm4_quick_race_laps = 12\n";
+  Page page(original);
+  ui::ApplySavedGameplaySettings(page.config);
+  page.Step(8, NavCommand::kRight);
+  page.Step(2, NavCommand::kRight);
+  auto temporary = page.path;
+  temporary += ".tmp";
+  REQUIRE(std::filesystem::create_directory(temporary));
+  std::ofstream(temporary / "block") << "block";
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.screen->status().warning);
+  CHECK(page.screen->rows()[8].unapplied());
+  CHECK(page.screen->rows()[2].unapplied());
+  CHECK(page.config.Get("fm4_skip_title_screen") == "false");
+  CHECK_FALSE(page.config.Get("fm4_mute_narrator"));
+  CHECK(page.config.Get("fm4_quick_race_laps") == "12");
+  CHECK_FALSE(page.config.dirty());
+  CHECK(page.File() == original);
+  CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  REQUIRE(std::filesystem::remove(temporary / "block"));
+  REQUIRE(std::filesystem::remove(temporary));
+
+  SECTION("Discard and reopen keeps the last saved preference") {
+    CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
+    CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+    page.screen = ui::CreateGameplayPage(page.config);
+    CHECK(page.Value(8) == "OFF");
+    CHECK(page.Value(2) == "ON");
+    CHECK_FALSE(page.screen->rows()[8].unapplied());
+    CHECK(page.File() == original);
+    page.Step(0, NavCommand::kRight);
+    page.screen->Handle(NavCommand::kApply);
+    CHECK(page.config.Get("fm4_quick_race_laps") == "13");
+    CHECK(page.config.Get("fm4_skip_title_screen") == "false");
+    CHECK_FALSE(page.config.Get("fm4_mute_narrator"));
+    CHECK(page.File() == "fm4_skip_title_screen = false\nfm4_quick_race_laps = 13\n");
+  }
+
+  SECTION("Retry saves the retained draft after the write problem is removed") {
+    page.screen->Handle(NavCommand::kApply);
+    CHECK_FALSE(page.screen->status().warning);
+    CHECK_FALSE(page.screen->rows()[8].unapplied());
+    CHECK_FALSE(page.screen->rows()[2].unapplied());
+    CHECK_FALSE(page.config.dirty());
+    CHECK(page.config.Get("fm4_skip_title_screen") == "true");
+    CHECK(page.config.Get("fm4_mute_narrator") == "true");
+    CHECK(page.config.Get("fm4_quick_race_laps") == "12");
+    CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
+    CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+    config::HostConfig saved(page.path);
+    REQUIRE(saved.Load());
+    CHECK(saved.Get("fm4_skip_title_screen") == "true");
+    CHECK(saved.Get("fm4_mute_narrator") == "true");
+    auto reopened = ui::CreateGameplayPage(saved);
+    CHECK(reopened->rows()[8].value() == "ON");
+    CHECK_FALSE(reopened->rows()[8].unapplied());
+  }
 }

@@ -28,6 +28,7 @@ public sealed class GameSession(LauncherHost host)
                 host.Profiles.EnsureContentLink(profile);
                 PlayPreparation.BackupIfNeeded(profile, version, host.Profiles, host.Layout, host.Platform);
             });
+            host.Settings.SaveSkipTitleScreen();
             Directory.CreateDirectory(host.Layout.Logs);
             var start = new ProcessStartInfo(host.Layout.GameExecutable(version))
             {
@@ -40,6 +41,7 @@ public sealed class GameSession(LauncherHost host)
             using var process = Process.Start(start)!;
             ProcessId = process.Id;
             await process.WaitForExitAsync();
+            host.Settings.RefreshSkipTitleScreen();
             return process.ExitCode;
         }
         finally

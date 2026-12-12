@@ -44,6 +44,7 @@ constexpr const char* kLaps = "fm4_quick_race_laps";
 constexpr const char* kHideOnlineItems = "fm4_hide_online_items";
 constexpr const char* kMuteNarrator = "fm4_mute_narrator";
 constexpr const char* kFastPostRace = "fm4_fast_post_race";
+constexpr const char* kSkipTitle = "fm4_skip_title_screen";
 
 // FAST POST-RACE's values, in the order the row steps through them, and their labels.
 constexpr std::pair<std::string_view, std::string_view> kFastPostRaceValues[] = {
@@ -121,14 +122,24 @@ struct Draft {
   bool applied = false;
   bool save_failed = false;
 
+  std::string SavedValue(const char* name) const {
+    if (name == kSkipTitle) {
+      if (const auto saved = config.Get(kSkipTitle); saved && (*saved == "true" || *saved == "false")) {
+        return *saved;
+      }
+      return "false";
+    }
+    return CurrentValue(name);
+  }
+
   std::string Value(const char* name) const {
     const auto found = pending.find(name);
-    return found != pending.end() ? found->second : CurrentValue(name);
+    return found != pending.end() ? found->second : SavedValue(name);
   }
 
   void Change(const char* name, std::string value) {
     if (value == Value(name)) return;
-    if (value == CurrentValue(name)) {
+    if (value == SavedValue(name)) {
       pending.erase(name);
     } else {
       pending[name] = std::move(value);
@@ -152,41 +163,46 @@ struct Draft {
     if (pending.empty()) {
       return;
     }
+    auto updated = config;
     for (const auto& [name, value] : pending) {
       if (name == kLaps) {
         if (value == "0") {
-          config.Remove(kLaps);
+          updated.Remove(kLaps);
         } else {
-          config.Set(kLaps, value);
+          updated.Set(kLaps, value);
         }
+      } else if (name == kSkipTitle) {
+        updated.Set(name, value);
       } else if (name == kHideOnlineItems || name == kMuteNarrator) {
         const std::string_view default_value = name == kHideOnlineItems ? "true" : "false";
         if (value == default_value) {
-          config.Remove(name);
+          updated.Remove(name);
         } else {
-          config.Set(name, value);
+          updated.Set(name, value);
         }
       } else if (name == kFastPostRace) {
         if (value == "off") {
-          config.Remove(kFastPostRace);
+          updated.Remove(kFastPostRace);
         } else {
-          config.Set(kFastPostRace, value);
+          updated.Set(kFastPostRace, value);
         }
       } else if (name == kQuickRestart) {
-        config.Set(kQuickRestart, "\"" + value + "\"");
+        updated.Set(kQuickRestart, "\"" + value + "\"");
       } else if (name == kRestartTrigger) {
-        config.Set(kRestartTrigger, "\"" + value + "\"");
+        updated.Set(kRestartTrigger, "\"" + value + "\"");
       } else if (name == kAutoRestart) {
-        config.Set(kAutoRestart, "\"" + value + "\"");
+        updated.Set(kAutoRestart, "\"" + value + "\"");
       }
     }
-    if (!config.Save()) {
+    if (!updated.Save()) {
       REXLOG_ERROR("Gameplay page: could not write {}", config.path().string());
       save_failed = true;
       return;
     }
+    config = std::move(updated);
+    save_failed = false;
     for (const auto& [name, value] : pending) {
-      rex::cvar::SetFlagByName(name, value);
+      if (name != kSkipTitle) rex::cvar::SetFlagByName(name, value);
       REXLOG_INFO("Gameplay page: {} = {}", name, value);
       if (name == kFastPostRace) SetFastPostRaceMode(value);
     }
@@ -282,6 +298,27 @@ MenuRow FastPostRaceRow(const std::shared_ptr<Draft>& draft) {
   };
   row.badge = [] { return LaunchOptionBadge(kFastPostRace); };
   row.unapplied = [draft] { return draft->pending.contains(kFastPostRace); };
+  return row;
+}
+
+MenuRow SkipTitleRow(const std::shared_ptr<Draft>& draft) {
+  MenuRow row;
+  row.label = "START ON THE MAIN MENU";
+  row.divider_above = true;
+  row.description =
+      "Passes the title screen automatically and makes the main menu's Back ask to exit to the "
+      "desktop. Off keeps the title screen. SAVE & APPLY saves the choice for the next start, "
+      "in the launcher too. This session keeps its current menu controls.";
+  row.value = [draft] { return std::string(draft->Value(kSkipTitle) == "true" ? "ON" : "OFF"); };
+  row.adjust = [draft](int direction) {
+    const int current = draft->Value(kSkipTitle) == "true" ? 1 : 0;
+    draft->Change(kSkipTitle, hostui::StepIndex(current, 2, direction) ? "true" : "false");
+  };
+  row.badge = [] {
+    return FromCommandLine(kSkipTitle) ? std::string("A launch option sets this session. This row saves the next start.")
+                                     : std::string();
+  };
+  row.unapplied = [draft] { return draft->pending.contains(kSkipTitle); };
   return row;
 }
 
@@ -381,6 +418,7 @@ std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   rows.push_back(QuickRestartButtonRow(draft));
   rows.push_back(RestartTriggerRow(draft));
   rows.push_back(AutoRestartRow(draft));
+  rows.push_back(SkipTitleRow(draft));
   auto screen = std::make_unique<MenuScreen>("GAMEPLAY", std::move(rows));
   screen->set_apply([draft] { draft->SaveAndApply(); });
   screen->set_leave([draft] {
@@ -424,7 +462,7 @@ void ApplySavedGameplaySettings(const config::HostConfig& config) {
       REXLOG_INFO("Gameplay settings: {} = {}", kLaps, *laps);
     }
   }
-  for (const char* name : {kHideOnlineItems, kMuteNarrator}) {
+  for (const char* name : {kHideOnlineItems, kMuteNarrator, kSkipTitle}) {
     if (const auto value = config.Get(name)) {
       if (FromCommandLine(name)) {
         REXLOG_INFO("Gameplay settings: {} comes from the command line, not {}", name,

@@ -14,7 +14,7 @@ namespace fm4_static_recomp::ui {
 // the menu items that need Xbox LIVE (fm4_hide_online_items).
 // QUICK RESTART, its button and its trigger (fm4_quick_restart, fm4_quick_restart_trigger),
 // and AUTO RESTART ON DIRTY LAP (fm4_auto_restart_dirty_lap: off, hot_lap, races or all).
-// SAVE & APPLY (Y) writes them and sets them at once.
+// SAVE & APPLY (Y) writes them and sets them at once; START ON THE MAIN MENU takes effect next start.
 std::unique_ptr<hostui::MenuScreen> CreateGameplayPage(config::HostConfig& config);
 
 // Sets the saved values at startup, below a launch option for the same setting.
