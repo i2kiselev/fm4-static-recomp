@@ -42,12 +42,11 @@ jobs:
           import json, os
           from pathlib import Path
           mac = json.loads(Path('config/macos-toolchain.json').read_text())
-          release = json.loads(Path('config/release.json').read_text())
           assert mac['minimum_macos'] == '14.0'
           if os.environ['EVENT_NAME'] == 'push':
               assert 'sdk' not in mac, 'Release requires the approved shared SDK pin'
-              assert os.environ['REF_NAME'] == 'v' + release['version']
           PY
+          python3 tools/check_release_tag.py "$EVENT_NAME" "$REF_NAME"
           xcrun --find clang
           xcrun --find clang++
           xcrun --sdk macosx --show-sdk-path
@@ -146,11 +145,10 @@ jobs:
           import json, os
           from pathlib import Path
           mac = json.loads(Path('config/macos-toolchain.json').read_text())
-          release = json.loads(Path('config/release.json').read_text())
           if os.environ['EVENT_NAME'] == 'push':
               assert 'sdk' not in mac, 'Release requires the approved shared SDK pin'
-              assert os.environ['REF_NAME'] == 'v' + release['version']
           PY
+          python3 tools/check_release_tag.py "$EVENT_NAME" "$REF_NAME"
           cmake --version
           ninja --version
           clang-20 --version || clang --version
