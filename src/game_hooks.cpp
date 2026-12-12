@@ -1847,8 +1847,8 @@ int FindMusicSlot(uint32_t stream) {
 
 void Fm4MusicUpdate(PPCRegister& r31) {
   FM4_HOOK_CENSUS();
-  if (!fm4_static_recomp::CustomMusicEnabled()) return;
   g_fm4_music_manager.store(r31.u32, std::memory_order_release);
+  if (!fm4_static_recomp::CustomMusicEnabled()) return;
   const auto* base = rex::system::kernel_state()->memory()->virtual_membase();
   std::array<fm4_static_recomp::MusicStream, 4> streams{};
   for (size_t slot = 0; slot < streams.size(); ++slot) {
@@ -1864,9 +1864,9 @@ void Fm4MusicUpdate(PPCRegister& r31) {
 
 void Fm4MusicStreamGain(PPCRegister& r31, PPCRegister& f1) {
   FM4_HOOK_CENSUS();
-  if (!fm4_static_recomp::CustomMusicEnabled()) return;
+  if (!fm4_static_recomp::CustomMusicEnabled() && !fm4_static_recomp::NativeMoviePlaying()) return;
   const int slot = FindMusicSlot(r31.u32);
-  if (slot >= 0 && fm4_static_recomp::ReplacesMusicSlot(slot)) f1.f64 = 0.0;
+  if (slot >= 0 && fm4_static_recomp::NativeMusicSlotMuted(slot)) f1.f64 = 0.0;
 }
 
 void Fm4MusicStreamPlaying(PPCRegister& r31, PPCRegister& r3) {

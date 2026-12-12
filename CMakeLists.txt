@@ -136,6 +136,7 @@ if(FM4_BUILD_TESTS)
         tests/quick_restart_test.cpp
         src/car_dirt.cpp
         src/audio_gain.cpp
+        src/custom_music.cpp
         src/dlc_licenses.cpp
         src/code_image_check.cpp
         src/shadow_map.cpp

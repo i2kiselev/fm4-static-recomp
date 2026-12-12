@@ -113,6 +113,10 @@ bool ReplacesMusicSlot(size_t slot) {
   return g_replacing[PlaylistForSlot(slot)].load(std::memory_order_acquire);
 }
 
+bool NativeMusicSlotMuted(size_t slot) {
+  return ReplacesMusicSlot(slot) || (NativeMoviePlaying() && (slot == 0 || slot == 3));
+}
+
 void ObserveMusicStreams(uint32_t manager, const std::array<MusicStream, 4>& streams) {
   const std::lock_guard lock(g_music_mutex);
   if (g_manager != manager) {
