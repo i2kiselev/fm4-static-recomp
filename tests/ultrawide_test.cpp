@@ -542,6 +542,47 @@ TEST_CASE("Color Select presents wide before its first camera frame", "[ultrawid
   CHECK_FALSE(opening.Tick(0, 0));
 }
 
+TEST_CASE("Tall Career keeps map tiles and carousel rows together and extends the edge plates", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  for (const float scale : {0.9f, 0.95f, 1.0f}) {
+    const float extra = 360 / scale - 360;
+    const auto rail = TallCareerPlate({-360, 362}, scale);
+    CHECK(rail(-360) == Catch::Approx(-360 - extra));
+    CHECK(rail(362) == Catch::Approx(362 + extra));
+    const auto footer = TallCareerPlate({-360, -293}, scale);
+    CHECK(footer(-360) == Catch::Approx(-360 - extra));
+    CHECK(footer(-293) == Catch::Approx(-293));
+    CHECK(TallCareerPlate({358, 358}, scale).identity());
+    CHECK(TallCareerPlate({243.2f, 704}, scale).identity());
+    CHECK(TallCareerPlate({-678.5f, -217.7f}, scale).identity());
+    CHECK(TallCareerPlate({-250, -127}, scale).identity());
+    CHECK(TallCareerPlate({-122, 191}, scale).identity());
+    CHECK(TallCareerPlate({-822, 618}, scale).identity());
+    const auto poster = TallCareerPlate({-257, 361}, scale);
+    CHECK(poster(-257) == Catch::Approx(-257));
+    CHECK(poster(361) == Catch::Approx(361 + extra));
+    const auto crop = TallCareerCrop(poster);
+    CHECK(crop(0.5f) == Catch::Approx(0.5f));
+    CHECK((crop(1) - crop(0)) * poster.scale == Catch::Approx(1));
+  }
+}
+
+TEST_CASE("Tall Shop keeps dividers in the carousel and the title attached to the preview", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const auto divider = TallWorkshopPickerMap({{-305, -304}, {-250, -127}}, 0.9f);
+  REQUIRE(divider);
+  CHECK((*divider)(-250) == Catch::Approx(-290));
+  CHECK((*divider)(-127) == Catch::Approx(-167));
+  const auto title = TallWorkshopPickerMap({{-525, 640}, {192, 308}}, 0.9f);
+  REQUIRE(title);
+  CHECK((*title)(192) == Catch::Approx(192));
+  CHECK((*title)(308) == Catch::Approx(348));
+  const auto edge = TallWorkshopPickerMap({{-525, 640}, {191, 192}}, 0.9f);
+  REQUIRE(edge);
+  CHECK(edge->identity());
+  CHECK_FALSE(TallWorkshopPickerMap({{-525, 355}, {-122, 191}}, 0.9f));
+}
+
 TEST_CASE("Only the full picker fade covers the canvas before sibling bounds are known", "[ultrawide]") {
   using fm4_static_recomp::IsFullPickerFade;
   CHECK(IsFullPickerFade({{-640, 640}, {-361, 361}}));

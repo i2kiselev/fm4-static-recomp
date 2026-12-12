@@ -643,6 +643,23 @@ inline bool IsWorldTourTitleRail(uint32_t depth, float y, float parent_x, float 
   return depth == 6 && std::abs(y - 360) < 0.25f && std::abs(parent_x + 640) < 0.25f && std::abs(parent_y) < 0.25f;
 }
 
+inline XMap TallCareerPlate(XSpan span, float scale) {
+  if (span.hi <= span.lo || scale >= 1) return {};
+  const float extra = kUiCanvasHalfHeight * (1 / scale - 1);
+  if (span.lo >= 359) return {1, extra};
+  if (span.hi <= -359) return {1, -extra};
+  const float bottom = std::abs(span.lo + kUiCanvasHalfHeight) <= 2 ? -extra : 0;
+  const float top = std::abs(span.hi - kUiCanvasHalfHeight) <= 2 ? extra : 0;
+  if (bottom == top) return {};
+  const float stretch = 1 + (top - bottom) / (span.hi - span.lo);
+  return {stretch, bottom + span.lo * (1 - stretch)};
+}
+
+inline XMap TallCareerCrop(XMap plate) {
+  const float width = 1 / plate.scale;
+  return {width, (1 - width) * 0.5f};
+}
+
 inline bool IsWorldTourMapFade(const UiBox& box) {
   return std::abs(box.x.lo + 642) < 0.25f && std::abs(box.x.hi - 642) < 0.25f &&
          std::abs(box.y.lo + 362) < 0.25f && std::abs(box.y.hi - 362) < 0.25f;
@@ -991,6 +1008,16 @@ inline XMap UiPlacementMapY(UiPlacement placement, const XSpan& content, float r
   const auto map = UiPlacementMap(placement, {content.lo * kUiPlacementYUnits, content.hi * kUiPlacementYUnits},
                                   1.0f / race_scale);
   return {map.scale, map.offset / kUiPlacementYUnits};
+}
+
+inline std::optional<XMap> TallWorkshopPickerMap(const UiBox& box, float scale) {
+  if (IsPickerCarouselDivider(box)) return UiPlacementMapY(UiPlacement::kLeft, box.y, scale);
+  if (std::abs(box.x.lo + 525) < 0.5f && std::abs(box.x.hi - 640) < 0.5f) {
+    if (std::abs(box.y.lo - 192) < 0.5f && std::abs(box.y.hi - 308) < 0.5f)
+      return UiPlacementMapY(UiPlacement::kRight, box.y, scale, true);
+    if (std::abs(box.y.lo - 191) < 0.5f && std::abs(box.y.hi - 192) < 0.5f) return XMap{};
+  }
+  return {};
 }
 
 // A UI control's pixel viewport (the race minimap draws its map into one): the game projects it

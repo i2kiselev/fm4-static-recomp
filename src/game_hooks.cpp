@@ -930,9 +930,9 @@ void UpdateUltrawide() {
   const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale != 1.0f;
   auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
   if (career_page == CareerPage::kNone) career_page = g_career_navigation.load(std::memory_order_relaxed);
-  const bool career_event = career_page != CareerPage::kNone && window_scale > 1.0f;
+  const bool career_event = career_page != CareerPage::kNone && window_scale != 1.0f;
   // Replay Theater drops the Profile scene before the first replay camera submits a view.
-  const bool replay_theater = window_scale > 1.0f && g_replay_theater.load(std::memory_order_relaxed);
+  const bool replay_theater = window_scale != 1.0f && g_replay_theater.load(std::memory_order_relaxed);
   const bool split_menu = g_split_menu.load(std::memory_order_relaxed) != SplitScreenMenu::kNone;
   const float requested = on && (replay_theater || career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide() || split_menu)
                               ? window_scale : 1.0f;
@@ -1421,6 +1421,9 @@ void Fm4CarPickerScene(PPCRegister& r3) {
         std::memory_order_relaxed);
     if (splash) g_splash_seen.store(true, std::memory_order_relaxed);
   }
+  // The race camera leaves before the returning event page is back on the stack.
+  if ((flow == 16 || flow == 17) && navigation_page == CareerPage::kNone &&
+      g_window_aspect_scale.load(std::memory_order_relaxed) < 1.0f) navigation_page = CareerPage::kRaceLoading;
   // Keep the underlying page across modal dialogs and presents without a guest scene update.
   g_career_navigation.store(navigation_page, std::memory_order_relaxed);
   if (flow >= 10 && flow <= 15 && scene && base[scene + 0x4C]) {
@@ -3143,15 +3146,44 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
+  if (vertical && workshop_picker && quad) {
+    auto box = QuadBox(base, node);
+    box.y = {parent.map.Inverse(box.y.lo), parent.map.Inverse(box.y.hi)};
+    if (const auto map = fm4_static_recomp::TallWorkshopPickerMap(box, scale)) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
+    }
+  }
+  // Independent anchors split the map tiles during zoom and detach class badges from event posters.
+  if (vertical && !picker_layout && (career == CareerPage::kEventList ||
+                                    career == CareerPage::kWorldTour || career == CareerPage::kRaceInfo)) {
+    placed = true;
+    if (quad) {
+      const auto box = QuadBox(base, node);
+      const auto path = UiElementTexturePath(base, LoadGuestWord(base, node));
+      if (path.empty() || path.ends_with(R"(\common\title_gradient.xds)") ||
+          path.ends_with(R"(\splash\menu_gradient.xds)") ||
+          path.starts_with(R"(game:\media\ui\textures\ui4\world_tour\wt_vignette)")) {
+        own = fm4_static_recomp::TallCareerPlate(box.y, scale);
+      } else if (fm4_static_recomp::IsWorldTourPoster(path, box, 922)) {
+        own = fm4_static_recomp::TallCareerPlate(box.y, scale);
+        texture = fm4_static_recomp::TallCareerCrop(own);
+      }
+    }
+  }
   // A new fade can cover the loading logo for several presents before sibling bounds exist.
-  if (vertical && !placed && kind == 2 && (depth == 4 || depth == 5) && !scene.last.contains(node)) {
-    const auto box = QuadBox(base, node);
-    if (fm4_static_recomp::IsFullPickerFade(box) &&
-        UiElementTexturePath(base, LoadGuestWord(base, node)).empty()) {
-      const auto frontend = depth == 4 ? LoadGuestWord(base, fm4_guest::kFrontendFlowPointer) : 0;
-      if (picker_layout || g_career_navigation.load(std::memory_order_relaxed) == CareerPage::kCareerMenu ||
-          (frontend && LoadGuestWord(base, frontend + 0x10) == 14)) {
-        own = fm4_static_recomp::UiPlacementMapY(UiPlacement::kStretch, box.y, scale);
+  if (vertical && kind == 2 && depth >= 4 && depth <= 6 && !splash) {
+    auto box = QuadBox(base, node);
+    box.y = {parent.map.Inverse(box.y.lo), parent.map.Inverse(box.y.hi)};
+    if (fm4_static_recomp::IsFullPickerFade(box) || fm4_static_recomp::IsWorldTourMapFade(box)) {
+      const auto path = UiElementTexturePath(base, LoadGuestWord(base, node));
+      if (path.empty() || path == R"(game:\media\ui\textures\ui4\dynamicloading\dynload_background_5.xds)") {
+        const auto cover = fm4_static_recomp::TallCareerPlate(box.y, scale);
+        own = parent.map.Inverted().Then(cover);
+        if (!path.empty()) {
+          MapUiMatrix(base, node + 0x7C, cover, false);
+          MapUiMatrix(base, pushed, cover, false);
+        }
         placed = true;
       }
     }
@@ -3494,7 +3526,9 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
     return true;
   }
   if (!fm4_static_recomp::OffUiCanvasSpan(box, scale, wide_picker_row)) return false;
-  if (!text && scale > 1 && span.hi >= -640 * scale && span.lo <= 640 * scale && g_career_event_layout.load(std::memory_order_relaxed) == CareerPage::kWorldTour) {
+  const float limit = scale < 1 ? 360 / scale : 640 * scale;
+  if (!text && span.hi >= -limit && span.lo <= limit &&
+      g_career_event_layout.load(std::memory_order_relaxed) == CareerPage::kWorldTour) {
     const auto mat = LoadGuestWord(base, element + 0x70);
     const auto first = mat ? LoadGuestWord(base, mat + 0xDC) : 0;
     if (first && first != LoadGuestWord(base, mat + 0xE0)) {
@@ -3601,8 +3635,18 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
   }
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   const bool splash = g_splash_layout.load(std::memory_order_relaxed);
-  if (scale == 1.0f || (scale < 1.0f && !splash)) return;
+  if (scale == 1.0f) return;
   const auto page = g_career_event_layout.load(std::memory_order_relaxed);
+  if (scale < 1.0f && !splash) {
+    if (page == CareerPage::kWorldTour || page == CareerPage::kRaceInfo) {
+      const auto placed = FindPlacedUiElement(r27.u32, scale);
+      if (placed && !placed->texture.identity()) {
+        auto* const base = rex::system::kernel_state()->memory()->virtual_membase();
+        MapUiMatrix(base, r1.u32 + 0x130, placed->texture, false);
+      }
+    }
+    return;
+  }
   if (page == CareerPage::kWorldTour || page == CareerPage::kRaceInfo) {
     auto* const base = rex::system::kernel_state()->memory()->virtual_membase();
     DrawWorldTourPosterEdges(base, r1.u32, r27.u32, r31.u32, scale);
