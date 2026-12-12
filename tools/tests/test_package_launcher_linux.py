@@ -102,7 +102,8 @@ class LinuxPayloadTest(unittest.TestCase):
         self.module.upstream_packager().source_payload(archive)
         self.module.lf_payload(archive, self.module.ROOT)
         payload = contents(archive)
-        for name in ('linux/patches/sdk-0001-fiber-destroy-other-thread.patch', 'linux/setup-linux.py',
+        for name in ('linux/patches/sdk-0001-fiber-destroy-other-thread.patch',
+                     'linux/patches/sdk-0002-rumble-tuple-check.patch', 'linux/setup-linux.py',
                      'tools/setup-macos.py', 'src/fm4_app.h'):
             self.assertNotIn(b'\r\n', payload[name], name)
 
