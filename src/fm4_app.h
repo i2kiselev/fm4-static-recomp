@@ -635,7 +635,7 @@ class Fm4App final : public rex::ReXApp {
     }
     // The screen fades to black over the hold, so it is black before the pause menu opens; let
     // go early (HOLD) and it fades straight back.
-    if (quick.holding() && !was_holding) SetQuickRestartScreen(true, 0.3);
+    if (quick.holding() && !was_holding) SetQuickRestartScreen(true, quick.fade_seconds());
     if (was_holding && !quick.holding() && !quick.running()) SetQuickRestartScreen(false);
     if (quick.running() == was_running) {
       return;

@@ -71,11 +71,19 @@ TEST_CASE("Off presses nothing", "[quick_restart]") {
   CHECK_FALSE(race.quick.holding());
 }
 
-TEST_CASE("HOLD restarts once the button is held through the fade", "[quick_restart]") {
+TEST_CASE("HOLD requires two seconds before restarting", "[quick_restart]") {
   Race race;
+  race.frame.now = 0.0;
   race.frame.pad = kLeft;
-  CHECK(race.Run(QuickRestart::kHoldSeconds - 0.05) == 0);
-  CHECK(race.quick.holding());
+  CHECK(race.quick.Update(race.frame) == 0);
+  CHECK(race.quick.fade_seconds() == 1.95);
+  race.frame.now = 1.9999;
+  CHECK(race.quick.Update(race.frame) == 0);
+  REQUIRE(race.quick.holding());
+  race.frame.now = 2.0;
+  CHECK(race.quick.Update(race.frame) == 0);
+  CHECK(race.quick.running());
+  race.frame.now += kStep;
   PauseAndReload(race);
   CHECK_FALSE(race.quick.running());
   // Still held: nothing starts again until it is let go.
@@ -106,6 +114,7 @@ TEST_CASE("TAP restarts from one press", "[quick_restart]") {
   race.Run(0.03);
   race.frame.pad = 0;
   CHECK(race.quick.holding());
+  CHECK(race.quick.fade_seconds() == 0.3);
   // Let go: the fade goes on all the same.
   CHECK(race.Run(QuickRestart::kTapFade - 0.08) == 0);
   CHECK(race.quick.holding());
@@ -219,6 +228,7 @@ TEST_CASE("A dirty lap restarts with no button when AUTO RESTART is on", "[quick
   race.frame.dirty_lap = true;
   race.Run(0.03);
   CHECK(race.quick.holding());
+  CHECK(race.quick.fade_seconds() == 0.3);
   // Committed as TAP is: no button held, the fade goes on.
   CHECK(race.Run(QuickRestart::kTapFade - 0.08) == 0);
   CHECK(race.quick.holding());

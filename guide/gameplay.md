@@ -51,9 +51,8 @@ without a RESTART is closed again and nothing else happens. Off by default; SAVE
 - **QUICK RESTART BUTTON**: **D-PAD LEFT** or **D-PAD RIGHT**. No controller layout uses
   them while driving, so the button does nothing else. A spare button on your pad (a back
   paddle) mapped to one of them in its own software makes a dedicated restart button.
-- **QUICK RESTART TRIGGER**: **HOLD** (the default) restarts once the button has been held
-  while the screen fades out; let go during the fade to cancel. **TAP** restarts on one press,
-  with no cancel.
+- **QUICK RESTART TRIGGER**: **HOLD** (the default) restarts after holding the button for two
+  seconds. Let go early to cancel. **TAP** restarts on one press, with no cancel.
 
 It only works while driving: not in menus, replays or photo mode, and not during a start
 sequence until GO has left the screen. Races started from the menus, and restarts from the

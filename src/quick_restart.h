@@ -28,7 +28,7 @@ class QuickRestart {
   };
 
   // HOLD: held this long while the screen fades out; letting go before cancels.
-  static constexpr double kHoldSeconds = 0.35;
+  static constexpr double kHoldSeconds = 2.0;
   // TAP: one press, then this fade, with no cancel.
   static constexpr double kTapFade = 0.3;
   // After a start sequence, GO! stays up this long: no restart until then.
@@ -47,6 +47,9 @@ class QuickRestart {
 
   // Armed: HOLD's button held, or TAP's fade, before START is pressed.
   bool holding() const { return step_ == Step::kHolding; }
+  double fade_seconds() const {
+    return tap_ || by_dirty_lap_ ? kTapFade : kHoldSeconds - 0.05;
+  }
   // The pause menu is up: its "restart confirmed" handler should run.
   bool wants_direct() const { return step_ == Step::kDirect; }
   // The race is reloading: the pre-race screen's START RACE should run as soon as it is up.
