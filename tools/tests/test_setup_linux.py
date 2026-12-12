@@ -129,8 +129,10 @@ class LinuxSdkPatchesTest(unittest.TestCase):
         git(self.origin, 'apply', str(self.patch))
         commit(self.origin)
         self.pin()
-        _, identity = self.linux_sdk()
+        sdk, identity = self.linux_sdk()
         self.assertEqual(identity['linux_patches'], [])
+        self.assertEqual(self.linux_sdk(), (sdk, identity))
+        self.assertEqual(git(sdk, 'status', '--porcelain'), '')
 
     def test_a_patch_that_fits_neither_way_fails_with_its_name(self):
         (self.origin / FIBER_POSIX).write_bytes(b'some other fiber implementation\n')

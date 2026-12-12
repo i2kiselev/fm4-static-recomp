@@ -224,9 +224,9 @@ def linux_sdk():
     managed = ROOT / '.local/shiftglue-sdk-macos'
     for sdk_dir in managed.glob('*/.git'):
         for patch in reversed(SDK_PATCHES):
-            applied = subprocess.run(['git', '-C', sdk_dir.parent, 'apply', '-R', '--check', patch],
-                                     capture_output=True).returncode == 0
-            if applied:
+            # A fix already in the pinned revision also passes the reverse check.
+            if (git_applies(sdk_dir.parent, '-R', '--check', patch=patch) and
+                    not git_applies(sdk_dir.parent, '--cached', '-R', '--check', patch=patch)):
                 subprocess.run(['git', '-C', sdk_dir.parent, 'apply', '-R', patch], check=True)
     sdk, identity = prepare_sdk(ROOT, None)
     identity['linux_patches'] = [p.name for p in apply_patches(sdk, SDK_PATCHES)]

@@ -547,6 +547,10 @@ TEST_CASE("Only the full picker fade covers the canvas before sibling bounds are
   CHECK(IsFullPickerFade({{-640, 640}, {-361, 361}}));
   CHECK_FALSE(IsFullPickerFade({{-525, 640}, {-361, 361}}));
   CHECK_FALSE(IsFullPickerFade({{-640, 640}, {-250, -127}}));
+  const auto tall = fm4_static_recomp::UiPlacementMapY(
+      fm4_static_recomp::UiPlacement::kStretch, {-361, 361}, 0.9f);
+  CHECK(tall(-361) == Catch::Approx(-401));
+  CHECK(tall(361) == Catch::Approx(401));
 }
 
 TEST_CASE("The title backdrop fills the window without stretching the car, prompt or menu tiles", "[ultrawide]") {

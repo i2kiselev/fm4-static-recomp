@@ -3139,6 +3139,19 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
+  // A new fade can cover the loading logo for several presents before sibling bounds exist.
+  if (vertical && !placed && kind == 2 && (depth == 4 || depth == 5) && !scene.last.contains(node)) {
+    const auto box = QuadBox(base, node);
+    if (fm4_static_recomp::IsFullPickerFade(box) &&
+        UiElementTexturePath(base, LoadGuestWord(base, node)).empty()) {
+      const auto frontend = depth == 4 ? LoadGuestWord(base, fm4_guest::kFrontendFlowPointer) : 0;
+      if (picker_layout || g_career_navigation.load(std::memory_order_relaxed) == CareerPage::kCareerMenu ||
+          (frontend && LoadGuestWord(base, frontend + 0x10) == 14)) {
+        own = fm4_static_recomp::UiPlacementMapY(UiPlacement::kStretch, box.y, scale);
+        placed = true;
+      }
+    }
+  }
   if (!vertical && quad && std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
     const bool picker_fade = workshop || picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer;
     // The Shop traverses its first fade before the presenter receives the new page.
