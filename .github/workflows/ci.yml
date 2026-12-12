@@ -133,7 +133,7 @@ jobs:
           python3 linux/check-system.py > /tmp/check-system.txt || true
           sed -n 's/^    sudo apt install/apt-get install -y --no-install-recommends/p' /tmp/check-system.txt |
             sudo DEBIAN_FRONTEND=noninteractive sh -e
-          sudo apt-get install -y --no-install-recommends flatpak
+          sudo apt-get install -y --no-install-recommends flatpak dbus-daemon
           python3 linux/check-system.py || true
       - name: Check runner and tagged inputs
         env:
@@ -169,7 +169,7 @@ jobs:
           cd out/ci-package
           sha256sum -c FM4StaticRecomp-Launcher-linux-x64.tar.gz.sha256
       - name: Flatpak
-        run: python3 linux/flatpak/build-flatpak.py
+        run: dbus-run-session -- python3 linux/flatpak/build-flatpak.py
       # Also when the Flatpak step fails: the package and the logs are what says whether Linux is fine.
       - name: Retain build artifact
         if: always()
