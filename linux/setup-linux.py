@@ -11,7 +11,7 @@ Stages (run in order; each one reuses the previous one's output):
   tests  build and run the host unit tests (FM4_TESTS_ONLY). No disc needed; with --game-root the
          tests that read Disc 1 run too (FM4_TEST_GAME_ROOT), otherwise they are skipped. Checks the
          tools only, not the system: a machine without a GPU (CI) can run them.
-  game   translate the disc's game code and build the game. Needs --game-root with default.xex.
+  game   build the game and prepare shaders for run-linux.sh. Needs --game-root with default.xex.
 
     python3 linux/setup-linux.py --stage sdk
 
@@ -380,7 +380,7 @@ def main():
                         help='one stage; omit for the launcher\'s full build (sdk then game)')
     parser.add_argument('--jobs', type=int, default=0, help='parallel compile jobs (0 = automatic)')
     parser.add_argument('--game-root', type=Path, help='folder with default.xex (stages tests and game)')
-    parser.add_argument('--cache-root', type=Path, help='full build: where the menu fonts go (launcher)')
+    parser.add_argument('--cache-root', type=Path, help='full build: where the menu fonts and shader cache go (launcher)')
     args = parser.parse_args()
     if not args.stage and not (args.game_root and args.cache_root):
         parser.error('give --stage, or --game-root and --cache-root for the full build')
@@ -405,12 +405,14 @@ def main():
             stage_sdk(jobs)
         elif args.stage == 'tests':
             stage_tests(jobs, game_root)
-        elif args.stage == 'game':
-            stage_game(jobs, game_root)
         else:
-            cache = args.cache_root.expanduser().resolve()
-            stage_sdk(args.jobs or os.cpu_count() or 1)
-            stage_game(jobs, game_root, cache / 'ui-fonts')
+            if args.stage == 'game':
+                cache = ROOT / '.local/state/cache'
+                stage_game(jobs, game_root)
+            else:
+                cache = args.cache_root.expanduser().resolve()
+                stage_sdk(args.jobs or os.cpu_count() or 1)
+                stage_game(jobs, game_root, cache / 'ui-fonts')
             event('shaders', 0, 'Building the shader cache from the disc.')
             event('shaders', 100, build_shader_cache([GAME_BUILD / 'fm4_static_recomp'], game_root, cache,
                                                       LOGS / 'linux-shaders.log'))

@@ -172,6 +172,9 @@ python3 linux/setup-linux.py --stage game --game-root /path/to/game
 bash linux/run-linux.sh --game-root /path/to/game
 ```
 
+The game build prepares shaders in `.local/state/cache` for `run-linux.sh`. Check
+`.local/logs/linux-shaders.log` if setup says the cache could not be written.
+
 `run-linux.sh` starts the game with `--fm4_skip_intro=true`, as the launcher does, unless its flags say otherwise.
 
 Unit tests:

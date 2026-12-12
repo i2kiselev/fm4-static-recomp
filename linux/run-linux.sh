@@ -23,6 +23,7 @@ build="$root/out/build/linux-x64-release"
 exe="$build/fm4_static_recomp"
 [[ -x "$exe" ]] || { echo "No game build at $exe; run: python3 linux/setup-linux.py --stage game --game-root $game" >&2; exit 1; }
 [[ -f "$game/default.xex" ]] || { echo "No default.xex in $game" >&2; exit 1; }
+game="$(cd -- "$game" && pwd)"
 state="$root/.local/state"
 mkdir -p "$state"/{user,update,cache,logs}
 log="$state/logs/runtime.log"

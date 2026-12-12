@@ -72,7 +72,7 @@ class LinuxSdkPatchesTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='fm4-setup-linux-test-')
         self.addCleanup(self.temp.cleanup)
         self.module = setup_module()
-        self.root = Path(self.temp.name) / 'repo'
+        self.root = Path(self.temp.name).resolve() / 'repo'
         self.origin = Path(self.temp.name) / 'origin'
         (self.root / 'config').mkdir(parents=True)
         self.origin.mkdir()
@@ -147,7 +147,7 @@ class LinuxSdkPatchesTest(unittest.TestCase):
             self.linux_sdk()
 
 
-    def test_the_system_check_runs_for_builds_that_need_a_gpu_and_not_for_the_tests(self):
+    def test_only_game_builds_check_the_gpu_and_prepare_the_runtime_shader_cache(self):
         self.module.LOGS = self.root / '.local/logs'
         for arguments, checks in ((['--stage', 'tests'], 0),
                                   (['--stage', 'game', '--game-root', str(self.root)], 1),
@@ -158,10 +158,17 @@ class LinuxSdkPatchesTest(unittest.TestCase):
                     mock.patch.object(self.module, 'preflight') as preflight, \
                     mock.patch.object(self.module, 'stage_tests'), mock.patch.object(self.module, 'stage_game'), \
                     mock.patch.object(self.module, 'stage_sdk'), \
-                    mock.patch.object(self.module, 'build_shader_cache', return_value='shaders are ready to compile'), \
+                    mock.patch.object(self.module, 'build_shader_cache', return_value='ready') as shaders, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(self.module.main(), 0)
             self.assertEqual(preflight.call_count, checks, arguments)
+            if '--game-root' in arguments:
+                cache = self.root / ('cache' if '--cache-root' in arguments else '.local/state/cache')
+                shaders.assert_called_once_with([self.module.GAME_BUILD / 'fm4_static_recomp'],
+                                                self.root, cache,
+                                                self.module.LOGS / 'linux-shaders.log')
+            else:
+                shaders.assert_not_called()
 
 
 class DiscFolderSpellingTest(unittest.TestCase):
