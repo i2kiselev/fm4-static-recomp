@@ -287,6 +287,8 @@ image = "rev1"
 0x82971220 = { at = 0x82479318, fingerprint = "5a66f80459b96770" }
 # hook Fm4MusicMovieStopped: identical function
 0x8297AA50 = { at = 0x82986018, fingerprint = "6b1a9754897b4f63" }
+# kUiManagerPlaySound: vtable +0xF0 in Rev 1, forwards to UI audio playback
+0x8297B618 = { at = 0x82986BF0, fingerprint = "54492c23fe3d227f" }
 # hook Fm4CarPickerScene: identical function
 0x8297F948 = { at = 0x8298AB00, fingerprint = "78e76083332da691" }
 # hook Fm4MusicMovieStarted: identical function

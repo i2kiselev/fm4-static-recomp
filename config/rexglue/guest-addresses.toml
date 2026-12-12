@@ -36,6 +36,8 @@ kPauseMenuRestartConfirmed = 0x825A9C40
 # QUICK RESTART: the pre-race screen's START RACE (this = the screen), its press handler's
 # item 7: sets the race going and asks the screen manager for the race.
 kPreRaceStartRace = 0x825C1630
+# Plays a UI sound (manager, scene key, sound id). The vtable slot differs across images.
+kUiManagerPlaySound = 0x8297B618
 
 # Guest data the hooks read.
 [data]
@@ -105,10 +107,8 @@ kYesNoSound = 0x82E025D4
 kScenarioManagerPointer = 0x82DC3750
 # Each scenario control's offset, indexed by control id.
 kControlOffsetTable = 0x82D59FF0
-# Holds the UI object manager. Its slot 59 (+0xEC) plays one of ui4audio.xml's events:
-# (manager, scene key, sound id), the key only looked up in the scenes' sound overrides, 0 for
-# none. A UI element's PlaySound (the element vtable's slot 31, 0x8297F1C8) calls it with its
-# root's key.
+# Holds the UI object manager. The play-sound method uses the scene key for sound overrides.
+# A UI element passes its root's key. PC OPTIONS passes 0 for the default sounds.
 kUiManagerPointer = 0x82DC36CC
 # The ids of ui4audio.xml's UI sound events, each made from its name by a static initializer:
 # NewObjectFocus, Spinner, SpinnerEnd, SliderStep_Increment, SliderStep_Decrement, SliderEnd,

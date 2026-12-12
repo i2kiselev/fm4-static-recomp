@@ -2439,9 +2439,6 @@ std::atomic<bool> g_ui_sounds_waiting{false};  // looked at on every text update
 constexpr auto kUiSoundMaxAge = std::chrono::milliseconds(150);
 std::unordered_map<uint32_t, std::chrono::steady_clock::time_point> g_ui_sound_last;
 
-// The UI object manager's play-sound slot (+0xEC): (manager, scene key, sound id).
-constexpr uint32_t kUiManagerPlaySound = 0xEC;
-
 // Plays the queue on the UI thread through the manager, with no scene key: the game's own
 // PlaySound looks its element's scene up first, for the scenes' sound overrides; the host menu
 // is no scene, so it takes the defaults.
@@ -2456,9 +2453,7 @@ void PlayQueuedUiSounds(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     g_ui_sounds_waiting.store(false, std::memory_order_release);
   }
   const uint32_t manager = LoadGuestWord(base, fm4_guest::kUiManagerPointer);
-  const uint32_t vtable = manager ? LoadGuestWord(base, manager) : 0;
-  const uint32_t play = vtable ? LoadGuestWord(base, vtable + kUiManagerPlaySound) : 0;
-  if (!play) {
+  if (!manager) {
     return;
   }
   const auto now = std::chrono::steady_clock::now();
@@ -2467,7 +2462,7 @@ void PlayQueuedUiSounds(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       continue;
     }
     if (const uint32_t id = LoadGuestWord(base, sound.id_address)) {
-      CallGuest(ctx, base, stack, play, {manager, 0, id});
+      CallGuest(ctx, base, stack, fm4_guest::kUiManagerPlaySound, {manager, 0, id});
     }
   }
 }
