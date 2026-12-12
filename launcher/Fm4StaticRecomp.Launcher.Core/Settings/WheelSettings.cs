@@ -20,6 +20,30 @@ public sealed class WheelSettings(string tomlPath, WheelSchema schema, string ba
     // wheel_steering_scale's range in the SDK.
     private const int MinScale = 10, MaxScale = 1000;
 
+    // Expert ranges from the SDK's src/input/sdl/sdl_input_driver.cpp.
+    private static readonly IReadOnlyDictionary<string, (int Min, int Max)> ExpertRanges =
+        new Dictionary<string, (int, int)>
+        {
+            ["wheel_brake_deadzone_bottom"] = (-1, 50),
+            ["wheel_brake_deadzone_top"] = (0, 50),
+            ["wheel_clutch_deadzone_bottom"] = (-1, 50),
+            ["wheel_clutch_deadzone_top"] = (0, 50),
+            ["wheel_ffb_centering"] = (0, 100),
+            ["wheel_ffb_friction"] = (0, 200),
+            ["wheel_ffb_inertia"] = (0, 200),
+            ["wheel_ffb_magnitude_max"] = (1, 1_000_000),
+            ["wheel_ffb_min_force"] = (0, 30),
+            ["wheel_ffb_rumble"] = (0, 100),
+            ["wheel_ffb_saturation_max"] = (0, 1_000_000),
+            ["wheel_handbrake_deadzone_bottom"] = (-1, 50),
+            ["wheel_handbrake_deadzone_top"] = (0, 50),
+            ["wheel_pedal_deadzone"] = (0, 50),
+            [SteeringAxisKey] = (0, 15),
+            ["wheel_steering_deadzone"] = (0, 50),
+            ["wheel_throttle_deadzone_bottom"] = (-1, 50),
+            ["wheel_throttle_deadzone_top"] = (0, 50),
+        };
+
     // A null value removes the line.
     private readonly Dictionary<string, string?> _edited = [];
     private TomlFile _file = TomlFile.Load(tomlPath);
@@ -76,6 +100,8 @@ public sealed class WheelSettings(string tomlPath, WheelSchema schema, string ba
         Store(DeviceKey, device.Length > 0 ? device : null);
         Store(SteeringAxisKey, n.ToString(CultureInfo.InvariantCulture));
     }
+
+    public int? SteeringAxisIndex => ExpertInteger(Expert(SteeringAxisKey), ExpertRanges[SteeringAxisKey]);
 
     public bool SteeringInvert
     {
@@ -174,7 +200,7 @@ public sealed class WheelSettings(string tomlPath, WheelSchema schema, string ba
 
     public string Expert(string key) => Read(key) ?? ExpertDefault(key);
 
-    public void SetExpert(string key, string value) => Store(key, value == ExpertDefault(key) ? null : value);
+    public void SetExpert(string key, string value) => Store(key, value == ExpertDefault(key) || value.Length == 0 ? null : value);
 
     public sealed class Edits(Dictionary<string, string?> values)
     {
@@ -193,9 +219,19 @@ public sealed class WheelSettings(string tomlPath, WheelSchema schema, string ba
     // 0.4.0 is the first release with wheel.toml and the probe; an unreadable version is assumed to have them.
     public static bool Supports(string version) => !Version.TryParse(version, out var parsed) || parsed >= new Version(0, 4, 0);
 
-    public void Save()
+    public string? Save()
     {
-        if (_edited.Count == 0) return;
+        if (_edited.Count == 0) return null;
+        var edits = new Dictionary<string, string?>(_edited);
+        var problems = new List<string>();
+        foreach (var (key, value) in _edited)
+        {
+            if (value is null || !ExpertRanges.TryGetValue(key, out var range)) continue;
+            if (ExpertInteger(value, range) is { } number) edits[key] = Whole(number);
+            else problems.Add($"{key} must be a whole number from {Whole(range.Min)} to {Whole(range.Max)}.");
+        }
+        if (problems.Count > 0) return string.Join(" ", problems);
+
         if (!_backedUp && File.Exists(tomlPath))
         {
             Directory.CreateDirectory(backupsFolder);
@@ -203,7 +239,7 @@ public sealed class WheelSettings(string tomlPath, WheelSchema schema, string ba
             _backedUp = true;
         }
         var file = TomlFile.Load(tomlPath);
-        foreach (var (key, value) in _edited)
+        foreach (var (key, value) in edits)
         {
             if (value is null) file.Remove(key);
             else file.Set(key, value, Quoted(key));
@@ -211,6 +247,7 @@ public sealed class WheelSettings(string tomlPath, WheelSchema schema, string ba
         file.Save(tomlPath);
         _file = file;
         _edited.Clear();
+        return null;
     }
 
     private string? Read(string key) => _edited.TryGetValue(key, out var edited) ? edited : _file.Get(key);
@@ -257,6 +294,13 @@ public sealed class WheelSettings(string tomlPath, WheelSchema schema, string ba
         if (!long.TryParse(number, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value))
             value = number[0] == '-' ? -Limit : Limit;
         return (int)Math.Clamp(value, -Limit, Limit);
+    }
+
+    private static int? ExpertInteger(string text, (int Min, int Max) range)
+    {
+        var number = text.AsSpan().Trim();
+        return !number.Contains('\0') && int.TryParse(number, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
+            && value >= range.Min && value <= range.Max ? value : null;
     }
 
     private static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);

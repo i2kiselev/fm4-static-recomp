@@ -545,7 +545,7 @@ public partial class MainWindow
                 AutomationProperties.SetName(box, setting.Key);
                 box.TextChanged += (_, _) =>
                 {
-                    wheel.SetExpert(setting.Key, string.IsNullOrEmpty(box.Text) ? setting.Default : box.Text);
+                    wheel.SetExpert(setting.Key, box.Text ?? "");
                     RefreshWheel();
                 };
                 rows.Children.Add(new StackPanel
@@ -736,7 +736,11 @@ public partial class MainWindow
         string status;
         try
         {
-            _wheel.Save();
+            if (_wheel.Save() is { } problem)
+            {
+                if (_wheelStatus is not null) _wheelStatus.Text = $"Not saved. {problem}";
+                return;
+            }
             status = "Saved. Applies at the next start.";
             AppendLog("Wheel settings saved.");
         }
@@ -879,8 +883,7 @@ public partial class MainWindow
     private int? SteeringPercent(WheelSettings wheel)
     {
         if (SteeringDevice(wheel) is not { } device || !_wheelStates.TryGetValue(device.Id, out var state)) return null;
-        var index = int.TryParse(wheel.Expert("wheel_steering_axis"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var axis) ? axis : 0;
-        if (index >= state.Axes.Count) return null;
+        if (wheel.SteeringAxisIndex is not { } index || index >= state.Axes.Count) return null;
         var percent = (int)Math.Round((state.Axes[index] + 32768) * 100.0 / 65535);
         return wheel.SteeringInvert ? 100 - percent : percent;
     }

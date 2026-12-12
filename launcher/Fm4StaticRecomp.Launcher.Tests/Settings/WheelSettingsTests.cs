@@ -150,6 +150,109 @@ public class WheelSettingsTests
         Assert.Equal("wheel_ffb_mode = \"rumble\"\n", Saved(temp));
     }
 
+    [Fact]
+    public void Invalid_numeric_expert_edits_leave_existing_file_and_other_edits_intact()
+    {
+        const string original = "# wheel setup\r\nwheel_ffb_friction = 100\r\n";
+        using var temp = new TempDir();
+        var settings = Open(temp, original);
+        settings.Enabled = true;
+        settings.SetExpert("wheel_ffb_friction", "half");
+        settings.SetExpert("wheel_steering_axis", "-1");
+
+        var problem = settings.Save();
+
+        Assert.NotNull(problem);
+        Assert.Contains("wheel_ffb_friction must be a whole number from 0 to 200", problem);
+        Assert.Contains("wheel_steering_axis must be a whole number from 0 to 15", problem);
+        Assert.Equal(original, Saved(temp));
+        Assert.False(Directory.Exists(temp.File("backups")));
+        Assert.Equal("half", settings.Expert("wheel_ffb_friction"));
+        Assert.Equal("-1", settings.Expert("wheel_steering_axis"));
+        Assert.True(settings.Enabled);
+        Assert.True(settings.Changed);
+
+        settings.SetExpert("wheel_ffb_friction", "");
+        settings.SetExpert("wheel_steering_axis", " +02 ");
+        Assert.Null(settings.Save());
+        Assert.Equal("# wheel setup\nwheel_enabled = true\nwheel_steering_axis = 2\n", Saved(temp));
+        Assert.False(settings.Changed);
+    }
+
+    [Theory]
+    [InlineData("wheel_brake_deadzone_bottom", -1, 50)]
+    [InlineData("wheel_brake_deadzone_top", 0, 50)]
+    [InlineData("wheel_clutch_deadzone_bottom", -1, 50)]
+    [InlineData("wheel_clutch_deadzone_top", 0, 50)]
+    [InlineData("wheel_ffb_centering", 0, 100)]
+    [InlineData("wheel_ffb_friction", 0, 200)]
+    [InlineData("wheel_ffb_inertia", 0, 200)]
+    [InlineData("wheel_ffb_magnitude_max", 1, 1_000_000)]
+    [InlineData("wheel_ffb_min_force", 0, 30)]
+    [InlineData("wheel_ffb_rumble", 0, 100)]
+    [InlineData("wheel_ffb_saturation_max", 0, 1_000_000)]
+    [InlineData("wheel_handbrake_deadzone_bottom", -1, 50)]
+    [InlineData("wheel_handbrake_deadzone_top", 0, 50)]
+    [InlineData("wheel_pedal_deadzone", 0, 50)]
+    [InlineData("wheel_steering_axis", 0, 15)]
+    [InlineData("wheel_steering_deadzone", 0, 50)]
+    [InlineData("wheel_throttle_deadzone_bottom", -1, 50)]
+    [InlineData("wheel_throttle_deadzone_top", 0, 50)]
+    public void Expert_integer_ranges_reject_outside_values_and_accept_both_endpoints(string key, int min, int max)
+    {
+        using var temp = new TempDir();
+        var settings = Open(temp);
+        foreach (var outside in new[] { min - 1, max + 1 })
+        {
+            settings.SetExpert(key, FormattableString.Invariant($"{outside}"));
+            Assert.Equal(FormattableString.Invariant($"{key} must be a whole number from {min} to {max}."), settings.Save());
+            Assert.False(File.Exists(temp.File("wheel.toml")));
+        }
+        foreach (var endpoint in new[] { min, max })
+        {
+            settings.SetExpert(key, FormattableString.Invariant($" {endpoint:+000;-000;000} "));
+            Assert.Null(settings.Save());
+            Assert.Equal(FormattableString.Invariant($"{key} = {endpoint}\n"), Saved(temp));
+        }
+    }
+
+    [Theory]
+    [InlineData("1.0")]
+    [InlineData("1e2")]
+    [InlineData("0x10")]
+    [InlineData("1 # comment")]
+    [InlineData("1\0")]
+    [InlineData("999999999999999999999999")]
+    public void Expert_integer_values_reject_non_decimal_or_overflowing_text(string text)
+    {
+        using var temp = new TempDir();
+        var settings = Open(temp);
+        settings.SetExpert("wheel_ffb_magnitude_max", text);
+
+        Assert.Contains("wheel_ffb_magnitude_max", settings.Save());
+        Assert.Equal(text, settings.Expert("wheel_ffb_magnitude_max"));
+        Assert.False(File.Exists(temp.File("wheel.toml")));
+    }
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("16")]
+    [InlineData("half")]
+    [InlineData("999999999999999999999999")]
+    public void Invalid_loaded_and_edited_steering_indices_are_unavailable_to_the_preview(string invalid)
+    {
+        using var temp = new TempDir();
+        var settings = Open(temp, $"wheel_steering_axis = {invalid}\n");
+
+        Assert.Null(settings.SteeringAxisIndex);
+        settings.SetExpert("wheel_steering_axis", " +015 ");
+        Assert.Equal(15, settings.SteeringAxisIndex);
+        settings.SetExpert("wheel_steering_axis", invalid);
+        Assert.Null(settings.SteeringAxisIndex);
+        settings.SetExpert("wheel_steering_axis", "");
+        Assert.Equal(0, settings.SteeringAxisIndex);
+    }
+
     [Theory]
     [InlineData("direct")]
     [InlineData("belt")]
