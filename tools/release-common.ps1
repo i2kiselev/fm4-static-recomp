@@ -238,7 +238,6 @@ function Expand-Fm4TarXz {
         # Windows' own bsdtar by path: a GNU tar earlier in PATH (Git's optional Unix
         # tools, MSYS2) reads "C:\..." as a remote host and fails to extract.
         $tarExe = Join-Path ([Environment]::SystemDirectory) 'tar.exe'
-        if (-not (Test-Path -LiteralPath $tarExe -PathType Leaf)) { $tarExe = 'tar.exe' }
         # bsdtar gets its arguments in the ANSI code page, so a character of the install path
         # outside it arrives as '?' or a look-alike. It gets only a relative name and runs inside
         # the destination, whose path PowerShell hands the child as Unicode.
@@ -247,7 +246,15 @@ function Expand-Fm4TarXz {
         Move-Item -LiteralPath $tarArchive -Destination $innerTar -Force
         $tarArchive = $innerTar
         Push-Location -LiteralPath $destination
-        try { & $tarExe -xf $innerName }
+        try {
+            if (Test-Path -LiteralPath $tarExe -PathType Leaf) {
+                & $tarExe -xf $innerName
+            }
+            else {
+                $extract = "import sys, tarfile; tarfile.open(sys.argv[1], 'r:').extractall(filter='data')"
+                & (Get-Fm4Python) -I -c $extract $innerName
+            }
+        }
         finally { Pop-Location }
         if ($LASTEXITCODE -ne 0) { throw "Unable to extract $archive." }
     }
