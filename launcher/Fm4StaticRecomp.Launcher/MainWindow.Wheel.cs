@@ -481,7 +481,7 @@ public partial class MainWindow
 
     private void AddWheelFfbRows(WheelSettings wheel, bool editable)
     {
-        WheelBody.Children.Add(Help("These apply at the next start. In a race, the same rows are in the game's PC OPTIONS → WHEEL."));
+        WheelBody.Children.Add(Help("These apply at the next start. You can also adjust strength and feel in the game's PC OPTIONS → WHEEL."));
         var rows = new StackPanel { Spacing = 10, IsEnabled = editable };
 
         var types = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -513,13 +513,20 @@ public partial class MainWindow
         }, types));
 
         foreach (var row in wheel.Schema.Rows.Where(r => r.Basic)) rows.Children.Add(FfbRow(wheel, row));
+        rows.Children.Add(Option("Invert force feedback", "Turn this on if the wheel pushes the wrong way in a race.",
+            wheel.Expert("wheel_ffb_invert") == "true", value =>
+            {
+                wheel.SetExpert("wheel_ffb_invert", value ? "true" : "false");
+                RefreshWheel();
+            }));
         rows.Children.Add(new TextBlock { Text = "ADVANCED", Classes = { "header" }, Margin = new Thickness(0, 12, 0, 0) });
         rows.Children.Add(Help("Changing one of these makes the wheel type Custom."));
         foreach (var row in wheel.Schema.Rows.Where(r => !r.Basic)) rows.Children.Add(FfbRow(wheel, row));
 
+        var expertSettings = wheel.Schema.Expert.Where(setting => setting.Key != "wheel_ffb_invert").ToArray();
         var expert = new Button
         {
-            Content = (_wheelExpertOpen ? "HIDE" : "SHOW") + $" EXPERT SETTINGS ({wheel.Schema.Expert.Count})", Classes = { "link" }, FontSize = 16,
+            Content = (_wheelExpertOpen ? "HIDE" : "SHOW") + $" EXPERT SETTINGS ({expertSettings.Length})", Classes = { "link" }, FontSize = 16,
             Padding = new Thickness(0, 10), HorizontalAlignment = HorizontalAlignment.Left,
         };
         expert.Click += (_, _) =>
@@ -532,7 +539,7 @@ public partial class MainWindow
         {
             rows.Children.Add(Help("The game's own wheel options, as written in wheel.toml. A wrong value can stop the wheel working; "
                                    + "clear a box to go back to the default."));
-            foreach (var setting in wheel.Schema.Expert)
+            foreach (var setting in expertSettings)
             {
                 var box = new TextBox { Text = wheel.Expert(setting.Key), Width = 360, HorizontalAlignment = HorizontalAlignment.Left };
                 AutomationProperties.SetName(box, setting.Key);
@@ -764,6 +771,7 @@ public partial class MainWindow
             case WheelTab.Ffb:
                 wheel.SetWheelType(wheel.Schema.Types[0].Id);
                 foreach (var row in wheel.Schema.Rows.Where(r => r.Basic)) wheel.SetValue(row.Key, row.Fallback);
+                wheel.SetExpert("wheel_ffb_invert", DefaultOf(wheel, "wheel_ffb_invert"));
                 wheel.SteeringLock = wheel.Rotation;
                 break;
         }

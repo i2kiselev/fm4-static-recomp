@@ -58,9 +58,13 @@ Changing a row from **STEERING WEIGHT** to **SMOOTH JOLTS** turns the wheel type
 Picking a wheel type again replaces those values: the game asks you to press **Y** a second
 time first.
 
-The launcher's **FORCE FEEDBACK** tab has the same settings, saved to the same place; there you
-click a wheel type a second time to replace **CUSTOM** values. You can change it while the game
-runs; it applies at the next start.
+The launcher's **FORCE FEEDBACK** tab has the same strength and feel settings, saved to the same
+place; there you click a wheel type a second time to replace **CUSTOM** values. You can change
+them while the game runs; they apply at the next start.
+
+If the wheel pushes the wrong way in a race, close the game and open **WHEEL → FORCE FEEDBACK**
+in the launcher. Turn on **Invert force feedback**, just below **STRENGTH**, then click **SAVE**
+and **PLAY**. It starts off by default. Changing the wheel type keeps your force direction.
 
 ## Good to know
 

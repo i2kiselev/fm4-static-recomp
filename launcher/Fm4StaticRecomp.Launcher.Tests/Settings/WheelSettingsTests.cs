@@ -150,6 +150,47 @@ public class WheelSettingsTests
         Assert.Equal("wheel_ffb_mode = \"rumble\"\n", Saved(temp));
     }
 
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("belt")]
+    [InlineData("gear")]
+    public void Force_direction_survives_presets_and_reopening_without_changing_steering(string type)
+    {
+        using var temp = new TempDir();
+        var settings = Open(temp, "wheel_ffb_invert = true\nwheel_steering_invert = true\n");
+        Assert.Equal("true", settings.Expert("wheel_ffb_invert"));
+        Assert.False(settings.Changed);
+        settings.SetWheelType(type);
+        settings.Save();
+
+        var reopened = Open(temp);
+        Assert.Equal("true", reopened.Expert("wheel_ffb_invert"));
+        Assert.Equal(type, reopened.WheelType);
+        reopened.SetExpert("wheel_ffb_invert", "false");
+        Assert.Equal(type, reopened.WheelType);
+        Assert.True(reopened.SteeringInvert);
+        Assert.True(reopened.Changed);
+        reopened.Save();
+
+        Assert.DoesNotContain("wheel_ffb_invert", Saved(temp));
+        Assert.Contains("wheel_steering_invert = true\n", Saved(temp));
+        Assert.Equal("false", Open(temp).Expert("wheel_ffb_invert"));
+    }
+
+    [Fact]
+    public void Force_direction_defaults_off_and_saves_without_changing_the_wheel_type()
+    {
+        using var temp = new TempDir();
+        var settings = Open(temp);
+        Assert.Equal("false", settings.Expert("wheel_ffb_invert"));
+        settings.SetExpert("wheel_ffb_invert", "true");
+        Assert.Equal("direct", settings.WheelType);
+        settings.Save();
+        Assert.Equal("wheel_ffb_invert = true\n", Saved(temp));
+        Assert.Equal("true", Open(temp).Expert("wheel_ffb_invert"));
+        Assert.False(settings.Changed);
+    }
+
     [Fact]
     public void Enabled_reads_and_writes_wheel_enabled()
     {
