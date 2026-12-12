@@ -81,25 +81,33 @@ TEST_CASE("Concurrent narrator dispatch cannot retain an earlier toggle or requi
   std::atomic<bool> stop{false};
   std::atomic<size_t> reads{0};
   std::atomic<bool> unrelated_muted{false};
-  std::vector<std::jthread> readers;
-  for (int i = 0; i < 4; ++i) {
-    readers.emplace_back([&] {
-      ShouldMuteNarratorEvent(0x7FE338E6);
-      reads.fetch_add(1);
-      started.count_down();
-      while (!stop.load()) {
+  std::vector<std::thread> readers;
+  const auto stop_readers = [&] {
+    stop.store(true);
+    for (auto& reader : readers) reader.join();
+  };
+  try {
+    for (int i = 0; i < 4; ++i) {
+      readers.emplace_back([&] {
         ShouldMuteNarratorEvent(0x7FE338E6);
-        if (ShouldMuteNarratorEvent(0)) unrelated_muted.store(true);
         reads.fetch_add(1);
-      }
-    });
+        started.count_down();
+        while (!stop.load()) {
+          ShouldMuteNarratorEvent(0x7FE338E6);
+          if (ShouldMuteNarratorEvent(0)) unrelated_muted.store(true);
+          reads.fetch_add(1);
+        }
+      });
+    }
+    started.wait();
+    for (int i = 0; i < 1000; ++i) {
+      rex::cvar::SetFlagByName("fm4_mute_narrator", i % 2 ? "false" : "true");
+    }
+  } catch (...) {
+    stop_readers();
+    throw;
   }
-  started.wait();
-  for (int i = 0; i < 1000; ++i) {
-    rex::cvar::SetFlagByName("fm4_mute_narrator", i % 2 ? "false" : "true");
-  }
-  stop.store(true);
-  readers.clear();
+  stop_readers();
   CHECK(reads.load() > 0);
   CHECK_FALSE(unrelated_muted.load());
   CHECK_FALSE(ShouldMuteNarratorEvent(0x7FE338E6));
