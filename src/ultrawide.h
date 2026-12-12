@@ -760,9 +760,14 @@ inline XMap SplashImageTextureMap() {
 }
 
 inline XMap SplashQuadMap(const UiBox& box, float scale) {
-  if (scale <= 1.0f || box.empty()) return {};
-  if (box.x.lo <= -639 && box.x.hi >= 639 && box.y.lo <= -359 && box.y.hi >= 359) return {scale, 0};
-  if (IsSplashImage(box)) return {1, (scale - 1.0f) * kUiCanvasHalfWidth};
+  if (box.empty()) return {};
+  if (box.x.lo <= -639 && box.x.hi >= 639 && box.y.lo <= -359 && box.y.hi >= 359) {
+    return {scale < 1.0f ? 1.0f / scale : scale, 0};
+  }
+  if (IsSplashImage(box)) {
+    if (scale < 1.0f) return {1.0f / scale, (1.0f - 1.0f / scale) * box.x.hi};
+    return {1, (scale - 1.0f) * kUiCanvasHalfWidth};
+  }
   return {};
 }
 

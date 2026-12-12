@@ -581,6 +581,23 @@ TEST_CASE("The title backdrop fills the window without stretching the car, promp
   }
 }
 
+TEST_CASE("Tall title crops the map and scales the large 4 against the right edge", "[ultrawide]") {
+  using fm4_static_recomp::SplashQuadMap;
+  for (float scale : {0.9f, 0.95f, 0.99f}) {
+    const auto map = SplashQuadMap({{-640, 640}, {-361, 361}}, scale);
+    CHECK(map(0) == 0);
+    CHECK(map.Inverse(-640) == Catch::Approx(-640 * scale));
+    CHECK(map.Inverse(640) == Catch::Approx(640 * scale));
+    const auto car = SplashQuadMap({{-9.5f, 639.5f}, {-360, 360}}, scale);
+    CHECK(car(639.5f) == Catch::Approx(639.5f));
+    CHECK(car(639.5f) - car(-9.5f) == Catch::Approx(649 / scale));
+    CHECK(car.scale * 360 == Catch::Approx(360 / scale));
+    CHECK(SplashQuadMap({{-470, 33}, {-217, 75}}, scale).identity());
+    CHECK(SplashQuadMap({{-275, -101}, {-185, 185}}, scale).identity());
+    CHECK(SplashQuadMap({{-640, -550}, {-239, -237}}, scale).identity());
+  }
+}
+
 TEST_CASE("World Tour title and progress stay together through the rail animation", "[ultrawide]") {
   using fm4_static_recomp::IsWorldTourTitleRail;
   CHECK(IsWorldTourTitleRail(6, 360, -640, 0));

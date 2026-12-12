@@ -927,7 +927,7 @@ void UpdateUltrawide() {
   const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone
                       : g_autovista_picker.load(std::memory_order_relaxed) ? FreePlayPicker::kAutovista : picker_seen;
   const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
-  const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale > 1.0f;
+  const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale != 1.0f;
   auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
   if (career_page == CareerPage::kNone) career_page = g_career_navigation.load(std::memory_order_relaxed);
   const bool career_event = career_page != CareerPage::kNone && window_scale > 1.0f;
@@ -937,7 +937,7 @@ void UpdateUltrawide() {
   const float requested = on && (replay_theater || career_event || splash || loading_showroom || showroom || picker != FreePlayPicker::kNone || race_view.wide() || split_menu)
                               ? window_scale : 1.0f;
   g_career_event_layout.store(on && career_event ? career_page : CareerPage::kNone, std::memory_order_relaxed);
-  g_splash_layout.store(on && splash, std::memory_order_relaxed);
+  g_splash_layout.store(splash && (on || window_scale < 1.0f), std::memory_order_relaxed);
   if (requested == 1.0f && applied == 1.0f) return;
   static const bool has_source_aspect = !rex::cvar::GetFlagByName("present_source_aspect").empty();
   static const bool has_hud_squeeze_y = !rex::cvar::GetFlagByName("fh1_hud_squeeze_y").empty();
@@ -2956,7 +2956,11 @@ void PlaceUiChildren(const uint8_t* base, UiScene& scene, uint32_t node, bool ve
 void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   using fm4_static_recomp::UiBox;
   using fm4_static_recomp::UiPlacement;
-  const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
+  const bool splash = g_splash_layout.load(std::memory_order_relaxed);
+  // The first title draw after the attract movie can still use the previous tick's artwork.
+  const float view_scale = g_view_aspect_scale.load(std::memory_order_relaxed);
+  const bool hidden_title = splash && view_scale == 1.0f && fm4_static_recomp::NativeMoviePlaying();
+  const float scale = hidden_title ? g_window_aspect_scale.load(std::memory_order_relaxed) : view_scale;
   const auto picker = g_picker_layout.load(std::memory_order_relaxed);
   const bool picker_layout = picker != FreePlayPicker::kNone;
   const std::lock_guard lock(g_ui.mutex);
@@ -3368,13 +3372,22 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
           LoadGuestFloat(base, node + 0x70), LoadGuestFloat(base, node + 0x74), quad ? QuadBox(base, node) : UiBox{}, scale);
     }
   }
-  if (!vertical && g_splash_layout.load(std::memory_order_relaxed)) {
+  // Career can already render scenery behind the last main-menu map.
+  if (splash ||
+      (vertical && kind == 2 && depth == 4 &&
+       UiElementTexturePath(base, LoadGuestWord(base, node)) == R"(game:\media\ui\textures\ui4\splash\bg_splash.xds)")) {
     placed = true;
-    if (quad) {
+    if (quad && (!hidden_title || UiElementTexturePath(base, LoadGuestWord(base, node)).starts_with(
+                                      R"(game:\media\ui\textures\ui4\splash\)"))) {
       const auto box = QuadBox(base, node);
       own = fm4_static_recomp::SplashQuadMap(box, scale);
       if (fm4_static_recomp::IsSplashImage(box)) texture = fm4_static_recomp::SplashImageTextureMap();
-      if (fm4_static_recomp::IsFullPickerFade(box)) {
+      if (vertical && !own.identity()) {
+        // Scale both axes, but anchor only X to the right edge of the large 4.
+        MapUiMatrix(base, node + 0x7C, own, false);
+        MapUiMatrix(base, pushed, own, false);
+        own.offset = 0;
+      } else if (!vertical && fm4_static_recomp::IsFullPickerFade(box)) {
         own = fm4_static_recomp::SplashWorldMap(scale);
         // Cover from the left edge, preserving the map proportions and its horizon below the cards.
         const fm4_static_recomp::XMap cover_y{own.scale, (own.scale - 1.0f) * 90.0f};
@@ -3587,7 +3600,8 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
     return;
   }
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
-  if (scale <= 1.0f) return;
+  const bool splash = g_splash_layout.load(std::memory_order_relaxed);
+  if (scale == 1.0f || (scale < 1.0f && !splash)) return;
   const auto page = g_career_event_layout.load(std::memory_order_relaxed);
   if (page == CareerPage::kWorldTour || page == CareerPage::kRaceInfo) {
     auto* const base = rex::system::kernel_state()->memory()->virtual_membase();
@@ -3601,7 +3615,6 @@ void Fm4CarPickerWarehouseTexture(PPCRegister& r1, PPCRegister& r27, PPCRegister
       }
     }
   }
-  const bool splash = g_splash_layout.load(std::memory_order_relaxed);
   if (!splash && !UsesCarPickerBackdrop(g_picker_layout.load(std::memory_order_relaxed)) &&
       page != CareerPage::kProfile && page != CareerPage::kProfileChild) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
