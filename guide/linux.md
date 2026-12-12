@@ -112,6 +112,24 @@ the newer bundle with `flatpak install --user ./FM4StaticRecomp.flatpak`.
 Keep the existing app data. For the archive, keep the `data` folder next to the new launcher.
 Linux updates still need testing.
 
+### Rebuilding an earlier 0.4.0 preview
+
+Only follow these steps if you already built the game with a **0.4.0 Linux preview**.
+The launcher remembers the version it built, so installing another 0.4.0 bundle can leave
+the old game running. Rebuild once to prepare shaders before the title screen.
+
+1. Close the game and launcher. Back up your profiles and install the new bundle as above.
+2. Open the data folder in your file manager. For Flatpak, paste
+   `~/.var/app/io.github.waterbiscuit5.FM4StaticRecomp/data/data` into the location bar.
+   For the archive, open `data` beside the launcher.
+3. Save a backup copy of `setup-state.json` outside that folder. Open the original in a text
+   editor. In `"built_versions"`, remove only `"0.4.0"` including its quotes. If another version
+   precedes it, remove the comma between them too. Keep the square brackets. For example,
+   `["0.4.0"]` becomes `[]` and `["0.3.4", "0.4.0"]` becomes `["0.3.4"]`. Save the file.
+4. Open the launcher. If setup appears, confirm ownership and press **VERIFY AND BUILD**.
+   Otherwise the build starts automatically. Wait until it finishes before pressing **PLAY**.
+   If the launcher cannot read the file, close it and restore your backup.
+
 ## Settings and keys
 
 See [Launcher](launcher.md) for the launcher's pages and [Keyboard](controls.md) for the keys.
