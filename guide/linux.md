@@ -23,10 +23,10 @@ are untested.
   **Arch:**
 
   ```sh
-  sudo pacman -S --needed python git clang lld cmake ninja pkgconf vulkan-icd-loader vulkan-headers vulkan-tools vulkan-radeon vulkan-intel libx11 libxext libxrandr libxcursor libxi wayland libxkbcommon mesa libxss libxfixes libxtst alsa-lib libpulse pipewire pipewire-jack dbus ibus systemd libdrm wayland-protocols libdecor libusb
+  sudo pacman -S --needed python git clang lld cmake ninja pkgconf vulkan-icd-loader vulkan-headers vulkan-tools libx11 libxext libxrandr libxcursor libxi wayland libxkbcommon mesa libxss libxfixes libxtst alsa-lib libpulse pipewire pipewire-jack dbus ibus systemd libdrm wayland-protocols libdecor libusb
   ```
 
-  (`vulkan-radeon` is the AMD graphics driver and `vulkan-intel` the Intel one; you only need the one for your GPU.)
+  If Vulkan is missing, install the driver for your GPU. On Arch, use `vulkan-radeon` for AMD or `vulkan-intel` for Intel.
 
   **Ubuntu** (and Ubuntu-based distributions such as Linux Mint and Pop!_OS):
 

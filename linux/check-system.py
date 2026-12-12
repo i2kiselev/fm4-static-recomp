@@ -32,7 +32,7 @@ DISTROS = {
     'arch': dict(
         name='Arch', install='sudo pacman -S --needed', openssl3='openssl-3',
         packages='python git clang lld cmake ninja pkgconf vulkan-icd-loader vulkan-headers vulkan-tools '
-        'vulkan-radeon vulkan-intel libx11 libxext libxrandr libxcursor libxi wayland libxkbcommon mesa '
+        'libx11 libxext libxrandr libxcursor libxi wayland libxkbcommon mesa '
         'libxss libxfixes libxtst alsa-lib libpulse pipewire pipewire-jack dbus ibus systemd libdrm '
         'wayland-protocols libdecor libusb'.split()),
     'debian': dict(
@@ -158,11 +158,11 @@ def check(folder=Path.cwd()):
     else:
         if not IN_FLATPAK:  # the Flatpak brings its own tools (linux/flatpak/)
             warnings.append('Unrecognised distribution: the guide lists Fedora, Arch and Ubuntu packages; install the equivalents.')
-        for tool in ('git', 'clang', 'cmake', 'ninja', 'pkg-config'):
+        for tool in ('git', 'cmake', 'ninja', 'pkg-config'):
             if not shutil.which(tool):
                 problems.append(f'{tool} is not installed')
-    if shutil.which('clang') and not find_clang():
-        problems.append(f'clang {clang_version("clang")} is too old: the build needs clang {MIN_CLANG} or newer')
+    if not find_clang():
+        problems.append(f'the build needs clang and clang++ {MIN_CLANG} or newer')
         fixes.append(info['newer_clang'] if info and 'newer_clang' in info
                      else f'install clang {MIN_CLANG} or newer')
     if not has_library('libssl.so.3'):

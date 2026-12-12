@@ -184,6 +184,25 @@ class DiscFolderSpellingTest(unittest.TestCase):
 
 
 class CheckSystemTest(unittest.TestCase):
+    def test_arch_does_not_require_drivers_for_other_gpus(self):
+        packages = setup_module().check_system().DISTROS['arch']['packages']
+        self.assertTrue({'vulkan-radeon', 'vulkan-intel'}.isdisjoint(packages))
+        self.assertIn('vulkan-tools', packages)
+
+    def test_unknown_distro_accepts_versioned_clang_and_still_requires_a_compiler(self):
+        checks = setup_module().check_system()
+        with mock.patch.object(checks, 'os_release', return_value={}), \
+                mock.patch.object(checks.shutil, 'which', side_effect=lambda name: name != 'clang'), \
+                mock.patch.object(checks, 'find_clang', return_value=('clang-20', 'clang++-20')) as clang, \
+                mock.patch.object(checks, 'has_library', return_value=True), \
+                mock.patch.object(checks, 'vulkan_gpus', return_value=['AMD']), \
+                mock.patch.object(checks.os, 'sysconf', create=True, side_effect=ValueError), \
+                mock.patch.object(checks.shutil, 'disk_usage', return_value=mock.Mock(free=100 * 2**30)):
+            self.assertEqual(checks.check()[0], [])
+            clang.return_value = None
+            self.assertIn('clang++', checks.check()[0][0])
+
+
     def test_steam_os_and_bazzite_are_read_only_and_the_families_they_descend_from_are_not(self):
         spec = importlib.util.spec_from_file_location('check_system', ROOT / 'linux/check-system.py')
         module = importlib.util.module_from_spec(spec)
