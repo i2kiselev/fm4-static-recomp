@@ -2,17 +2,51 @@
 
 [← Back to the README](../README.md)
 
-FM4 Static Recomp has experimental support for Linux x86-64. As on Windows and macOS, the game is
-built locally from your own disc; no game files are distributed. Other distributions than Fedora
-are untested.
+Download **`FM4StaticRecomp.flatpak`** from [Releases](https://github.com/i2kiselev/fm4-static-recomp/releases) for Linux x86-64, including Steam Deck.
+The launcher builds the game from your own [supported Disc 1](../README.md#supported-game).
+Disc 2 is optional. No game files are included.
 
 ## What you need
 
-- A Linux system with a Vulkan GPU driver (check with: `vulkaninfo --summary`).
-- Your own [supported FM4 Disc 1](../README.md#supported-game). Disc 2 (optional, more cars and
-  tracks) installs through the launcher as on Windows.
-- About 7 GB of free RAM at peak while compiling, and these packages (Arch-based distributions
-  such as Manjaro and EndeavourOS use the Arch line):
+- A Vulkan GPU and its driver, Flatpak, and an internet connection during setup.
+- Room for the game and build files. Setup checks for 20 GiB free after copying the disc.
+- About 7 GB of free RAM while compiling. Close other apps or reduce the build jobs if memory runs low.
+
+## Installing the Flatpak
+
+1. On Steam Deck, switch to **Desktop Mode**. Save `FM4StaticRecomp.flatpak` in **Downloads**.
+2. Open a terminal in **Downloads** and run
+
+   ```sh
+   flatpak install --user ./FM4StaticRecomp.flatpak
+   ```
+
+   Accept the prompts. The first install downloads the shared Freedesktop SDK from Flathub
+   (about 600 MB). The Flatpak includes the compiler and uses the SDK's build tools.
+3. Open **FM4 Static Recomp** from the app menu. Choose your Disc 1 folder or ISO and follow
+   the launcher prompts. Setup downloads the ShiftGlue SDK (about 200 MB) and other dependencies,
+   builds the game and prepares the shader cache. The SDK download can take a while without
+   moving the progress bar.
+4. Press **PLAY**. On the first start, wait for shader compilation before the title screen.
+   The time depends on your hardware and driver.
+
+The Flatpak has read-only access to your discs in your home folder and on removable drives
+(`/run/media`, `/media`, `/mnt`). To remove it **and delete all its data, including saves**, run
+`flatpak uninstall --user --delete-data io.github.waterbiscuit5.FM4StaticRecomp`.
+
+Tested by the author on Fedora 44. Players ran a preview Flatpak on a Steam Deck LCD with Bazzite
+and on a Steam Machine in Desktop Mode: the install, Disc 2 and a race worked. Game Mode is untested.
+
+A Disc 2 folder chosen through the Flatpak's file chooser can lose its path later (`Disk 2 is no
+longer available`). Choose Disc 2's `content` folder instead, or choose the folder again under
+CONTENT.
+
+## Advanced alternative without Flatpak
+
+Use the launcher archive if you manage your own build packages. Flatpak users can skip to
+[Where the game data goes](#where-the-game-data-goes).
+
+Install the packages for your distribution. Manjaro and EndeavourOS use the Arch list.
 
   **Fedora:**
 
@@ -45,7 +79,7 @@ are untested.
 
   **Ubuntu:** `sudo apt install libssl3t64` (normally already installed)
 
-## Installing
+### Installing the archive
 
 1. Download `FM4StaticRecomp-Launcher-linux-x64.tar.gz` and unpack it in a normal folder in your
    home directory (not `/tmp`: the launcher refuses temporary folders):
@@ -66,38 +100,6 @@ are untested.
    6 minutes on a desktop Ryzen-class CPU, about 13 minutes on a Core i3-1215U laptop.
 4. Press **PLAY**. The progress bar follows the compile file by file.
 
-Project Forza Plus 4 has not been tested on Linux yet.
-
-## Flatpak (Steam Deck, Bazzite and other distributions)
-
-The Flatpak brings everything the build needs (clang, CMake, Ninja, Vulkan and OpenSSL), so you
-install no packages. It is meant for systems where installing them is hard, such as SteamOS and
-Bazzite. Only `flatpak` itself is needed (preinstalled on SteamOS, Bazzite and most desktop
-distributions).
-
-1. Download `FM4StaticRecomp.flatpak` and install it (on a Steam Deck, in Desktop Mode):
-
-   ```sh
-   flatpak install --user FM4StaticRecomp.flatpak
-   ```
-
-   The first install also downloads the Freedesktop SDK runtime from Flathub (about 600 MB, shared
-   with other Flatpak apps).
-2. Start **FM4 Static Recomp** from the app menu (or `flatpak run io.github.waterbiscuit5.FM4StaticRecomp`),
-   point it at your Disc 1 and let it install, as above. The first build also downloads the
-   ShiftGlue SDK (about 200 MB); the download step shows no progress bar.
-
-The Flatpak can read your home folder and removable drives (`/run/media`, `/media`, `/mnt`) to
-find your discs; it cannot change them. To remove it with all its data:
-`flatpak uninstall --user --delete-data io.github.waterbiscuit5.FM4StaticRecomp`.
-
-Tested by the author on Fedora 44. Players ran a preview Flatpak on a Steam Deck LCD with Bazzite
-and on a Steam Machine in Desktop Mode: the install, Disc 2 and a race worked. Game Mode is untested.
-
-A Disc 2 folder chosen through the Flatpak's file chooser can lose its path later (`Disk 2 is no
-longer available`). Choose Disc 2's `content` folder instead, or choose the folder again under
-CONTENT.
-
 ## Where the game data goes
 
 The launcher keeps the game data (the build, settings and profiles) in a `data` folder beside the
@@ -105,20 +107,41 @@ launcher. The Flatpak keeps it in `~/.var/app/io.github.waterbiscuit5.FM4StaticR
 
 ## Updating
 
-Manual for the Linux preview: the launcher does not update itself on Linux. Keep the `data`
-folder beside the launcher when you replace it with a newer package. (Updating has not been
-tested on Linux yet.)
+The Linux launcher does not update itself. Back up your profiles first. For Flatpak, install
+the newer bundle with `flatpak install --user ./FM4StaticRecomp.flatpak`.
+Keep the existing app data. For the archive, keep the `data` folder next to the new launcher.
+Linux updates still need testing.
 
 ## Settings and keys
 
 See [Launcher](launcher.md) for the launcher's pages and [Keyboard](controls.md) for the keys.
 Menus work with a controller and with the keyboard.
 
+## Comparing performance on Steam Deck
+
+In the launcher, open **SETTINGS → ADVANCED**, turn on **SHOW FPS** and find **COMMAND-LINE OPTIONS**.
+Keep any unrelated options. Use one row at a time, press **SAVE** and launch the game again.
+
+| Test | What to enter | How the game assigns work |
+|---|---|---|
+| A | Remove both test options | Tries to reserve one physical core for recording GPU commands |
+| B | `--gpu_recorder_own_core=false` | Lets Linux choose where the threads run |
+| C | `--linux_thread_cores=auto` | Tries the SDK's Steam Deck layout if the device and CPU layout match |
+
+Drive the same race once to warm the cache. Repeat it several times per row with the same car,
+view, graphics settings, power limit and frame cap. Note FPS and stutters. Before starting
+the next test, copy the lines containing `GPU recorder:` and `thread_cores` from
+`logs/runtime.log` in the [data folder](#where-the-game-data-goes). They show which layout
+actually ran. Remove both options and save to return to the default.
+
 ## What is different from Windows
 
+**Launcher.** Linux uses Vulkan. Automatic launcher updates, **REPORT CRASH** and
+**PRESENT THROUGH DXGI** are Windows-only. Linux skips the Microsoft licence screen.
+Project Forza Plus 4 still needs Linux testing.
+
 **Upscalers.** DLSS is not available on Linux, whatever the GPU: the port builds its DLSS provider
-for Windows only. FSR 4 is not available either: AMD ships its runtime for Windows only. FSR 1, FSR 2
-and FSR 3 work on any GPU, NVIDIA, AMD or Intel, and the UPSCALER row offers what this build has.
+for Windows only. FSR 4 is not available either: AMD ships its runtime for Windows only. The **UPSCALER** row shows the options available on your GPU.
 
 | | Linux |
 |---|---|
@@ -139,10 +162,9 @@ through SDL. Force feedback depends on the wheel's driver on Linux: when the whe
 the game's log says `has no force feedback; rumble only` and the wheel plays without forces. No wheel
 has been tested on Linux yet.
 
-**PRESENT THROUGH DXGI** is not offered: it exists for Windows' frame generation tools.
-
-**Development tools.** The DEV TOOLS control channel and the free camera's keys (F8 and the flight
-keys) are Windows-only. The free camera's command file, `freecam.txt` in the state folder, works.
+**Development tools.** The free camera can read `freecam.txt` in the data folder.
+The control channel, scripted controller input, F8 and the flight keys require Windows.
+**COPY CAMERA POSITION** can appear on Linux, but it cannot write to the clipboard.
 
 **A case-sensitive file system.** The launcher installs Disc 1 with the folder spelling the game
 opens (`Media`). If you build from source by hand, point `--game-root` at the folder the launcher
@@ -153,7 +175,6 @@ disc spells it `MEDIA`, and the game then finds none of its shaders.
 
 - On KDE Plasma Wayland the game opens on the monitor under the mouse pointer; keep the pointer on the screen you want.
 - Setup runs the game once to write its settings list, which needs a screen: it fails if no monitor is connected.
-- Crash reports and the Microsoft licence screen are Windows-only and are skipped.
 
 ## Audio
 
@@ -193,7 +214,7 @@ python3 linux/package-launcher-linux.py
 
 It writes `out/launcher-linux/FM4StaticRecomp-Launcher-linux-x64.tar.gz`.
 
-The ShiftGlue SDK gets one Linux patch (`linux/patches/`): a fix for a crash when loading races (a thread's fiber state was cleared from another thread). `setup-linux.py` applies it automatically, and skips it once the pinned SDK has the fix itself.
+The pinned SDK already contains the race-loading fix. Setup detects it and skips the older Linux patch.
 
 ## Testing status
 
@@ -203,6 +224,6 @@ boots to the title screen; menus; finished races and career events; saves and re
 through the launcher on a clean Fedora 45 laptop. Not compared with the Windows build on the same
 hardware.
 
-That was before this release added the racing wheels, QUICK RESTART, FAST POST-RACE, START ON THE
-MAIN MENU, the development tools and the shader-cache step at setup: none of them has been run on
-Linux yet.
+Those tests covered an earlier build. The 0.4.0 Linux changes still need player testing,
+including shader preparation and reuse, Steam Deck performance, wheels, quick restart,
+fast post-race screens, starting on the main menu and the development tools.

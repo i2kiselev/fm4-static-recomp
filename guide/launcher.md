@@ -7,6 +7,9 @@ instead, see the [manual install](manual-install.md).
 
 ## First setup
 
+On Linux and Steam Deck, start with the [Flatpak instructions](linux.md#installing-the-flatpak).
+The Windows download, Microsoft licence and automatic updates below apply to Windows only.
+
 1. Download `FM4StaticRecomp-Launcher.zip` from the
    [releases](https://github.com/i2kiselev/fm4-static-recomp/releases) and extract it into a
    short folder you own, for example `D:\FM4`.

@@ -14,7 +14,7 @@ Windows, with experimental Apple Silicon macOS and Linux x86-64 versions, built 
 
 **Mac users:** see the [macOS guide](guide/macos.md) for setup and testing status.
 
-**Linux users:** see the [Linux guide](guide/linux.md) for the experimental x86-64 version: setup, what is different from Windows, and testing status.
+**Linux and Steam Deck** — Download `FM4StaticRecomp.flatpak` from [Releases](https://github.com/i2kiselev/fm4-static-recomp/releases) and follow the [Linux guide](guide/linux.md). Linux x86-64 support is experimental.
 
 The game's PowerPC code is translated ahead of time into C++ by the
 [ShiftGlue SDK](https://github.com/arcanite24/shiftglue-sdk) and compiled for x86-64 on Windows and Linux or ARM64 on macOS. Its GPU
@@ -53,6 +53,8 @@ here for FM4.
 <sub>YouTube plays video at up to 60 fps; the frame rates are the game's during the recording.</sub>
 
 ## Quick start
+
+For Linux and Steam Deck, follow the [Flatpak instructions](guide/linux.md#installing-the-flatpak). The steps below are for Windows.
 
 1. Download `FM4StaticRecomp-Launcher.zip` from the
    [latest release](https://github.com/i2kiselev/fm4-static-recomp/releases/latest) and extract
