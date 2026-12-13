@@ -22,6 +22,7 @@ public static class SpaceCheck
 
     private const long GiB = 1L << 30;
     public const long LinuxBuild = 13 * GiB;
+    public const long LinuxUpdate = 5 * GiB;
 
     public static long LinuxNeeded(bool disc1, bool disc2, bool version, bool pfp4Content)
     {

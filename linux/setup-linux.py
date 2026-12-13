@@ -15,9 +15,10 @@ Stages (run in order; each one reuses the previous one's output):
 
     python3 linux/setup-linux.py --stage sdk
 
-Without --stage (the launcher's call, as tools/setup-macos.py): sdk then game in one run,
+Without --stage: sdk then game in one run,
     python3 linux/setup-linux.py --game-root G --cache-root C [--jobs N]
 printing `::fm4::{json}` progress lines and writing .local/logs/setup-error.json on failure.
+The launcher adds --stage launcher-update for the same build when it can reuse the installed disc.
 
 Compiler output goes to .local/logs/linux-<stage>.log; the screen shows progress only, plus the
 last error lines if a step fails. That keeps agent sessions from reading huge build logs.
@@ -381,14 +382,14 @@ def stage_game(jobs, game_root, fonts_dir=ROOT / '.local/cache/ui-fonts'):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--stage', choices=['sdk', 'tests', 'game'],
-                        help='one stage; omit for the launcher\'s full build (sdk then game)')
+    parser.add_argument('--stage', choices=['sdk', 'tests', 'game', 'launcher-update'],
+                        help='one stage or a compatible launcher update; omit for a full build (sdk then game)')
     parser.add_argument('--jobs', type=int, default=0, help='parallel compile jobs (0 = automatic)')
     parser.add_argument('--game-root', type=Path, help='folder with default.xex (stages tests and game)')
     parser.add_argument('--cache-root', type=Path, help='full build: where the menu fonts and shader cache go (launcher)')
     args = parser.parse_args()
-    if not args.stage and not (args.game_root and args.cache_root):
-        parser.error('give --stage, or --game-root and --cache-root for the full build')
+    if args.stage in (None, 'launcher-update') and not (args.game_root and args.cache_root):
+        parser.error('full builds and launcher updates require --game-root and --cache-root')
     if not 0 <= args.jobs <= 64:
         parser.error('--jobs must be between 0 (automatic) and 64')
     jobs = args.jobs or os.cpu_count() or 1

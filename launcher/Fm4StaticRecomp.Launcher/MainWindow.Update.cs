@@ -240,7 +240,7 @@ public partial class MainWindow
                 return;
             }
             if (OperatingSystem.IsLinux() &&
-                SpaceCheck.Problem(host.Layout.Source(version), SpaceCheck.LinuxBuild, FreeBytes, linux: true) is { } space)
+                SpaceCheck.Problem(host.Layout.Source(version), SpaceCheck.LinuxUpdate, FreeBytes, linux: true) is { } space)
             {
                 ProgressPanel.IsVisible = false;
                 Offer("RETRY", $"{space} You can keep playing {current}.", BuildPayloadVersionAsync);
@@ -254,7 +254,10 @@ public partial class MainWindow
                     BuildPayloadVersionAsync);
                 return;
             }
-            var request = new SetupRequest(version, host.Settings.BuildJobs, licenceAccepted, host.Settings.UseVisualStudioInstaller);
+            var request = new SetupRequest(version, host.Settings.BuildJobs, licenceAccepted, host.Settings.UseVisualStudioInstaller)
+            {
+                CompatibleUpdate = true,
+            };
             var progress = new Progress<SetupEvent>(e =>
             {
                 var overall = SetupProgress.Overall(e);

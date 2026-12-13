@@ -46,6 +46,8 @@ DISTROS = {
 MIN_RAM_GB = 12    # the compile peaked at about 7 GB free-RAM use; leave room for the desktop
 # Fedora reported about 11 GB for a full build. On Ubuntu each separate stage peaked below 2 GiB.
 FULL_BUILD_GIB = 11 + 2
+# A compatible update peaked at 2.97 GiB on Ubuntu with the previous build retained.
+LAUNCHER_UPDATE_GIB = 3 + 2
 SINGLE_STAGE_GIB = 2 + 2
 
 
@@ -144,7 +146,10 @@ def vulkan_gpus():
 
 
 def disk_problem(folder, stage=None):
-    needed = SINGLE_STAGE_GIB if stage in ('sdk', 'game') else FULL_BUILD_GIB
+    if stage == 'launcher-update':
+        needed = LAUNCHER_UPDATE_GIB
+    else:
+        needed = SINGLE_STAGE_GIB if stage in ('sdk', 'game') else FULL_BUILD_GIB
     free = shutil.disk_usage(folder).free
     if free < needed * 2**30:
         available = free * 10 // 2**30 / 10

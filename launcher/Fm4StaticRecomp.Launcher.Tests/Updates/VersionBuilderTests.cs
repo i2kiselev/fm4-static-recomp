@@ -78,12 +78,13 @@ public class VersionBuilderTests
         Assert.Equal(version, Version.Parse(key).ToString(3));
         Assert.True(WheelSettings.Supports(key));
         Assert.True(ControlsSettings.Supports(key));
-        var request = Request(key);
+        var request = Request(key) with { CompatibleUpdate = true };
         Assert.Contains(layout.SetupScript(key), SetupRunner.Arguments(layout, request));
         Assert.Contains(layout.Cache(key), SetupRunner.Arguments(layout, request));
         var progress = new SyncProgress<SetupEvent>(_ => { });
-        var runner = new FakeRunner((_, call) =>
+        var runner = new FakeRunner((attempt, call) =>
         {
+            Assert.True(attempt.CompatibleUpdate);
             Directory.CreateDirectory(layout.BuildFolder(key));
             File.WriteAllText(layout.GameExecutable(key), "candidate");
             if (call == 1) return Fail;

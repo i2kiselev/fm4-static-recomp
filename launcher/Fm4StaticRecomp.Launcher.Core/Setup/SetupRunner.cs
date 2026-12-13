@@ -16,9 +16,7 @@ public sealed class SetupRunner(InstallLayout layout, IPlatform platform) : IBui
     public static IReadOnlyList<string> Arguments(InstallLayout layout, SetupRequest request)
     {
         if (!OperatingSystem.IsWindows())
-            return [layout.SetupScript(request.Version), "--game-root", layout.Game,
-                "--cache-root", layout.Cache(request.Version),
-                "--jobs", request.BuildJobs.ToString(CultureInfo.InvariantCulture)];
+            return PythonArguments(layout, request, OperatingSystem.IsLinux());
         // A trailing backslash breaks the schema run's quoting inside setup.
         var arguments = new List<string>(PowerShell.FileArguments(layout.SetupScript(request.Version)))
         {
@@ -29,6 +27,15 @@ public sealed class SetupRunner(InstallLayout layout, IPlatform platform) : IBui
         };
         if (request.AcceptMicrosoftLicence) arguments.Add("-AcceptMicrosoftLicense");
         if (request.UseVisualStudioInstaller) arguments.AddRange(["-ToolchainSource", "VisualStudio"]);
+        return arguments;
+    }
+
+    internal static IReadOnlyList<string> PythonArguments(InstallLayout layout, SetupRequest request, bool linux)
+    {
+        List<string> arguments = [layout.SetupScript(request.Version), "--game-root", layout.Game,
+            "--cache-root", layout.Cache(request.Version),
+            "--jobs", request.BuildJobs.ToString(CultureInfo.InvariantCulture)];
+        if (linux && request.CompatibleUpdate) arguments.AddRange(["--stage", "launcher-update"]);
         return arguments;
     }
 

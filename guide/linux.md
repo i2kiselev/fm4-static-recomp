@@ -9,11 +9,12 @@ Disc 2 is optional. No game files are included.
 ## What you need
 
 - A Vulkan GPU and its driver, Flatpak, and an internet connection during setup.
-- **21 GiB free** for a first install with Disc 1, or **13 GiB** for an update that can reuse your game files.
-  The launcher adds 8 GiB only when it needs to copy Disc 1. It also counts Disc 2 (about 2.7 GiB)
-  or Project Forza Plus 4 (about 9.1 GiB) if you still need to install them.
-  The 13 GiB covers the SDK and game build, including 2 GiB of spare room. A retry can rebuild
-  both, so keep that space free until the build finishes. The previous version stays available for rollback.
+- **21 GiB free** for a first install or if the launcher asks you to choose Disc 1 again.
+  This includes 8 GiB to copy Disc 1 and 13 GiB to build the game. If setup has already copied
+  Disc 1, it checks for the remaining 13 GiB before building. Allow another 2.7 GiB for Disc 2
+  or 9.1 GiB for Project Forza Plus 4 if you still need to install them.
+- **5 GiB free** for a launcher update that can reuse your installed game files, including a retry.
+  This includes 2 GiB of spare room. The previous version stays available for rollback.
 - About 7 GB of free RAM while compiling. Close other apps or reduce the build jobs if memory runs low.
 
 ## Installing the Flatpak

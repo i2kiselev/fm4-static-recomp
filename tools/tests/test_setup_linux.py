@@ -151,22 +151,27 @@ class LinuxSdkPatchesTest(unittest.TestCase):
 
     def test_only_game_builds_check_the_gpu_and_prepare_the_runtime_shader_cache(self):
         self.module.LOGS = self.root / '.local/logs'
+        full = ['--game-root', str(self.root), '--cache-root', str(self.root / 'cache')]
         for arguments, checks in ((['--stage', 'tests'], 0),
                                   (['--stage', 'sdk'], 1),
                                   (['--stage', 'game', '--game-root', str(self.root)], 1),
-                                  (['--game-root', str(self.root), '--cache-root', str(self.root / 'cache')], 1)):
+                                  (full, 1),
+                                  (['--stage', 'launcher-update', *full], 1)):
             with self.subTest(arguments=arguments), \
                     mock.patch.object(sys, 'argv', ['setup-linux.py', *arguments]), \
                     mock.patch.object(self.module, 'check_tools'), \
                     mock.patch.object(self.module, 'preflight') as preflight, \
-                    mock.patch.object(self.module, 'stage_tests'), mock.patch.object(self.module, 'stage_game'), \
-                    mock.patch.object(self.module, 'stage_sdk'), \
+                    mock.patch.object(self.module, 'stage_tests'), mock.patch.object(self.module, 'stage_game') as game, \
+                    mock.patch.object(self.module, 'stage_sdk') as sdk, \
                     mock.patch.object(self.module, 'build_shader_cache', return_value='ready') as shaders, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(self.module.main(), 0)
             self.assertEqual(preflight.call_count, checks, arguments)
             if checks:
                 preflight.assert_called_once_with(arguments[1] if '--stage' in arguments else None)
+            if '--cache-root' in arguments:
+                sdk.assert_called_once()
+                game.assert_called_once()
             if '--game-root' in arguments:
                 cache = self.root / ('cache' if '--cache-root' in arguments else '.local/state/cache')
                 shaders.assert_called_once_with([self.module.GAME_BUILD / 'fm4_static_recomp'],
@@ -196,6 +201,15 @@ class DiscFolderSpellingTest(unittest.TestCase):
 
 
 class CheckSystemTest(unittest.TestCase):
+    def test_launcher_update_still_requires_both_roots(self):
+        setup = setup_module()
+        for option in ('--game-root', '--cache-root'):
+            with self.subTest(option=option), contextlib.redirect_stderr(io.StringIO()), \
+                    mock.patch.object(sys, 'argv', ['setup-linux.py', '--stage', 'launcher-update', option, 'folder']), \
+                    self.assertRaises(SystemExit) as error:
+                setup.main()
+            self.assertEqual(error.exception.code, 2)
+
     def test_build_space_boundaries_use_the_checkout_and_only_the_requested_stage(self):
         setup = setup_module()
         checks = setup.check_system()
@@ -208,7 +222,7 @@ class CheckSystemTest(unittest.TestCase):
             gpu = stack.enter_context(mock.patch.object(checks, 'vulkan_gpus', return_value=['AMD']))
             stack.enter_context(mock.patch.object(checks.os, 'sysconf', create=True, side_effect=ValueError))
             usage = stack.enter_context(mock.patch.object(checks.shutil, 'disk_usage'))
-            for stage, gib in ((None, 13), ('sdk', 4), ('game', 4)):
+            for stage, gib in ((None, 13), ('launcher-update', 5), ('sdk', 4), ('game', 4)):
                 with self.subTest(stage=stage):
                     gpu.reset_mock()
                     usage.return_value.free = gib * 2**30 - 1

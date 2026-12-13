@@ -39,6 +39,15 @@ public class SpaceCheckTests
     }
 
     [Fact]
+    public void Linux_compatible_update_needs_five_GiB_even_on_retry()
+    {
+        const long free = 5L << 30;
+        Assert.Null(SpaceCheck.Problem("/source", SpaceCheck.LinuxUpdate, _ => free, linux: true));
+        Assert.Contains("5 GiB needed, 4.9 GiB free",
+            SpaceCheck.Problem("/source", SpaceCheck.LinuxUpdate, _ => free - 1, linux: true)!);
+    }
+
+    [Fact]
     public void Names_both_figures_when_space_is_short()
     {
         var needed = SpaceCheck.Needed(true, true, true, true, false);
