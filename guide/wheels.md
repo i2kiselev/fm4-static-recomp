@@ -24,6 +24,8 @@ the wheel's Linux driver, and no wheel has been tested there yet
    - press the button you want for pausing, then for selecting in menus, then for going back.
 5. When it says **Set-up done**, click **SAVE**.
 6. Check it on the **SETUP** tab: the bars move when you turn the wheel and press each pedal.
+   If a bar moves backwards, tick **invert** beside **SET** on that row. Steering, throttle,
+   brake, clutch and the analog handbrake each have their own checkbox.
 7. In **Wheel rotation**, set the same number of degrees as in your wheel's own software
    (900 if you never changed it).
 8. Open **FORCE FEEDBACK** and click your wheel type: **DIRECT DRIVE**, **BELT** or **GEAR**.

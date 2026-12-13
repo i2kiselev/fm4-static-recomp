@@ -298,7 +298,7 @@ public partial class MainWindow
             wheel.SteeringInvert = invert.IsChecked == true;
             RefreshWheel();
         };
-        rows.Children.Add(WheelLine("Steering", AxisView(wheel, WheelAxis.Steering), SetButton(new WheelTarget(WheelAxis.Steering, null), "Steering"), invert));
+        rows.Children.Add(WheelLine("Steering", AxisView(wheel, WheelAxis.Steering, invert), SetButton(new WheelTarget(WheelAxis.Steering, null), "Steering")));
 
         foreach (var axis in Pedals) rows.Children.Add(PedalRow(wheel, axis));
 
@@ -341,18 +341,16 @@ public partial class MainWindow
             right.Add(clear);
         }
         var column = new StackPanel { Spacing = 2 };
-        column.Children.Add(WheelLine(label, AxisView(wheel, axis), right.ToArray()));
+        var invert = new CheckBox { IsEnabled = false, Content = new TextBlock { Text = "invert" } };
+        AutomationProperties.SetName(invert, $"Invert {label}");
+        column.Children.Add(WheelLine(label, AxisView(wheel, axis, invert), right.ToArray()));
         if (wheel.Axis(axis) is { } binding && WheelBinding.Parse(binding) is { Kind: CaptureKind.Axis } parsed)
         {
             var device = ResolveDevice(parsed.Device, wheel);
             var rest = device is not null && parsed.Index < device.Rest.Count ? device.Rest[parsed.Index] : (short?)null;
-            var invert = new CheckBox
-            {
-                IsChecked = parsed.Sign is not null, Content = new TextBlock { Text = "invert" },
-                IsEnabled = parsed.Sign is not null || rest is not null,
-            };
+            invert.IsChecked = parsed.Sign is not null;
+            invert.IsEnabled = parsed.Sign is not null || rest is not null;
             ToolTip.SetTip(invert, "Tick it if the bar goes down when you press.");
-            AutomationProperties.SetName(invert, $"Invert {label}");
             invert.IsCheckedChanged += (_, _) =>
             {
                 // The SDK reads a pedal resting above the middle as running down; a sign overrides that.
@@ -365,8 +363,7 @@ public partial class MainWindow
                 Orientation = Orientation.Horizontal, Spacing = 8,
                 Children =
                 {
-                    invert,
-                    new TextBlock { Text = "dead zone", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) },
+                    new TextBlock { Text = "dead zone", VerticalAlignment = VerticalAlignment.Center },
                     DeadZoneBox(wheel, $"wheel_{name}_deadzone_bottom", $"{label} dead zone at rest"),
                     new TextBlock { Text = "% / top", VerticalAlignment = VerticalAlignment.Center },
                     DeadZoneBox(wheel, $"wheel_{name}_deadzone_top", $"{label} dead zone at full travel"),
@@ -842,28 +839,35 @@ public partial class MainWindow
     }
 
     // A bar that follows the bound input live, and what it is bound to.
-    private Control AxisView(WheelSettings wheel, WheelAxis axis)
+    private Control AxisView(WheelSettings wheel, WheelAxis axis, CheckBox invert)
     {
         var binding = wheel.Axis(axis);
         if (binding is null && axis == WheelAxis.Handbrake && wheel.Button("handbrake") is { } button) binding = button;
-        var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Width = 200, CornerRadius = new CornerRadius(0), Foreground = Brush("AccentBrush") };
+        var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Margin = new Thickness(0, 0, 12, 0), CornerRadius = new CornerRadius(0), Foreground = Brush("AccentBrush") };
+        var text = BindingText(binding);
+        if (binding is not null)
+            _wheelLive.Add(() => bar.Value = (axis == WheelAxis.Steering ? SteeringPercent(wheel) : InputPercent(wheel, binding)) ?? 0);
+        DockPanel.SetDock(invert, Dock.Right);
+        invert.Margin = new Thickness(0, 0, 12, 0);
+        var preview = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { text, bar } };
+        return new DockPanel { Children = { invert, preview } };
+    }
+
+    private TextBlock BindingText(string? binding)
+    {
         var text = new TextBlock
         {
             Text = binding is null ? "— not set" : Describe(binding), Foreground = Brush("ValueBrush"), VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 0, 12, 0), TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        if (binding is not null)
-            _wheelLive.Add(() => bar.Value = (axis == WheelAxis.Steering ? SteeringPercent(wheel) : InputPercent(wheel, binding)) ?? 0);
-        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { bar, text } };
+        if (binding is not null) ToolTip.SetTip(text, text.Text);
+        return text;
     }
 
     private Control ButtonView(WheelSettings wheel, string actionId)
     {
         var binding = wheel.Button(actionId);
-        var text = new TextBlock
-        {
-            Text = binding is null ? "— not set" : Describe(binding), Foreground = Brush("ValueBrush"), VerticalAlignment = VerticalAlignment.Center,
-        };
+        var text = BindingText(binding);
         if (binding is not null)
             _wheelLive.Add(() => text.Foreground = InputPercent(wheel, binding) > 50 ? Brush("AccentBrush") : Brush("ValueBrush"));
         return text;
