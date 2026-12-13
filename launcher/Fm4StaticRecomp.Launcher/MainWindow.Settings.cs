@@ -172,6 +172,13 @@ public partial class MainWindow
                || (Pfp4Install && (_pfp4Mode != (host.Setup.Pfp4Mode ?? DefaultMode) || _pfp4HarderAi != host.Setup.Pfp4HarderAi));
     }
 
+    // Reserve the available width before focus reveals a longer setting description.
+    private sealed class GraphicsRows : StackPanel
+    {
+        protected override Size MeasureOverride(Size availableSize) =>
+            new(availableSize.Width, base.MeasureOverride(availableSize).Height);
+    }
+
     private void AddGraphicsRows()
     {
         AddWindowRows();
@@ -184,7 +191,7 @@ public partial class MainWindow
             SettingsBody.Children.Add(Help("The settings file could not be read; the defaults are shown. Saving backs the file up first."));
         foreach (var block in graphics.Schema.Blocks)
         {
-            var rows = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 10) };
+            var rows = new GraphicsRows { Spacing = 6, Margin = new Thickness(0, 4, 0, 10) };
             foreach (var row in block.Rows.Where(graphics.Shows)) rows.Children.Add(GraphicsRow(graphics, row));
             SettingsBody.Children.Add(rows);
         }
