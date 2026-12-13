@@ -3,7 +3,6 @@
 // Adapted from Pinyon Shift's launcher (launcher/PinyonShift.Launcher.Desktop, BSD-3-Clause; see THIRD_PARTY_NOTICES.md).
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 
 namespace Fm4StaticRecomp.Launcher;
 
@@ -19,6 +18,10 @@ public partial class MainWindow
 
     private void ShowPanel(Panel panel)
     {
+        // A shorter tab would otherwise clamp the scroll offset and move the tab buttons.
+        if (BodyScroll.Content is Control body)
+            body.MinHeight = panel == Panel.None ? 0 : Math.Max(0,
+                BodyScroll.Viewport.Height + BodyScroll.Offset.Y - body.Margin.Top - body.Margin.Bottom);
         _panel = panel;
         ContentPanel.IsVisible = panel == Panel.Content;
         SettingsPanel.IsVisible = IsSettings(panel);
@@ -45,7 +48,6 @@ public partial class MainWindow
         var fromSettings = IsSettings(_panel);
         ShowPanel(panel);
         StatusText.Text = "";
-        Dispatcher.UIThread.Post(() => PanelControl(panel)?.BringIntoView(), DispatcherPriority.Background);
         if (panel == Panel.Content)
         {
             ContentLines.Children.Clear();
