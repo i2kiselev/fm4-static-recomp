@@ -71,14 +71,14 @@ The game's logs are in the data folder's `logs` folder.
 
 ## Updating
 
-The launcher does not update itself on a Mac. To update:
-
-1. Close the game and the launcher.
-2. Download the new `FM4StaticRecomp-Launcher-macos-arm64.zip` from the
-   [latest release](https://github.com/i2kiselev/fm4-static-recomp/releases/latest) and
-   double-click it.
-3. Replace `FM4 Static Recomp.app` in Applications with the new one and open it. It keeps your
-   data folder and builds the new version.
+1. For a stable release, click **CHECK FOR UPDATES**, **UPDATE TO**, then **DOWNLOAD AND VERIFY**.
+   Choose **SHOW IN FOLDER** to reveal the verified ZIP in Finder. For a preview or an older
+   launcher without this option, download `FM4StaticRecomp-Launcher-macos-arm64.zip` from
+   [Releases](https://github.com/i2kiselev/fm4-static-recomp/releases) instead.
+2. Close the game and launcher. Double-click the ZIP in Finder.
+3. Replace `FM4 Static Recomp.app` in Applications with the new one and open it. Keep the
+   existing game data folder. If the source package changed, the launcher builds the game
+   automatically, even when the version number stayed the same.
 
 ## Settings and keys
 

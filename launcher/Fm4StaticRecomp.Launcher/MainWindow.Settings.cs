@@ -582,7 +582,7 @@ public partial class MainWindow
             }
             if (Pfp4Install && (_pfp4Mode != host.Setup.Pfp4Mode || _pfp4HarderAi != host.Setup.Pfp4HarderAi))
             {
-                Pfp4Modes.Switch(host.Layout, host.ModManifest(host.Settings.ActiveVersion ?? host.Payload.Version), host.Setup,
+                Pfp4Modes.Switch(host.Layout, host.ModManifest(host.Settings.ActiveVersion ?? host.BuildKey), host.Setup,
                     _pfp4Mode, _pfp4HarderAi);
                 AppendLog($"Project Forza Plus 4: {ModeText(_pfp4Mode, _pfp4HarderAi)}.");
             }

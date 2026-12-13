@@ -36,4 +36,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Fm4StaticRecomp.Launcher.Core\Fm4StaticRecomp.Launcher.Core.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(GITHUB_REF_TYPE)' == 'tag' and $(GITHUB_REF_NAME.StartsWith('v$(Version)-'))">
+    <AssemblyMetadata Include="Preview" Value="true" />
+  </ItemGroup>
 </Project>

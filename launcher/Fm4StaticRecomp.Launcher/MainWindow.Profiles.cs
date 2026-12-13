@@ -77,7 +77,7 @@ public partial class MainWindow
         string? save = null;
         if (host.Setup.Game == ProfileStore.Pfp4)
         {
-            var (chosen, folder) = await AskStartAsync(host, host.Settings.ActiveVersion ?? host.Payload.Version, offerNewCareer: true);
+            var (chosen, folder) = await AskStartAsync(host, host.Settings.ActiveVersion ?? host.BuildKey, offerNewCareer: true);
             if (!chosen) return;
             save = folder;
         }

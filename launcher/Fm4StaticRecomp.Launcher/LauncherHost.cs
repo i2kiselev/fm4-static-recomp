@@ -42,6 +42,7 @@ public sealed class LauncherHost
         Setup = SetupState.Load(layout.SetupState);
         Profiles = new ProfileStore(layout, Platform, Setup.Game ?? "vanilla");
         Versions = new VersionStore(layout, Settings);
+        BuildKey = Versions.ResolveBuild(payload.Version, payload.Hash, Setup);
         Content = new ContentInstaller(layout, Platform);
         Runner = new SetupRunner(layout, Platform);
         ReloadFonts();
@@ -51,6 +52,8 @@ public sealed class LauncherHost
     public string LauncherExecutable => Environment.ProcessPath ?? Path.Combine(LauncherDirectory, ReleaseClient.LauncherAsset);
     public InstallLayout Layout { get; private set; }
     public IPlatform Platform { get; }
+    public string BuildKey { get; }
+    public bool PayloadBuilt => Versions.IsBuilt(BuildKey, Payload.Hash, Setup);
     public PayloadInfo Payload { get; }
     public LauncherSettings Settings { get; }
     public SetupState Setup { get; }
@@ -111,9 +114,9 @@ public sealed class LauncherHost
         Fonts = Settings.ActiveVersion is { } version ? UiFonts.Load(Layout.UiFonts(version)) : null;
 
     public Task PrepareSourceAsync(CancellationToken cancellation) =>
-        Versions.ExtractPayloadAsync(Payload.ZipPath, Payload.Version, cancellation);
+        Versions.ExtractPayloadAsync(Payload.ZipPath, BuildKey, cancellation, Payload.Hash);
 
-    public DiscManifest Manifest() => DiscManifest.Load(Layout.DiscManifestOf(Payload.Version));
+    public DiscManifest Manifest() => DiscManifest.Load(Layout.DiscManifestOf(BuildKey));
 
     public Pfp4Manifest ModManifest(string version) => Pfp4Manifest.Load(Layout.Pfp4ManifestOf(version));
 

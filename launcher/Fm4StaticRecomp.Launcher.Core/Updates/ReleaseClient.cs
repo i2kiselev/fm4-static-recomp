@@ -8,8 +8,12 @@ using System.Text.RegularExpressions;
 namespace Fm4StaticRecomp.Launcher.Core.Updates;
 
 // apiBase is GitHub's API; the end-to-end tests point it at a local fake release server.
-public sealed partial class ReleaseClient(HttpClient http, string ownerRepo, string apiBase)
+public sealed partial class ReleaseClient(HttpClient http, string ownerRepo, string apiBase, string? packageAsset = null)
 {
+    public const string LinuxArchive = "FM4StaticRecomp-Launcher-linux-x64.tar.gz";
+    public const string Flatpak = "FM4StaticRecomp.flatpak";
+    public const string MacArchive = "FM4StaticRecomp-Launcher-macos-arm64.zip";
+    public string? PackageAsset { get; } = packageAsset;
     public const string LauncherAsset = "FM4StaticRecompLauncher.exe";
     public const string SourceAsset = "fm4-static-recomp-source.zip";
     public const string SumsAsset = "SHA256SUMS.txt";
@@ -40,7 +44,7 @@ public sealed partial class ReleaseClient(HttpClient http, string ownerRepo, str
         }
     }
 
-    // The list, not /releases/latest: the project publishes prereleases, which "latest" skips.
+    // The latest stable release may lack the package for this platform.
     private async Task<ReleaseInfo?> ReadNewestAsync(CancellationToken cancellation)
     {
         using var request = Get(new Uri($"{apiBase.TrimEnd('/')}/repos/{ownerRepo}/releases?per_page=30"));
@@ -52,7 +56,7 @@ public sealed partial class ReleaseClient(HttpClient http, string ownerRepo, str
         ReleaseInfo? newest = null;
         foreach (var release in document.RootElement.EnumerateArray())
         {
-            if (Flag(release, "draft")) continue;
+            if (Flag(release, "draft") || Flag(release, "prerelease")) continue;
             var tag = release.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
             if (ParseVersion(tag) is not { } version || newest is not null && version <= newest.Version) continue;
             var assets = release.TryGetProperty("assets", out var list)
@@ -61,11 +65,13 @@ public sealed partial class ReleaseClient(HttpClient http, string ownerRepo, str
                     a => new Uri(a.GetProperty("browser_download_url").GetString()!))
                 : [];
             // A release the launcher cannot install from (the source-only releases before it).
-            if (!assets.ContainsKey(LauncherAsset) || !assets.ContainsKey(SourceAsset) || !assets.ContainsKey(SumsAsset)) continue;
+            if (!assets.ContainsKey(SumsAsset) || (PackageAsset is { } package
+                    ? !assets.ContainsKey(package)
+                    : !assets.ContainsKey(LauncherAsset) || !assets.ContainsKey(SourceAsset))) continue;
             var notes = release.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String
                 ? body.GetString()!
                 : "";
-            newest = new ReleaseInfo(version, tag, Flag(release, "prerelease"), notes, assets);
+            newest = new ReleaseInfo(version, tag, notes, assets);
         }
         return newest;
     }

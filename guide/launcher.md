@@ -118,14 +118,24 @@ builds, your saves and settings. Move or back up the folder as a whole, or keep 
 
 ## Updates
 
-The launcher checks GitHub when it starts (and from CHECK FOR UPDATES).
+The launcher checks GitHub for stable releases when it starts and when you click
+**CHECK FOR UPDATES**. Previews are manual downloads. A preview with this updater can
+offer the stable release even when both display the same version number.
 
-1. **UPDATE TO** downloads the new release and restarts.
-2. The new version then builds beside the current one, which you can keep playing.
-3. **GO BACK TO** switches back.
+1. On Windows, click **UPDATE TO**, then **DOWNLOAD AND RESTART**. For other platforms,
+   follow the [Linux and Steam Deck](linux.md#updating) or [Mac](macos.md#updating) instructions.
+2. If the source package changed, the launcher builds the game beside the current build.
+   You can keep playing while it builds. If it fails, choose **RETRY**.
+3. **GO BACK TO** switches versions. **SWITCH BUILDS** switches between two builds of the
+   same version. The launcher remembers your choice.
 
-Saves, content and settings are kept; each profile's save is zipped to `backups\` in the saves
-folder (`data\backups\` by default) before a new version first runs it.
+For a Windows preview, close the game and launcher. Extract the new
+`FM4StaticRecomp-Launcher.zip` into your existing launcher folder. Replace the matching files,
+including the launcher and its source ZIP together. Keep the `data` folder. Open the launcher.
+Earlier previews such as `0.4.0-linux-test.3` need this manual update first.
+
+Saves, content and settings are kept. Before a profile first runs a new build, the launcher
+backs up its save in the saves folder under `backups\` (normally `data\backups\`).
 
 ## On a Mac
 

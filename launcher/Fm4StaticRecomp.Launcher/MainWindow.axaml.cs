@@ -54,7 +54,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Title = Branding.ProductName;
         ProductText.Text = Branding.ProductName.ToUpperInvariant();
-        VersionText.Text = $"{Branding.ProductName} {Version} · {Branding.Disclaimer}";
+        VersionText.Text = $"{Branding.ProductName} {Version}{(Preview ? " preview" : "")} · {Branding.Disclaimer}";
         FitToScreen();
         WatchSettingsEdits();
         AddHandler(DragDrop.DropEvent, OnDrop);
@@ -214,7 +214,7 @@ public partial class MainWindow : Window
         VectorHeading.Fonts = _host.Fonts;
         _host.Changed += () => Dispatcher.UIThread.Post(UpdateActions);
         StartSessionLog();
-        AppendLog($"Release source: {_host.Layout.Source(_host.Payload.Version)}");
+        AppendLog($"Release source: {_host.Layout.Source(_host.BuildKey)}");
         AppendLog($"Install root: {_host.Layout.Root}");
         var host = _host;
         if (OperatingSystem.IsWindows() && _args.Contains(SelfReplace.AfterUpdateSwitch))
@@ -232,7 +232,8 @@ public partial class MainWindow : Window
         foreach (var line in await Task.Run(host.Profiles.RepairXeniaImports)) AppendLog(line);
         if (_skip is null) _ = StartUpdateCheckAsync();
         _ = RefreshFlagsAsync();
-        var kind = StartDecision.Decide(host.Setup, host.Profiles.List().Count, host.Payload.Version, host.SavesFolderMissing);
+        var kind = host.Settings.ActiveVersion is null ? StartKind.Setup
+            : StartDecision.Decide(host.Setup, host.Profiles.List().Count, host.PayloadBuilt, host.SavesFolderMissing);
         string? note = null;
         if (_skip is { } skip)
         {
@@ -544,7 +545,7 @@ public partial class MainWindow : Window
             return;
         }
         // The game's own logs once it has run, else the active version's setup logs.
-        var setupLogs = _host.Layout.SetupLogs(_host.Settings.ActiveVersion ?? _host.Payload.Version);
+        var setupLogs = _host.Layout.SetupLogs(_host.Settings.ActiveVersion ?? _host.BuildKey);
         var folder = File.Exists(_host.Layout.RuntimeLog) || !Directory.Exists(setupLogs) ? _host.Layout.Logs : setupLogs;
         Directory.CreateDirectory(folder);
         LauncherHost.Open(folder);
