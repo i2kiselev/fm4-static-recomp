@@ -471,6 +471,13 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
 
+inline XSpan TallProfileTextBounds(float x, float y, XSpan ink) {
+  // MY STATS clears its rows for one draw on a tab change. The stats column heading
+  // still owns the table down to the footer, keeping it and the adjoining menu centred.
+  if (std::abs(x - 223) < 0.5f && std::abs(y - 168) < 0.5f) ink.lo = std::min(ink.lo, -292.0f);
+  return ink;
+}
+
 inline bool IsProfileCard(float x, float y) {
   return ((std::abs(x - 131) < 0.5f || std::abs(x - 29) < 0.5f) && std::abs(y - 258) < 0.5f) ||
          (std::abs(x + 97) < 0.5f && std::abs(y - 257) < 0.5f);

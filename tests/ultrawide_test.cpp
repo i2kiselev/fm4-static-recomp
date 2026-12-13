@@ -411,6 +411,21 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(8, 7, 101) == 0);
 }
 
+TEST_CASE("Tall My Stats keeps the table and menu centred between tab draws", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  const UiSibling menu{{{-535, 345}, {108, 310}}};
+  const XSpan heading{160.7f, 175.3f};
+  for (float bottom : {-268.7f, -233.7f, -163.7f, 9.6f}) {
+    UiSibling table{{{-266, 542}, {bottom, 175.3f}}};
+    table.box.y.Add(TallProfileTextBounds(223, 168, heading));
+    const auto placed = PlaceUiSiblingsY({table, menu});
+    CHECK(placed[0] == UiPlacement::kCentre);
+    CHECK(placed[1] == UiPlacement::kCentre);
+  }
+  CHECK(TallProfileTextBounds(370, 168, heading).lo == heading.lo);
+  CHECK(TallProfileTextBounds(223, 170, heading).lo == heading.lo);
+}
+
 TEST_CASE("Profile cards and both bar edges follow the same top anchor", "[ultrawide]") {
   using namespace fm4_static_recomp;
   CHECK(IsProfileCard(131, 258));

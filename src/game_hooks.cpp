@@ -3512,6 +3512,10 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     auto& span = vertical ? drawn.y : drawn.x;
     span = {entry.map.Inverse(span.lo), entry.map.Inverse(span.hi)};
     scene.current[node].Add(drawn);
+    if (vertical && career == CareerPage::kProfile && depth == 5 && kind == 5) {
+      drawn.y = fm4_static_recomp::TallProfileTextBounds(
+          LoadGuestFloat(base, node + 0x6C), LoadGuestFloat(base, node + 0x70), drawn.y);
+    }
     for (const UiPathEntry& ancestor : scene.path) scene.current[ancestor.node].Add(drawn);
   }
   scene.path.push_back(entry);
