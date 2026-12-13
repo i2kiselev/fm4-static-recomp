@@ -146,9 +146,14 @@ def check_system():
     return module
 
 
-def preflight():
+def preflight(stage=None):
     """linux/check-system.py before a long build: fail in seconds with the fix, not minutes in."""
-    problems, warnings, fixes, _ = check_system().check(ROOT)
+    checks = check_system()
+    if stage == 'sdk':
+        if problem := checks.disk_problem(ROOT, stage):
+            raise PreflightError(problem, 'Free up space on the build drive and try again.')
+        return
+    problems, warnings, fixes, _ = checks.check(ROOT, stage)
     for line in warnings:
         say(f'Warning: {line}')
     if problems:
@@ -398,9 +403,8 @@ def main():
     try:
         event('tools', 0, 'Checking this PC: build tools, Vulkan, OpenSSL, disk space.')
         check_tools()
-        # The tests need no GPU, so a machine without one (CI) can run them: the full check is for builds.
-        if args.stage in (None, 'game'):
-            preflight()
+        if args.stage != 'tests':
+            preflight(args.stage)
         if args.stage == 'sdk':
             stage_sdk(jobs)
         elif args.stage == 'tests':

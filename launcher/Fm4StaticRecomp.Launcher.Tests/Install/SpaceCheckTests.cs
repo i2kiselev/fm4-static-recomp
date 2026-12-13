@@ -15,6 +15,30 @@ public class SpaceCheckTests
     }
 
     [Fact]
+    public void Linux_counts_only_pending_content_and_reserves_space_once()
+    {
+        const long gib = 1L << 30;
+        Assert.Equal(13 * gib, SpaceCheck.LinuxNeeded(false, false, true, false));
+        Assert.Equal(21 * gib, SpaceCheck.LinuxNeeded(true, false, true, false));
+        Assert.Equal(21 * gib + SpaceCheck.Disc2, SpaceCheck.LinuxNeeded(true, true, true, false));
+        Assert.Equal(21 * gib + SpaceCheck.Pfp4Content, SpaceCheck.LinuxNeeded(true, false, true, true));
+        Assert.Equal(2 * gib + SpaceCheck.Disc2, SpaceCheck.LinuxNeeded(false, true, false, false));
+        Assert.Equal(0, SpaceCheck.LinuxNeeded(false, false, false, false));
+    }
+
+    [Theory]
+    [InlineData(false, 13)]
+    [InlineData(true, 21)]
+    public void Linux_accepts_the_exact_boundary_and_rejects_one_byte_less(bool disc1, long gib)
+    {
+        var needed = SpaceCheck.LinuxNeeded(disc1, false, true, false);
+        var free = gib << 30;
+        Assert.Null(SpaceCheck.Problem("/data", needed, _ => free, linux: true));
+        Assert.Contains($"{gib} GiB needed, {gib - 1}.9 GiB free",
+            SpaceCheck.Problem("/data", needed, _ => free - 1, linux: true)!);
+    }
+
+    [Fact]
     public void Names_both_figures_when_space_is_short()
     {
         var needed = SpaceCheck.Needed(true, true, true, true, false);

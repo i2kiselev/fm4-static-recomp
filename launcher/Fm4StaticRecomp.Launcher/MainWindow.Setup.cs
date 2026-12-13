@@ -132,10 +132,23 @@ public partial class MainWindow
 
         foreach (var (step, (state, detail)) in _stepOverrides) SetStep(step, state, detail);
 
-        var needed = SpaceCheck.Needed(!setup.Disc1Installed, DiscTwoPending(host), !Directory.Exists(host.Layout.Toolchain), !built,
-            pfp4 && !setup.Pfp4Applied);
-        InstallText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"Installs to {host.Layout.Root}. About {needed / 1e9:0} GB are needed and {FreeBytes(host.Layout.Root) / 1e9:0} GB are free.");
+        var needed = SetupSpace(host);
+        var free = FreeBytes(host.Layout.Root);
+        InstallText.Text = OperatingSystem.IsLinux()
+            ? $"Installs to {host.Layout.Root}. {SpaceCheck.LinuxFigures(needed, free)}"
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Installs to {host.Layout.Root}. About {needed / 1e9:0} GB are needed and {free / 1e9:0} GB are free.");
+    }
+
+    private long SetupSpace(LauncherHost host)
+    {
+        var disc1 = !host.Setup.Disc1Installed;
+        var disc2 = DiscTwoPending(host);
+        var version = !host.Setup.BuiltVersions.Contains(host.Payload.Version);
+        var mod = Pfp4Chosen && !host.Setup.Pfp4Applied;
+        return OperatingSystem.IsLinux()
+            ? SpaceCheck.LinuxNeeded(disc1, disc2, version, mod)
+            : SpaceCheck.Needed(disc1, disc2, !Directory.Exists(host.Layout.Toolchain), version, mod);
     }
 
     private bool DiscTwoPending(LauncherHost host) =>
@@ -361,9 +374,7 @@ public partial class MainWindow
         {
             await host.PrepareSourceAsync(cancellation);
             var manifest = await Task.Run(host.Manifest, cancellation);
-            var needed = SpaceCheck.Needed(!host.Setup.Disc1Installed, DiscTwoPending(host), !Directory.Exists(host.Layout.Toolchain),
-                !host.Setup.BuiltVersions.Contains(host.Payload.Version), Pfp4Chosen && !host.Setup.Pfp4Applied);
-            if (SpaceCheck.Problem(host.Layout.Root, needed, FreeBytes) is { } space)
+            if (SpaceCheck.Problem(host.Layout.Root, SetupSpace(host), FreeBytes, OperatingSystem.IsLinux()) is { } space)
             {
                 ProgressPanel.IsVisible = false;
                 await Dialog.AskAsync(this, "NOT ENOUGH SPACE", space, "OK");

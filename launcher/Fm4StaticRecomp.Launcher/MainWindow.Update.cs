@@ -6,6 +6,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Fm4StaticRecomp.Launcher.Controls;
 using Fm4StaticRecomp.Launcher.Core.Discs;
+using Fm4StaticRecomp.Launcher.Core.Install;
 using Fm4StaticRecomp.Launcher.Core.Profiles;
 using Fm4StaticRecomp.Launcher.Core.Setup;
 using Fm4StaticRecomp.Launcher.Core.Updates;
@@ -195,6 +196,13 @@ public partial class MainWindow
                 Offer("CHOOSE DISC 1",
                     $"{version} needs files your installed Disc 1 lacks. You can keep playing {active}; CHOOSE DISC 1 extracts the disc again.",
                     ChooseDisc1Again);
+                return;
+            }
+            if (OperatingSystem.IsLinux() &&
+                SpaceCheck.Problem(host.Layout.Source(version), SpaceCheck.LinuxBuild, FreeBytes, linux: true) is { } space)
+            {
+                ProgressPanel.IsVisible = false;
+                Offer("RETRY", $"{space} You can keep playing {active}.", BuildPayloadVersionAsync);
                 return;
             }
             // The new version's pinned files may come under new licences: asked again then (spec 5).

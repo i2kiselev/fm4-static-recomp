@@ -44,7 +44,9 @@ DISTROS = {
         'libegl-dev libgles-dev libgbm-dev libdrm-dev wayland-protocols libdecor-0-dev libusb-1.0-0-dev'.split()),
 }
 MIN_RAM_GB = 12    # the compile peaked at about 7 GB free-RAM use; leave room for the desktop
-MIN_DISK_GB = 20   # SDK + generated code + build: about 11 GB on the Fedora 45 test laptop
+# Fedora reported about 11 GB for a full build. On Ubuntu each separate stage peaked below 2 GiB.
+FULL_BUILD_GIB = 11 + 2
+SINGLE_STAGE_GIB = 2 + 2
 
 
 IN_FLATPAK = Path('/.flatpak-info').exists()
@@ -141,7 +143,15 @@ def vulkan_gpus():
     return [n for n in names if 'llvmpipe' not in n.lower() and 'lavapipe' not in n.lower()]
 
 
-def check(folder=Path.cwd()):
+def disk_problem(folder, stage=None):
+    needed = SINGLE_STAGE_GIB if stage in ('sdk', 'game') else FULL_BUILD_GIB
+    free = shutil.disk_usage(folder).free
+    if free < needed * 2**30:
+        available = free * 10 // 2**30 / 10
+        return f'only {available:.1f} GiB free in {folder}. The build needs {needed} GiB.'
+
+
+def check(folder=Path.cwd(), stage=None):
     """Return (problems, warnings, fix_commands, gpus); problems block the build or the launcher."""
     problems, warnings, fixes = [], [], []
     family = distro()
@@ -184,9 +194,8 @@ def check(folder=Path.cwd()):
                             '(or install with fewer build jobs)')
     except (ValueError, OSError):
         pass
-    free_gb = shutil.disk_usage(folder).free / 2**30
-    if free_gb < MIN_DISK_GB:
-        problems.append(f'only {free_gb:.0f} GB free in {folder}; the build needs about {MIN_DISK_GB} GB')
+    if problem := disk_problem(folder, stage):
+        problems.append(problem)
     return problems, warnings, fixes, gpus
 
 

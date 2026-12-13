@@ -9,7 +9,11 @@ Disc 2 is optional. No game files are included.
 ## What you need
 
 - A Vulkan GPU and its driver, Flatpak, and an internet connection during setup.
-- Room for the game and build files. Setup checks for 20 GiB free after copying the disc.
+- **21 GiB free** for a first install with Disc 1, or **13 GiB** for an update that can reuse your game files.
+  The launcher adds 8 GiB only when it needs to copy Disc 1. It also counts Disc 2 (about 2.7 GiB)
+  or Project Forza Plus 4 (about 9.1 GiB) if you still need to install them.
+  The 13 GiB covers the SDK and game build, including 2 GiB of spare room. A retry can rebuild
+  both, so keep that space free until the build finishes. The previous version stays available for rollback.
 - About 7 GB of free RAM while compiling. Close other apps or reduce the build jobs if memory runs low.
 
 ## Installing the Flatpak
@@ -199,6 +203,10 @@ disc spells it `MEDIA`, and the game then finds none of its shaders.
 On Linux the game picks SDL's PulseAudio backend (works through PipeWire's pipewire-pulse), because SDL's native PipeWire backend gives robotic static with the game's 6-channel audio. Override with the environment variable `SDL_AUDIO_DRIVER`.
 
 ## Build from source
+
+Each separate stage checks for 4 GiB free in the checkout before starting. Check again before
+the game stage because the SDK stays on disk. The standalone `check-system.py` checks for the
+full 13 GiB in the current folder.
 
 `--game-root` is the folder with `default.xex`. Prefer the one the launcher installed
 (`<data>/game`), whose folders have the spelling the game opens. A disc folder extracted by hand

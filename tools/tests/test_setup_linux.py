@@ -152,6 +152,7 @@ class LinuxSdkPatchesTest(unittest.TestCase):
     def test_only_game_builds_check_the_gpu_and_prepare_the_runtime_shader_cache(self):
         self.module.LOGS = self.root / '.local/logs'
         for arguments, checks in ((['--stage', 'tests'], 0),
+                                  (['--stage', 'sdk'], 1),
                                   (['--stage', 'game', '--game-root', str(self.root)], 1),
                                   (['--game-root', str(self.root), '--cache-root', str(self.root / 'cache')], 1)):
             with self.subTest(arguments=arguments), \
@@ -164,6 +165,8 @@ class LinuxSdkPatchesTest(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(self.module.main(), 0)
             self.assertEqual(preflight.call_count, checks, arguments)
+            if checks:
+                preflight.assert_called_once_with(arguments[1] if '--stage' in arguments else None)
             if '--game-root' in arguments:
                 cache = self.root / ('cache' if '--cache-root' in arguments else '.local/state/cache')
                 shaders.assert_called_once_with([self.module.GAME_BUILD / 'fm4_static_recomp'],
@@ -193,6 +196,29 @@ class DiscFolderSpellingTest(unittest.TestCase):
 
 
 class CheckSystemTest(unittest.TestCase):
+    def test_build_space_boundaries_use_the_checkout_and_only_the_requested_stage(self):
+        setup = setup_module()
+        checks = setup.check_system()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(mock.patch.object(setup, 'check_system', return_value=checks))
+            stack.enter_context(mock.patch.object(checks, 'os_release', return_value={}))
+            stack.enter_context(mock.patch.object(checks.shutil, 'which', return_value=True))
+            stack.enter_context(mock.patch.object(checks, 'find_clang', return_value=('clang', 'clang++')))
+            stack.enter_context(mock.patch.object(checks, 'has_library', return_value=True))
+            gpu = stack.enter_context(mock.patch.object(checks, 'vulkan_gpus', return_value=['AMD']))
+            stack.enter_context(mock.patch.object(checks.os, 'sysconf', create=True, side_effect=ValueError))
+            usage = stack.enter_context(mock.patch.object(checks.shutil, 'disk_usage'))
+            for stage, gib in ((None, 13), ('sdk', 4), ('game', 4)):
+                with self.subTest(stage=stage):
+                    gpu.reset_mock()
+                    usage.return_value.free = gib * 2**30 - 1
+                    with self.assertRaisesRegex(setup.PreflightError, f'{gib-1}.9 GiB free .*needs {gib} GiB'):
+                        setup.preflight(stage)
+                    usage.assert_called_with(ROOT)
+                    usage.return_value.free += 1
+                    setup.preflight(stage)
+                    self.assertEqual(gpu.call_count, 0 if stage == 'sdk' else 2)
+
     def test_arch_does_not_require_drivers_for_other_gpus(self):
         packages = setup_module().check_system().DISTROS['arch']['packages']
         self.assertTrue({'vulkan-radeon', 'vulkan-intel'}.isdisjoint(packages))
