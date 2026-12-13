@@ -53,6 +53,7 @@ constexpr std::array kAfterGpuPlugin = {
     // landed on two logical CPUs. The scheduler places them, as on every other Linux PC,
     // until a layout is measured on FM4.
     Default{"linux_thread_cores", ""},
+    Default{"gpu_recorder_own_core", "false"},
 #endif
 #if defined(__APPLE__)
     // Mac testers observed driver-model clipping with the zero-product emulation.

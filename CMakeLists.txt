@@ -102,6 +102,7 @@ if(FM4_BUILD_TESTS)
     endif()
     add_executable(fm4_unit_tests EXCLUDE_FROM_ALL
         tests/audio_gain_test.cpp
+        tests/built_in_defaults_test.cpp
         tests/music_state_test.cpp
         tests/controls_test.cpp
         tests/dlc_licenses_test.cpp

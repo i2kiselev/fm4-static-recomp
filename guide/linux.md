@@ -139,22 +139,26 @@ the old game running. Rebuild once to prepare shaders before the title screen.
 See [Launcher](launcher.md) for the launcher's pages and [Keyboard](controls.md) for the keys.
 Menus work with a controller and with the keyboard.
 
-## Comparing performance on Steam Deck
+## Comparing performance on Linux
 
-In the launcher, open **SETTINGS → ADVANCED**, turn on **SHOW FPS** and find **COMMAND-LINE OPTIONS**.
-Keep any unrelated options. Use one row at a time, press **SAVE** and launch the game again.
+By default, the game lets Linux choose where its threads run, including on Steam Deck.
+To compare thread placement, open **SETTINGS → ADVANCED** in the launcher and find
+**COMMAND-LINE OPTIONS**. Keep any unrelated options. Use one row at a time, press **SAVE**
+and launch the game again. If you previously set either option in `fm4_static_recomp.toml`,
+remove those entries before testing.
 
 | Test | What to enter | How the game assigns work |
 |---|---|---|
-| A | Remove both test options | Tries to reserve one physical core for recording GPU commands |
-| B | `--gpu_recorder_own_core=false` | Lets Linux choose where the threads run |
-| C | `--linux_thread_cores=auto` | Tries the SDK's Steam Deck layout if the device and CPU layout match |
+| A | `--gpu_recorder_own_core=true` | Tries to reserve one physical core for recording GPU commands |
+| B | Remove both test options | Lets Linux choose where the threads run (default) |
+| C (Steam Deck) | `--linux_thread_cores=auto` | Tries the SDK's Steam Deck layout if the device and CPU layout match |
 
 Drive the same race once to warm the cache. Repeat it several times per row with the same car,
-view, graphics settings, power limit and frame cap. Note FPS and stutters. Before starting
-the next test, copy the lines containing `GPU recorder:` and `thread_cores` from
-`logs/runtime.log` in the [data folder](#where-the-game-data-goes). They show which layout
-actually ran. Remove both options and save to return to the default.
+view, graphics settings, power limit and frame cap. Keep the same FPS display or frame-time
+measurement throughout. Note FPS and stutters. Before starting the next test, copy the lines
+containing `GPU recorder:` and `thread_cores` from `logs/runtime.log` in the
+[data folder](#where-the-game-data-goes). They show which layout actually ran. Remove both
+test options and save to return to the default.
 
 ## What is different from Windows
 
