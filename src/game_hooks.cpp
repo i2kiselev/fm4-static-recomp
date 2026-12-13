@@ -1475,6 +1475,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   if (home_scene) g_splash_seen.store(true, std::memory_order_relaxed);
   if (scene && (race_picker_flow || flow == 10 || flow == 11 || flow == 16 || flow == 17)) {
     if (register_car) scene = register_car;
+    // Search keeps the picker visible behind its filters.
+    if (previous_scene && LoadGuestWord(base, scene) == fm4_guest::kPopupFilterVtable) scene = previous_scene;
     // The action sheet leaves My Cars visible underneath. Its own scene has no carousel rows.
     if (flow == 10 && previous_scene && LoadGuestWord(base, scene) == fm4_guest::kPopupMenuSceneVtable &&
         LoadGuestWord(base, previous_scene) == fm4_guest::kMyCarsSceneVtable) scene = previous_scene;
@@ -2871,12 +2873,15 @@ fm4_static_recomp::UiBox TextBox(uint8_t* base, uint32_t element, uint32_t matri
 // A wide view's UI placement state per Anark traversal: the open path from the root, each
 // subtree's content box before placement, from the last tick (decides) and this one (grows), and
 // the placements its children got when their parent was visited.
+enum class PickerPanel { kNone, kGrid, kFilter };
+
 struct UiPathEntry {
   uint32_t node = 0;
   uint32_t depth = 0;
   fm4_static_recomp::XMap map;  // placement of this node, its ancestors' included
   bool placed = false;          // this node or an ancestor took a placement
   bool native_picker_row = false;
+  PickerPanel panel = PickerPanel::kNone;
 };
 struct UiScene {
   uint64_t tick = 0;
@@ -3465,6 +3470,40 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
+  auto panel = parent.panel;
+  if ((picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) && depth == 4 && kind == 1) {
+    const uint32_t record = LoadGuestWord(base, node + 4);
+    const uint32_t id = record ? LoadGuestWord(base, record) : 0;
+    // The scrolling cells and stationary separators are siblings, sometimes in separate layers.
+    if (id == 0xCAE137FE || id == 0x7CDAFE42) panel = PickerPanel::kGrid;
+    if (id == 0x69E3A9BE) panel = PickerPanel::kFilter;
+    if (panel != PickerPanel::kNone) {
+      const auto map = panel == PickerPanel::kGrid ? fm4_static_recomp::PickerGridMap(scale)
+                                                   : fm4_static_recomp::PickerFilterMap(scale);
+      own = parent.map.Inverted().Then(map);
+      placed = true;
+    }
+  }
+  if (parent.panel != PickerPanel::kNone) {
+    own = {};
+    bool keep_size = kind == 5;
+    if (panel == PickerPanel::kGrid && depth == 8 && kind == 1) {
+      // The thumbnail, badges and manufacturer artwork share a group separate from the highlight.
+      const auto record = LoadGuestWord(base, node + 4);
+      keep_size = record && LoadGuestWord(base, record) == 0xCC12FB41;
+    }
+    if (panel == PickerPanel::kFilter && (depth == 5 || depth == 6)) {
+      const float x = LoadGuestFloat(base, node + 0x6C), y = LoadGuestFloat(base, node + 0x70);
+      if (const auto map = fm4_static_recomp::PickerFilterControl(depth, kind, x, y, scale)) {
+        own = parent.map.Inverted().Then(*map);
+        keep_size = false;
+      }
+    }
+    if (keep_size && parent.map.scale != 1) {
+      const float centre = LoadGuestFloat(base, node + (vertical ? 0xB0 : 0xAC));
+      own = {1 / parent.map.scale, centre * (1 - 1 / parent.map.scale)};
+    }
+  }
   if (!placed) {
     const auto decided = scene.decided.find(node);
     placement = decided == scene.decided.end() ? UiPlacement::kUnknown : decided->second;
@@ -3499,7 +3538,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     MapUiMatrix(base, node + 0x7C, parent.map.Inverted(), vertical);
     base[node + 0xFB] |= 0x30;
   }
-  const UiPathEntry entry{node, depth, parent.map.Then(own), placed, native_picker_row};
+  const UiPathEntry entry{node, depth, parent.map.Then(own), placed, native_picker_row, panel};
   if (quad || kind == 5) g_ui.elements[LoadGuestWord(base, node)] = {node, entry.map, texture, native_picker_row, badge_caption};
   UiBox drawn;
   if (LoadGuestFloat(base, node + 0xE4) >= 0.01f) {

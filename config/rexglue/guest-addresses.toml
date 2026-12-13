@@ -72,6 +72,7 @@ kSplitOptionsVtable = 0x820458C4
 kLobbyCarSelectVtable = 0x8203953C
 kMyCarsSceneVtable = 0x8203AA4C
 kPopupMenuSceneVtable = 0x82027A24
+kPopupFilterVtable = 0x82042F14
 kHomespaceSelectSceneVtable = 0x82026AB4
 kPaintMenuVtable = 0x82026DBC
 kLiveryColorSelectVtable = 0x82027184

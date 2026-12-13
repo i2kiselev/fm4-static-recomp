@@ -373,6 +373,7 @@ image = "rev1"
 0x820269B4 = { at = 0x820271D4, references = 2 }
 # CPopupMenu, CMyCars and CHomespaceSelect primary RTTI tables, each with one constructor reference.
 0x82027A24 = { at = 0x82028244, references = 1 }
+0x82042F14 = { at = 0x8204354C, references = 1 }
 0x8203AA4C = { at = 0x8203AFFC, references = 1 }
 0x82026AB4 = { at = 0x820272D4, references = 1 }
 # kCarPickerSceneVtable: data, ForzaUI::CCarSelect RTTI and two code references in both images

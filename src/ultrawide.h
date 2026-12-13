@@ -953,6 +953,47 @@ inline bool IsAutovistaTile(const UiBox& box) {
          box.x.hi - box.x.lo <= 221.0f;
 }
 
+inline XMap PickerGridMap(float scale) {
+  // Five columns span [-525, 575]. The car grid including its class strip spans [-219, 191].
+  if (scale >= 1) {
+    const float growth = (scale - 1) * kUiCanvasHalfWidth / 550;
+    return {1 + growth, -25 * growth};
+  }
+  // The title plate stays at y = 191 when the carousel switches to the grid.
+  const float growth = (1 / scale - 1) * kUiCanvasHalfHeight / 410;
+  return {1 + growth, -191 * growth};
+}
+
+inline XMap PickerFilterMap(float scale) {
+  // The selection bars run from -523 to 503 and the eleven rows from 170 to -214.
+  if (scale >= 1) {
+    const float growth = (scale - 1) * kUiCanvasHalfWidth / 513;
+    return {1 + growth, 10 * growth};
+  }
+  const float growth = (1 / scale - 1) * kUiCanvasHalfHeight / 192;
+  return {1 + growth, 22 * growth};
+}
+
+inline std::optional<XMap> PickerFilterControl(uint32_t depth, uint8_t kind, float x, float y, float scale) {
+  // The tabs and count sit above the list. Only the selection and dividers grow with it.
+  if (scale < 1) {
+    if (depth == 5 && (y > 0 || y < -384))
+      return XMap{1, std::copysign((1 / scale - 1) * kUiCanvasHalfHeight, y)};
+    return std::nullopt;
+  }
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  if (depth == 5) {
+    if (kind == 1 && y > 0) return XMap{};
+    if (kind == 5 || y > 0) {
+      if (x < 100) return XMap{1, -edge};
+      if (x > 900) return XMap{1, edge};
+    }
+  }
+  // Shoulder buttons, arrows and the scroll bar retain their edge insets.
+  if (depth == 6 && std::abs(x) > 400) return XMap{1, std::copysign(edge, x)};
+  return std::nullopt;
+}
+
 inline bool IsPickerCarouselDivider(const UiBox& box) {
   return !box.empty() && std::abs(box.y.lo + 250.0f) < 1.0f && std::abs(box.y.hi + 127.0f) < 1.0f &&
          std::abs(box.x.hi - box.x.lo - 1.0f) < 0.01f;

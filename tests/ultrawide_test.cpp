@@ -12,6 +12,40 @@
 #include "ui/brand_assets.h"
 #include "ui/saved_item_mask.h"
 
+TEST_CASE("Picker grid rows and columns share the expanded bounds", "[ultrawide][picker]") {
+  using namespace fm4_static_recomp;
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    const auto grid = PickerGridMap(scale);
+    const float extra = 640 * (scale - 1);
+    CHECK(grid(-525) == Catch::Approx(-525 - extra));
+    CHECK(grid(575) == Catch::Approx(575 + extra));
+    CHECK(grid(25) == Catch::Approx(25));
+    CHECK(grid(-415) == Catch::Approx((grid(-525) + grid(-305)) / 2));
+  }
+  const auto tall = PickerGridMap(.9f);
+  CHECK(tall(191) == Catch::Approx(191));
+  CHECK(tall(-219) == Catch::Approx(-259));
+}
+
+TEST_CASE("Picker filter bars meet the count and preserve the list centre", "[ultrawide][picker]") {
+  using namespace fm4_static_recomp;
+  const auto wide = PickerFilterMap(2);
+  CHECK(wide(-523) == Catch::Approx(-1163));
+  CHECK(wide(503) == Catch::Approx(1143));
+  CHECK(wide(-10) == Catch::Approx(-10));
+  const auto tall = PickerFilterMap(.9f);
+  CHECK(tall(170) == Catch::Approx(210));
+  CHECK(tall(-214) == Catch::Approx(-254));
+  CHECK(tall(-22) == Catch::Approx(-22));
+  CHECK(PickerFilterControl(5, 5, 1028, 32, 2)->offset == 640);
+  CHECK(PickerFilterControl(5, 1, 551, 104, 2)->identity());
+  CHECK(PickerFilterControl(6, 5, -494, 18, 2)->offset == -640);
+  CHECK(PickerFilterControl(6, 1, 1057, 0, 2)->offset == 640);
+  CHECK_FALSE(PickerFilterControl(5, 1, 2, 0, 2));
+  CHECK(PickerFilterControl(5, 1, 551, 104, .9f)->offset == Catch::Approx(40));
+  CHECK_FALSE(PickerFilterControl(5, 2, 515, -384, .9f));
+}
+
 TEST_CASE("Returning race HUD widgets have their horizontal anchor before their first measured tick", "[ultrawide][rewind]") {
   using namespace fm4_static_recomp;
   constexpr uint32_t widgets = 0x4009EC49;
