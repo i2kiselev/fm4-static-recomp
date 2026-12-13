@@ -2890,6 +2890,7 @@ struct UiPlacedElement {
   bool badge_caption;
 };
 thread_local float t_badge_grid_scale;
+thread_local uint32_t t_pending_ui_text;
 
 // The UI placement's state, under one lock: scenes by traversal, and the renderer elements
 // traversed this tick and the last, for the draw hooks.
@@ -3534,6 +3535,10 @@ bool OffUiCanvas(uint32_t element, bool text, float scale) {
     return false;
   }
   const uint32_t matrix = placed ? placed->node + 0x7C : element + 0x10;
+  if (text && base[element + kTextElementLayout]) {
+    t_pending_ui_text = element;
+    return false;
+  }
   auto box = text ? TextBox(base, element, matrix) : ElementBox(base, element, matrix);
   auto& span = scale < 1.0f ? box.y : box.x;
   if (placed && !span.empty()) span = {placed->map.Inverse(span.lo), placed->map.Inverse(span.hi)};
@@ -3713,6 +3718,7 @@ void Fm4SplashRailDraw(PPCRegister& r27, PPCRegister& r4, PPCRegister& r6, PPCRe
 
 // The UI text draw (Rev 1 822FA110, before its prologue): the same for the measured text bounds.
 bool Fm4UltrawideUiText(PPCRegister& r4) {
+  t_pending_ui_text = 0;
   t_badge_grid_scale = 1;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   return scale != 1.0f && OffUiCanvas(r4.u32, true, scale);
@@ -3720,9 +3726,17 @@ bool Fm4UltrawideUiText(PPCRegister& r4) {
 
 // A recycled column's traversal matrix can still belong to the previous caption. Use the published draw origin.
 void Fm4BadgeCaptionDraw(PPCRegister& r1, PPCRegister&) {
-  if (t_badge_grid_scale <= 1) return;
+  if (!t_pending_ui_text && t_badge_grid_scale <= 1) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t matrix = r1.u32 + 0x90;
+  if (t_pending_ui_text) {
+    // Native layout has now measured the text. Collapse only this packet if it would leak into the margins.
+    const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
+    if (scale != 1.0f && OffUiCanvas(t_pending_ui_text, true, scale)) {
+      for (const auto offset : {0, 4, 0x10, 0x14}) StoreGuestFloat(base, matrix + offset, 0);
+    }
+    return;
+  }
   const auto map = fm4_static_recomp::BadgeCaptionMap(t_badge_grid_scale, LoadGuestFloat(base, matrix + 0x30));
   MapUiMatrix(base, matrix, map, false);
 }
