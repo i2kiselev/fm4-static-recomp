@@ -255,7 +255,7 @@ std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
 std::atomic<bool> g_replay_theater{false};
-enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kRaceInfo, kRaceLoading, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
+enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kWorldTourStart, kRaceInfo, kRaceLoading, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
 std::atomic<CareerPage> g_career_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
@@ -911,7 +911,8 @@ void UpdateUltrawide() {
   static fm4_static_recomp::WideViewSwitch race_view, showroom_view;
   static float applied = 1.0f;
   static std::string letterbox;
-  const bool on = !fm4_static_recomp::NativeMoviePlaying();
+  const auto navigation = g_career_navigation.load(std::memory_order_relaxed);
+  const bool on = navigation != CareerPage::kWorldTourStart && !fm4_static_recomp::NativeMoviePlaying();
   g_ui_tick.fetch_add(1, std::memory_order_relaxed);
   race_view.Tick(g_race_view_seen.exchange(false, std::memory_order_relaxed) && on);
   const uint32_t seen = g_showroom_view_seen.exchange(0, std::memory_order_relaxed);
@@ -930,7 +931,7 @@ void UpdateUltrawide() {
                       : g_autovista_picker.load(std::memory_order_relaxed) ? FreePlayPicker::kAutovista : picker_seen;
   const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale != 1.0f;
   auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
-  if (career_page == CareerPage::kNone) career_page = g_career_navigation.load(std::memory_order_relaxed);
+  if (career_page == CareerPage::kNone) career_page = navigation;
   const bool career_event = career_page != CareerPage::kNone && window_scale != 1.0f;
   // Replay Theater drops the Profile scene before the first replay camera submits a view.
   const bool replay_theater = window_scale != 1.0f && g_replay_theater.load(std::memory_order_relaxed);
@@ -1406,6 +1407,9 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (flow == 17 && table == fm4_guest::kRegisterCarVtable && base[candidate + 0x4C]) register_car = candidate;
     if ((flow == 16 || flow == 17) && table == fm4_guest::kLoadingCareerVtable) navigation_page = CareerPage::kRaceLoading;
     if (flow == 17 && table == fm4_guest::kWorldTourVtable && base[candidate + 0x4C]) navigation_page = CareerPage::kWorldTour;
+    if (flow == 17 && table == fm4_guest::kWorldTourStartPopupVtable && base[candidate + 0x4C]) {
+      navigation_page = CareerPage::kWorldTourStart;
+    }
     if (flow == 17 && table == fm4_guest::kRaceInfoVtable) navigation_page = CareerPage::kRaceInfo;
     if (flow == 17 && table == fm4_guest::kCalendarCarCheckVtable && scene &&
         LoadGuestWord(base, scene) == fm4_guest::kWorldTourVtable) navigation_page = CareerPage::kWorldTour;

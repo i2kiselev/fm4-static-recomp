@@ -58,6 +58,7 @@ kLoadingCareerVtable = 0x8202EC3C
 kRegisterCarVtable = 0x820440EC
 kCalendarCarCheckVtable = 0x82033B6C
 kWorldTourVtable = 0x8204CBDC
+kWorldTourStartPopupVtable = 0x8202BE8C
 # ForzaUI::CCarSelect, shared by Free Play and other front-end flows.
 kCarPickerSceneVtable = 0x82034114
 # ForzaUI::CManufacturerSelect.
