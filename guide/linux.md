@@ -139,6 +139,10 @@ the old game running. Rebuild once to prepare shaders before the title screen.
 See [Launcher](launcher.md) for the launcher's pages and [Keyboard](controls.md) for the keys.
 Menus work with a controller and with the keyboard.
 
+If you use **MangoHud**, turn off the game's FPS overlay. The two overlays can conflict.
+In the launcher, open **SETTINGS → ADVANCED**, turn off **SHOW FPS** and press **SAVE**.
+If the game's FPS counter is already visible while you play, press **F3** to hide it.
+
 ## Comparing performance on Linux
 
 By default, the game lets Linux choose where its threads run, including on Steam Deck.
