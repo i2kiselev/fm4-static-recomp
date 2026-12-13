@@ -411,6 +411,31 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(8, 7, 101) == 0);
 }
 
+TEST_CASE("Profile cards and both bar edges follow the same top anchor", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  CHECK(IsProfileCard(131, 258));
+  CHECK(IsProfileCard(29, 258));
+  CHECK(IsProfileCard(-97, 257));
+  CHECK_FALSE(IsProfileCard(-525, 186));
+  CHECK(IsProfileHeader({{-287, 755}, {192, 308}}));
+  CHECK(IsProfileHeader({{-625, 640}, {308, 309}}));
+  CHECK(IsProfileHeader({{-288, 1177}, {191, 192}}));
+  CHECK_FALSE(IsProfileHeader({{-288, 755}, {147, 191}}));
+  CHECK_FALSE(IsProfileHeader({{-535, -287}, {308, 309}}));
+}
+
+TEST_CASE("The upgrade car uses the current preview slot before and after placement", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  CHECK(IsUpgradePreviewSlot(115, 169, 880, 312, 0.9f));
+  CHECK(IsUpgradePreviewSlot(115, 173, 880, 312, 0.9f));
+  CHECK_FALSE(IsUpgradePreviewSlot(115, 173, 880, 312, 1));
+  CHECK_FALSE(IsUpgradePreviewSlot(115, 174, 880, 312, 0.9f));
+  CHECK_FALSE(IsUpgradePreviewSlot(115, 173, 880, 313, 0.9f));
+  CHECK(IsUpgradePreviewSlot(88, 169, 975, 312, 1.3125f));
+  CHECK(IsUpgradePreviewSlot(58, 169, 1079, 312, 2));
+  CHECK_FALSE(IsUpgradePreviewSlot(115, 169, 880, 312, 2));
+}
+
 TEST_CASE("Paint Back projects the outgoing car until its parent replaces the view", "[ultrawide]") {
   fm4_static_recomp::PaintExitView view;
   for (const auto [from, to] : {std::pair{9u, 3u}, std::pair{9u, 0u}, std::pair{10u, 0u}}) {
@@ -540,6 +565,17 @@ TEST_CASE("Color Select presents wide before its first camera frame", "[ultrawid
   CHECK_FALSE(opening.Tick(0, 123));
   CHECK(opening.Tick(123, 0));
   CHECK_FALSE(opening.Tick(0, 0));
+}
+
+TEST_CASE("Tall Autovista stays adapted through a load after the first camera draw", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  ShowroomOpening opening;
+  CHECK(opening.Tick(123, 123, true));
+  for (uint32_t i = 0; i <= WideViewSwitch::kNarrowAfterTicks; ++i) {
+    CHECK(opening.Tick(123, 0, true));
+  }
+  CHECK_FALSE(opening.Tick(123, 0, false));
+  CHECK_FALSE(opening.Tick(0, 0, true));
 }
 
 TEST_CASE("Tall Career keeps map tiles and carousel rows together and extends the edge plates", "[ultrawide]") {

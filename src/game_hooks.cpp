@@ -919,14 +919,15 @@ void UpdateUltrawide() {
   showroom_view.Tick(seen == control, on && control != 0);
   const bool showroom = showroom_view.wide();
   static fm4_static_recomp::ShowroomOpening showroom_opening;
-  const bool loading_showroom = showroom_opening.Tick(on ? control : 0, seen);
+  const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
+  const bool tall_walkaround = window_scale < 1.0f && g_autovista_walkaround.load(std::memory_order_relaxed);
+  const bool loading_showroom = showroom_opening.Tick(on ? control : 0, seen, tall_walkaround);
   const auto picker_seen = g_picker_seen.exchange(FreePlayPicker::kNone, std::memory_order_relaxed);
   static constexpr const char* kCarouselWide = "fm4_manufacturer_carousel_wide";
   static const bool has_carousel_clip = !rex::cvar::GetFlagByName(kCarouselWide).empty();
   const bool unsupported = (picker_seen == FreePlayPicker::kManufacturer || picker_seen == FreePlayPicker::kTrack) && !has_carousel_clip;
   const auto picker = showroom || race_view.wide() || unsupported ? FreePlayPicker::kNone
                       : g_autovista_picker.load(std::memory_order_relaxed) ? FreePlayPicker::kAutovista : picker_seen;
-  const float window_scale = g_window_aspect_scale.load(std::memory_order_relaxed);
   const bool splash = g_splash_seen.exchange(false, std::memory_order_relaxed) && window_scale != 1.0f;
   auto career_page = g_career_event_seen.exchange(CareerPage::kNone, std::memory_order_relaxed);
   if (career_page == CareerPage::kNone) career_page = g_career_navigation.load(std::memory_order_relaxed);
@@ -1516,16 +1517,15 @@ void Fm4ShowroomViewAspect(PPCRegister& r30, PPCRegister& r31, PPCRegister& f31)
   const auto owner = LoadGuestWord(base, slot + 0x5C);
   const auto page = g_career_event_layout.load(std::memory_order_relaxed);
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
-  const auto inset = fm4_static_recomp::UpgradePreviewViewport(scale);
   const uint8_t mode = base[slot + 0x78];
   const bool exiting_paint = g_paint_exit_view.Submit(owner, x, y, width, height, mode);
   const bool workshop = control && owner == control && !mode &&
       ((page == CareerPage::kWorkshop && x == 0 && y == 0 && width == 1280 && height == 719) ||
-       (page == CareerPage::kUpgradeShop && x == uint32_t(inset.x) && width == uint32_t(inset.width) &&
-        y == 169 && height == 312));
+       ((page == CareerPage::kUpgradeShop || (scale < 1.0f && page == CareerPage::kCareerMenu)) &&
+        fm4_static_recomp::IsUpgradePreviewSlot(x, y, width, height, scale)));
   if (workshop || fm4_static_recomp::IsShowroomAspectSlot(control, owner, x, y, width, height, mode)) {
     g_showroom_view_seen.store(control, std::memory_order_relaxed);
-  } else if (!exiting_paint || scale <= 1.0f) {
+  } else if (!exiting_paint) {
     return;
   }
   if (scale == 1.0f) return;
@@ -3143,6 +3143,21 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       own = parent.map.Inverted().Then(backdrop.geometry);
       // The spotlight has an authored two-period mirror; a [0,1] clamp exposes its bright center.
       if (UsesCarPickerBackdrop(picker)) texture = backdrop.texture;
+      placed = true;
+    }
+  }
+  // The card and its bar have different parents. Sibling bounds change as profile rows animate in.
+  if (vertical && (career == CareerPage::kCareerMenu || career == CareerPage::kProfile ||
+                   career == CareerPage::kProfileChild)) {
+    bool header = depth == 4 && kind == 1 && fm4_static_recomp::IsProfileCard(
+        LoadGuestFloat(base, node + 0x6C), LoadGuestFloat(base, node + 0x70));
+    if (depth == 5 && quad) {
+      auto box = QuadBox(base, node);
+      box.y = {parent.map.Inverse(box.y.lo), parent.map.Inverse(box.y.hi)};
+      header = fm4_static_recomp::IsProfileHeader(box);
+    }
+    if (header) {
+      own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMapY(UiPlacement::kRight, {}, scale));
       placed = true;
     }
   }

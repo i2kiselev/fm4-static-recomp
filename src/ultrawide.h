@@ -213,13 +213,14 @@ inline UltrawideOutputs UltrawideOutputsFor(float scale, bool has_source_aspect 
 
 class ShowroomOpening {
  public:
-  bool Tick(uint32_t control, uint32_t drawn) {
+  bool Tick(uint32_t control, uint32_t drawn, bool tall_walkaround = false) {
     if (control != control_) {
       control_ = control;
       pending_ = control != 0;
     }
     if (drawn == control) pending_ = false;
-    return pending_;
+    // Autovista may stop submitting views after its first draw while the car is still loading.
+    return pending_ || (control && tall_walkaround);
   }
 
  private:
@@ -469,6 +470,19 @@ inline XMap UiPlacementMap(UiPlacement placement, const XSpan& content, float sc
 }
 
 inline constexpr float kUiCanvasHalfHeight = 360.0f;
+
+inline bool IsProfileCard(float x, float y) {
+  return ((std::abs(x - 131) < 0.5f || std::abs(x - 29) < 0.5f) && std::abs(y - 258) < 0.5f) ||
+         (std::abs(x + 97) < 0.5f && std::abs(y - 257) < 0.5f);
+}
+
+inline bool IsProfileHeader(const UiBox& box) {
+  if (box.x.hi - box.x.lo < 1000) return false;
+  const auto span = [&](float lo, float hi) {
+    return std::abs(box.y.lo - lo) < 0.5f && std::abs(box.y.hi - hi) < 0.5f;
+  };
+  return span(192, 308) || span(308, 309) || span(191, 192);
+}
 
 inline XMap ProfileGroupMap(uint32_t depth, float x, float y, float scale) {
   if (scale <= 1.0f) return {};
@@ -1061,6 +1075,13 @@ inline PixelSpan PlaceUiViewportY(int32_t y, int32_t height, uint32_t base_y, ui
   const int32_t lowest = int32_t(base_y);
   const int32_t highest = std::max(int32_t(base_y + base_height) - height, lowest);
   return {std::clamp(int32_t(std::lround(placed - 0.5f * float(height))), lowest, highest), height};
+}
+
+inline bool IsUpgradePreviewSlot(uint32_t x, uint32_t y, uint32_t width, uint32_t height, float scale) {
+  const auto inset = UpgradePreviewViewport(std::max(1.0f, scale));
+  if (x != uint32_t(inset.x) || width != uint32_t(inset.width) || height != 312) return false;
+  // The first submission precedes UI placement. Tall layouts move only the centre, not the width.
+  return y == 169 || (scale < 1.0f && y == uint32_t(PlaceUiViewportY(169, 312, 0, 720, {}, scale).x));
 }
 
 }  // namespace fm4_static_recomp
