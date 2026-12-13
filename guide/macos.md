@@ -191,12 +191,12 @@ Without `--output-dir` the app is written to `out/launcher-macos`; start it with
 Packaging runs unattended, includes only allowlisted source/launcher files and
 notices, verifies the app signature, and writes the ZIP and SHA-256 sidecar.
 It does not include development SDK hints, disc data, generated guest code, saves
-or caches. The `macos-ci` pull-request label enables automated launcher, Python,
-native and SDK checks on an Apple Silicon macOS 15 runner, targeting macOS 14.
-Tagged builds run the same checks and retain the ZIP and checksum as Actions
-artifacts; they do not publish a GitHub release. The tag must match the release
-version and use the shared SDK pin. The game
-is still built on each player's Mac.
+or caches. Manual workflow runs and version tag pushes run launcher, Python,
+native and SDK checks on all three platforms. The Mac build runs on Apple
+Silicon with macOS 15 and targets macOS 14. Manual runs only retain artifacts.
+Pushing a tag matching the configured release version prepares a draft for
+manual publication. A suffix such as `-rc.1` publishes a prerelease automatically.
+Tagged builds require the shared SDK pin. The game is still built on each player's Mac.
 
 ## Testing status
 
