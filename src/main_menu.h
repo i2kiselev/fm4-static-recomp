@@ -8,12 +8,7 @@
 #include <rex/input/input.h>
 #include <rex/ppc/context.h>
 
-// The game's front end as a PC game has it (#126): the title screen ("Press A to start the game") is passed on its
-// own, the main menu is the first screen, and its Back is EXIT TO DESKTOP, asked in the game's own YES / NO box.
-// fm4_skip_title_screen turns all of it on (off by default: the front end is the game's own).
 namespace fm4_static_recomp::main_menu {
-
-bool Enabled();
 
 // The title screen / main menu (CSplash: one screen, +0x239 1 "Press A", 0 the menus) as it is made and freed.
 void SplashCreated(uint32_t splash);

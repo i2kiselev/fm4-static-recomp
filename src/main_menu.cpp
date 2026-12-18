@@ -22,8 +22,7 @@
 #include "guest_addresses.h"
 
 REXCVAR_DEFINE_BOOL(fm4_skip_title_screen, false, "Forza Motorsport 4",
-                    "Passes the title screen (\"Press A to start the game\") on its own, and makes the main "
-                    "menu's Back ask to exit to the desktop; off keeps the game's own front end. "
+                    "Passes the title screen (\"Press A to start the game\") on its own. "
                     "The GAMEPLAY setting saves the choice for the next start");
 
 namespace fm4_static_recomp::main_menu {
@@ -62,9 +61,9 @@ using fm4_guest::kShowYesNo;
 using fm4_guest::kMakeScreenCallback;
 using fm4_guest::kYesNoSound;
 // A screen's popup over it (CPopupMsgBox: the game's boxes and ours), 0 when there is none.
-constexpr uint32_t kScreenPopup = 0xB4;
+constexpr uint32_t kScreenPopup = 0xB4, kPendingPopup = 0xBC, kPopupId = 4;
 constexpr uint32_t kCallbackHolder = 0x20, kHolderReference = 0x1C;
-constexpr uint32_t kExitYes = 0x7E570001, kExitNo = 0x7E570002;
+constexpr uint32_t kExitPopup = 0x7E570000, kExitYes = 0x7E570001, kExitNo = 0x7E570002;
 
 std::atomic<uint32_t> g_splash{0};        // the screen while it lives
 std::atomic<uint32_t> g_title_splash{0};  // the session's first, while A is still to be pressed on it
@@ -241,13 +240,14 @@ void ShowBox(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32_t spl
     c.r8.u64 = Word(base, kYesNoSound);
     c.r9.u64 = 0;
   });
+  // ShowYesNo defaults to popup ID zero, which CSplash treats as a completed sign-in and replays menu entry.
+  const uint32_t popup = Word(base, splash + kPendingPopup);
+  if (GuestPointer(popup)) StoreWord(base, popup + kPopupId, kExitPopup);
   Release(ctx, base, stack, {title + 4, title, message + 4, message, yes + kHolderReference, no + kHolderReference});
   REXLOG_INFO("Main menu: EXIT TO DESKTOP box");
 }
 
 }  // namespace
-
-bool Enabled() { return REXCVAR_GET(fm4_skip_title_screen); }
 
 void SplashCreated(uint32_t splash) {
   if (!splash) return;
@@ -273,7 +273,7 @@ void SplashDestroyed(uint32_t splash) {
 
 bool TitleScreenWantsA() {
   const uint32_t splash = g_title_splash;
-  if (!Enabled() || !splash) return false;
+  if (!REXCVAR_GET(fm4_skip_title_screen) || !splash) return false;
   const uint8_t* const base = Base();
   if (base[splash + kNavigating] || (base[splash + kState] == 0 && TopLevelOf(base, splash))) {
     uint32_t expected = splash;
@@ -287,7 +287,7 @@ bool TitleScreenWantsA() {
   return t >= 0 && t < 20.0 && std::fmod(t, 0.6) < 0.15;
 }
 
-bool TopLevel() { return Enabled() && TopLevelOf(Base(), g_splash); }
+bool TopLevel() { return TopLevelOf(Base(), g_splash); }
 
 void FilterPad(rex::input::X_INPUT_GAMEPAD& pad) {
   if (TitleScreenWantsA()) pad.buttons = uint16_t(pad.buttons | rex::input::X_INPUT_GAMEPAD_A);
@@ -300,14 +300,14 @@ void FilterPad(rex::input::X_INPUT_GAMEPAD& pad) {
 }
 
 bool BackPressed(uint32_t splash) {
-  if (!Enabled() || splash != g_splash || !TopLevelOf(Base(), splash)) return false;
+  if (splash != g_splash || !TopLevelOf(Base(), splash)) return false;
   g_asked = true;
   return true;
 }
 
 void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   const uint32_t splash = g_splash;
-  if (!Enabled() || !GuestPointer(splash) || Word(base, splash) != kSplashVtable) return;
+  if (!GuestPointer(splash) || Word(base, splash) != kSplashVtable) return;
   const uint32_t bar = Word(base, splash + kBar);
   if (!GuestPointer(bar)) {
     g_labelled_bar = 0;  // set again once the bar is back (the game may have rebuilt it)
@@ -317,10 +317,10 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   // comes on screen and does not size them again, so a label put in later would run past the bar's end.
   const bool menus = base[splash + kState] == 0;
   const bool top = !menus || TopLevelOf(base, splash);
-  SetBackPrompt(ctx, base, stack, bar, top);
+  SetBackPrompt(ctx, base, stack, bar, top || g_box_open);
   if (!menus) return;
   if (Word(base, splash + kScreenPopup) == 0 && Clock() - g_box_shown > 0.5) g_box_open = false;
-  if (g_asked.exchange(false) && top && !g_box_open) {
+  if (g_asked.exchange(false) && top && !g_box_open && !base[splash + kNavigating]) {
     g_box_open = true;
     g_box_shown = Clock();
     ShowBox(ctx, base, stack, splash);

@@ -259,7 +259,7 @@ public partial class MainWindow
             alwaysHelp: true));
         SettingsBody.Children.Add(Option("SKIP INTRO VIDEOS", "The game starts at its title screen.", _skipIntro, v => _skipIntro = v));
         SettingsBody.Children.Add(Option("START ON THE MAIN MENU",
-            "The game starts at its main menu instead of the title screen, and Back there is EXIT TO DESKTOP. "
+            "The game passes the title screen automatically. "
             + "Shared with PC OPTIONS → GAMEPLAY; applies at the next start.", _skipTitleScreen,
             v => _skipTitleScreen = v));
         SettingsBody.Children.Add(Option("CONTROLLER VIBRATION",

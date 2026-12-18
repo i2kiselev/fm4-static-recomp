@@ -11,9 +11,8 @@ default) until **GAMEPLAY** is shown; **LB** goes back, and clicking a tab's nam
 
 **START ON THE MAIN MENU** is off by default. Turn it **ON** and select **SAVE & APPLY**
 to pass the title screen automatically on the next start. Your profile and career load as
-if you had pressed A. The main menu's Back then asks to exit to the desktop
-([Controls](controls.md#the-main-menu)). Turn it **OFF** to restore the title screen next time.
-The current session keeps its existing Back and exit controls.
+if you had pressed A. Turn it **OFF** to restore the title screen next time.
+Either way, Back on the main menu asks to [exit to the desktop](controls.md#the-main-menu).
 
 This choice is shared with **SETTINGS → START ON THE MAIN MENU** in the launcher and saved
 in `config\gameplay.toml`. A change in the game appears in the launcher after exit.

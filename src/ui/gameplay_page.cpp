@@ -306,9 +306,8 @@ MenuRow SkipTitleRow(const std::shared_ptr<Draft>& draft) {
   row.label = "START ON THE MAIN MENU";
   row.divider_above = true;
   row.description =
-      "Passes the title screen automatically and makes the main menu's Back ask to exit to the "
-      "desktop. Off keeps the title screen. SAVE & APPLY saves the choice for the next start, "
-      "in the launcher too. This session keeps its current menu controls.";
+      "Passes the title screen automatically. Off waits for you to press A. SAVE & APPLY saves "
+      "the choice for the next start, in the launcher too.";
   row.value = [draft] { return std::string(draft->Value(kSkipTitle) == "true" ? "ON" : "OFF"); };
   row.adjust = [draft](int direction) {
     const int current = draft->Value(kSkipTitle) == "true" ? 1 : 0;

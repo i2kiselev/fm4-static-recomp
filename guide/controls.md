@@ -50,14 +50,14 @@ In photo mode, as on a controller, **Numpad 8 4 2 6** (left stick) move the came
 
 ### The main menu
 
-Off by default, the front end is the game's own. **START ON THE MAIN MENU** in PC OPTIONS → GAMEPLAY
+**START ON THE MAIN MENU** is off by default. Changing it in PC OPTIONS → GAMEPLAY
 or the launcher's SETTINGS saves the same choice for the next start. The launch option
 `--fm4_skip_title_screen=true` changes only the current launch. With it on, the title screen
 ("Press A to start the game") is passed on its own, with your profile and career loaded as if you had pressed A.
-The main menu's Back is then **EXIT**, to the desktop: **Esc** or a controller's **BACK** button asks in the game's
-own box, **YES** closes the game and **NO** (or Esc) stays. A controller's **B** does nothing there, so it can't be
-pressed by mistake, and Back no longer signs the profile out. In FREE PLAY's menu, Back goes back to the main menu
-as before ([Launch options](launch-options.md)).
+
+On the main menu, **Esc** or the controller's **BACK** button always opens **EXIT TO DESKTOP**.
+**YES** closes the game. **NO**, **B** or **Esc** closes the prompt and leaves you on the same menu item.
+**B** alone does nothing on the main menu. In FREE PLAY, Back returns to the main menu.
 
 ## Looking around with the mouse
 
