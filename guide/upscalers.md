@@ -32,7 +32,8 @@ upscalers need.
 | 3840x2160 | 3x | 3840x2160 | 1.0x | DLAA |
 
 An upscaler only upscales: with one chosen, RESOLUTION SCALE offers the scales whose render
-fits the screen. A larger scale saved before, or a window smaller than the render, is
+fits the picture. With a [fixed aspect ratio](aspect-ratio.md#choosing-a-shape), the black
+bars do not count towards that size. A larger scale saved before, or a window smaller than the render, is
 downscaled without the upscaler; the row then reads e.g. `DLSS (OFF AT 3X)`, and MSAA and post
 AA apply again. In a window: [Upscalers in a window](windowed.md#upscalers-in-a-window).
 

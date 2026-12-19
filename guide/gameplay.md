@@ -5,56 +5,65 @@
 The GAMEPLAY tab of the in-game PC OPTIONS page holds settings that change how the game plays.
 Open PC OPTIONS (**F6**, **BACK + START** held together on a controller, or Play Career → My
 Profile → Options → PC OPTIONS) and press **RB** (the menu's RB key on the keyboard, **E** by
-default) until **GAMEPLAY** is shown; **LB** goes back, and clicking a tab's name works too.
+default) until **GAMEPLAY** is shown. **LB** goes back. You can also click a tab's name.
+
+| I want to… | Go to |
+|---|---|
+| Get to my career faster | [Start on the main menu](#start-on-the-main-menu) |
+| Put COMMUNITY or MARKETPLACE back on the menu | [Online menu items](#online-menu-items) |
+| Turn off the voice before an event | [World Tour narrator](#world-tour-narrator) |
+| Try a race again without going through the pause menu | [Quick restart](#quick-restart) |
+| Start over as soon as I dirty a lap | [Auto restart on a dirty lap](#auto-restart-on-a-dirty-lap) |
+| Do more laps in Quick Race | [Quick Race laps](#quick-race-laps-experimental) |
+| Spend less time watching the globe and XP bars | [Fast post-race](#fast-post-race) |
 
 ## Start on the main menu
 
-**START ON THE MAIN MENU** is off by default. Turn it **ON** and select **SAVE & APPLY**
-to pass the title screen automatically on the next start. Your profile and career load as
-if you had pressed A. Turn it **OFF** to restore the title screen next time.
-Either way, Back on the main menu asks to [exit to the desktop](controls.md#the-main-menu).
+Turn **START ON THE MAIN MENU** on and select **SAVE & APPLY**. On the next start the
+game passes the title screen and loads your profile and career as if you had pressed A.
+Choose **OFF** (the default) to restore the title screen. Either way, Back on the main menu
+asks to [exit to the desktop](controls.md#the-main-menu).
 
-This choice is shared with **SETTINGS → START ON THE MAIN MENU** in the launcher and saved
-in `config\gameplay.toml`. A change in the game appears in the launcher after exit.
+The studio videos have a separate switch, **SETTINGS → SKIP INTRO VIDEOS** in the launcher.
+
+The launcher's **SETTINGS → START ON THE MAIN MENU** and the in-game row share the same
+choice in `config\gameplay.toml`. A change in the game appears in the launcher after exit.
 An explicit `--fm4_skip_title_screen=true` or `--fm4_skip_title_screen=false` in COMMAND-LINE
 OPTIONS changes only that launch; the GAMEPLAY row still shows the saved choice for the next start.
 
 ## Online menu items
 
-Some menu items need Xbox LIVE or the Forza servers, so here they only say the service is
-unavailable: COMMUNITY and MARKETPLACE on the main menu, RIVALS under GO RACE, BUY TUNING SETUPS
-under UPGRADE and BUY DESIGNS under PAINT. **ONLINE MENU ITEMS** defaults to **HIDDEN**, leaving
-these entries off the menus. With **ONLINE PLAY** off, the main menu shows PLAY CAREER, AUTOVISTA
-and FREE PLAY. To restore the online entries, choose **SHOWN** and select **SAVE & APPLY**. Each
-menu updates the next time it opens. For the main menu, open another screen such as PLAY CAREER
-and return, or restart the game.
+**ONLINE MENU ITEMS** defaults to **HIDDEN**. The game leaves out entries that need
+Xbox LIVE or the Forza servers. These include COMMUNITY and MARKETPLACE on the main menu,
+RIVALS under GO RACE, BUY TUNING SETUPS under UPGRADE and BUY DESIGNS under PAINT.
+With **ONLINE PLAY** on, COMMUNITY stays on the main menu with RACE ONLINE and MY PROFILE.
+
+To put the entries back, choose **SHOWN** and select **SAVE & APPLY**. Each menu updates
+the next time it opens. For the main menu, open PLAY CAREER and return. Showing an entry
+does not bring its service back.
 
 ## World Tour narrator
 
-**WORLD TOUR NARRATOR** set to **MUTED** silences the voice that introduces each World Tour event
+Set **WORLD TOUR NARRATOR** to **MUTED** to silence the voice that introduces each World Tour event
 and track in the career menus, in every language. Jeremy Clarkson's Autovista commentary is not
-affected. On by default. Choose ON or MUTED, then SAVE & APPLY: the next narrator line follows
-that choice without restarting the game. A line already playing finishes normally. The choice
-is saved to `config\gameplay.toml` for the next start too.
+affected. The narrator is **ON** by default. Choose **SAVE & APPLY** and the next line
+follows your choice. A line already playing finishes normally. The game remembers your choice.
 
 Both [Fast post-race](#fast-post-race) modes set this row to **MUTED** and grey it out.
 Set **FAST POST-RACE** to **OFF** and select **SAVE & APPLY** to restore your previous narrator choice.
 
-The switch skips narrator playback requests. It does not rewrite voice files or loaded audio
-banks, and ordinary menu sounds and music keep playing.
 ## Quick restart
 
-**QUICK RESTART** restarts the race from the track with one button, without the pause menu:
-the screen fades to black, the game's loading screen shows while the race reloads, and the race
-comes back on a short start sequence (3, 2, 1, GO in about three seconds instead of the full
-intro). It has been played in Free Play races, World Tour events and Hot Lap; a pause menu
-without a RESTART is closed again and nothing else happens. Off by default; SAVE & APPLY switches it at once, no restart needed.
+1. Turn **QUICK RESTART** from **OFF** to **ON**.
+2. Choose **D-PAD LEFT** (the default) or **D-PAD RIGHT** under **QUICK RESTART BUTTON**.
+3. Leave **QUICK RESTART TRIGGER** on **HOLD** and choose **SAVE & APPLY**.
+4. While driving, hold the button for **two seconds**. Let go during the fade to cancel.
+   With **TAP**, one press restarts the race immediately. You cannot cancel it.
 
-- **QUICK RESTART BUTTON**: **D-PAD LEFT** or **D-PAD RIGHT**. No controller layout uses
-  them while driving, so the button does nothing else. A spare button on your pad (a back
-  paddle) mapped to one of them in its own software makes a dedicated restart button.
-- **QUICK RESTART TRIGGER**: **HOLD** (the default) restarts after holding the button for two
-  seconds. Let go early to cancel. **TAP** restarts on one press, with no cancel.
+You can also map a spare paddle to the chosen D-pad direction in your controller's software.
+The race reloads and starts with a short countdown (3, 2, 1, GO in about three seconds).
+This works in Free Play races, World Tour events and Hot Lap. If the pause menu has no
+RESTART, it closes again and the race continues.
 
 It only works while driving: not in menus, replays or photo mode, and not during a start
 sequence until GO has left the screen. Races started from the menus, and restarts from the

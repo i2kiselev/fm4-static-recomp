@@ -2,11 +2,12 @@
 
 [← Back to the README](../README.md)
 
-Any wheel Windows sees as a game controller works: direct drive, belt and gear wheels, with
-their own pedals or separate ones. You set it up once in the launcher, and adjust the force
-feedback there or in the game. On Linux the same code runs through SDL; force feedback needs
-the wheel's Linux driver, and no wheel has been tested there yet
-([Linux guide](linux.md#what-is-different-from-windows)).
+If Windows sees your wheel as a game controller, start with the guided setup below.
+You can bind pedals and buttons from other devices too. The launcher and the game both
+let you adjust force feedback. The [Windows tests](performance.md#tested) used a MOZA R5.
+
+On Linux, force feedback depends on the wheel's driver. See the
+[Linux guide](linux.md#what-is-different-from-windows) for testing status.
 
 ## Set up your wheel
 
@@ -29,25 +30,49 @@ the wheel's Linux driver, and no wheel has been tested there yet
    If a bar moves backwards, tick **invert** beside **SET** on that row. Steering, throttle,
    brake, clutch and the analog handbrake each have their own checkbox.
 7. In **Wheel rotation**, set the same number of degrees as in your wheel's own software
-   (900 if you never changed it).
+   (for example, 900°).
 8. Open **FORCE FEEDBACK** and click your wheel type: **DIRECT DRIVE**, **BELT** or **GEAR**.
    Your wheel's box or manual says which one it is.
 9. Click **SAVE**, then **PLAY**.
 
-If something does nothing in the game, close the game, open **WHEEL** again and click **SET** on
-that row (on **SETUP** for the wheel and pedals, on **BUTTONS** for the buttons), or **RUN SETUP
-AGAIN** to do every step again. Click **SAVE** after.
+To change just one binding, close the game and open **WHEEL**. Click **SET** on the
+**SETUP** tab for steering or a pedal, or on **BUTTONS** for a button. Click **SAVE**
+afterwards. **RUN SETUP AGAIN** takes you through all the steps.
 
 If the wheel reader stops, click **RETRY** above the bindings. The launcher keeps completed
 bindings. If the reader still cannot start, click **CHECK FOR UPDATES** at the bottom of the
 launcher.
 
+## Buttons and different saves
+
+Each save can use a different wheel layout in the game's options. The launcher always
+shows the driving actions for the **default** layout on **WHEEL → BUTTONS**. To match
+another layout, use the small Xbox button names (**A**, **RB** and so on) under the actions.
+
+For example, the **Shift up** row says **RB** underneath. A paddle bound there sends **RB**
+in every save. If your layout uses another button to shift up, find that button's name in
+**BUTTONS**, click **SET**, pull the paddle and click **SAVE**.
+
+**All profiles in the same install share the physical bindings.** Changing a binding in the
+launcher affects your other saves too. If you want the same paddle to shift up in every
+save, choose the same wheel layout in each one.
+
+### D-pad and H-shifter
+
+- For the D-pad, click **SET** beside each direction and press the direction or button you
+  want. Check that the binding lights up when pressed, then click **SAVE**.
+- For an H-shifter, start in neutral. Click **SET** beside **Gear 1** and shift into first.
+  Return to neutral and repeat for each gear you have, including reverse. Skip these rows
+  if you use paddles.
+- **CANCEL** stops listening, **✕** clears one binding and **SAVE** keeps the changes.
+  **RESET ALL** restores the defaults for the entire tab, including the D-pad.
+
 ## Adjust the force feedback in the game
 
-Open PC OPTIONS (**F6**, or **BACK + START** held together) and press **RB** (a shift paddle) until
-**WHEEL** is shown. The tab is there only while **Use a racing wheel** is ticked.
+Press **F6** to open PC OPTIONS and click **WHEEL**. You can also hold **BACK + START**
+together and press **RB** to change tabs. The tab appears when **Use a racing wheel** is ticked.
 
-- **WHEEL TYPE** sets every row below it for your kind of wheel.
+- **WHEEL TYPE** gives you a starting point for the feel of your wheel.
 - **STRENGTH**: turn it down if the wheel is too strong to hold.
 - **STEERING WEIGHT**: up for a heavier wheel in corners, down for a lighter one.
 - **SELF-CENTRING**: up to pull the wheel back to the middle harder.
@@ -75,11 +100,5 @@ and **PLAY**. It starts off by default. Changing the wheel type keeps your force
 
 - The wheel has no force in menus and in the pause menu; the forces come back on the track.
 - If the forces stop in the middle of a race, unplug the wheel and plug it in again.
-- To change the D-pad, open **BUTTONS**, click **SET** beside each direction and press the
-  button or direction you want. Check that the binding lights up when pressed, then click **SAVE**.
-- If you have an H-shifter, start in neutral. On **BUTTONS**, click **SET** beside **Gear 1**
-  and shift into first. Return to neutral and repeat for each gear you have, including reverse.
-  **CANCEL** stops listening, **✕** clears one binding and **SAVE** keeps the changes.
-  **RESET ALL** restores the defaults for the entire tab. Skip the H-shifter rows for paddles.
-- Shifters and separate pedal sets are set up the same way, but have not been tested by us yet.
-  If yours does not work, [report it](reporting-issues.md).
+- Physical H-shifters and separate pedal sets still need testing. If yours does not work,
+  [report it](reporting-issues.md) with the model and which bars or buttons light up in the launcher.

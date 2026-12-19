@@ -2,9 +2,9 @@
 
 [← Back to the README](../README.md)
 
-Each launcher profile is a separate save: its own career, garage and gamertag. Disc 2, DLC and
-the graphics settings are shared by every profile of an install. Pick the profile in the list
-beside **PLAY**; the **PROFILE** button manages them.
+Each launcher profile has its own career, garage and gamertag. Disc 2, DLC, graphics settings
+and [wheel bindings](wheels.md#buttons-and-different-saves) are shared by all profiles in the
+same install. Pick the profile beside **PLAY**. The **PROFILE** button manages them.
 
 ## Profiles
 

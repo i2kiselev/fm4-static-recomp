@@ -13,9 +13,13 @@
 
 ## Crashes
 
-When the game closes on its own, the launcher offers **REPORT CRASH**: it opens the Crash
+On Windows, when the game closes on its own, the launcher offers **REPORT CRASH**. It opens the Crash
 report form with the crash's details filled in and shows the diagnostic ZIP. Drag the ZIP into
 **Diagnostic report** and say what you were doing. **REPORT FOLDER** shows the ZIP again later.
+
+On [Linux and Steam Deck](linux.md#where-the-game-data-goes) or
+[macOS](macos.md#where-the-game-data-goes), open your game data folder and attach
+`logs/runtime.log`. For a launcher problem, include `logs/launcher.log` too.
 
 ## Before you open an issue
 
@@ -59,14 +63,16 @@ page asks for all of this. Anywhere else, copy this template and fill in every l
      or the date you downloaded the ZIP. -->
 
 ### System
-- Windows:
+- Operating system and version (on Linux, include the distribution and Flatpak or archive):
 - CPU:
 - GPU and driver version:
 - RAM:
 - Display resolution and refresh rate:
+- For a wheel problem, wheel and pedal models and which inputs light up in the launcher:
 
 ### Settings
 - GRAPHICS preset (or attach `config\graphics.toml` from the state folder):
+- For a display problem, ASPECT RATIO, fullscreen or windowed, and window size:
 - Launch options:
 - Same with `-Compat`? <!-- yes / no / not tried; graphics issues only -->
 - Disc 2 installed / DLC installed:
@@ -80,5 +86,5 @@ page asks for all of this. Anywhere else, copy this template and fill in every l
 ```
 
 > [!CAUTION]
-> Logs can contain folder paths with your Windows user name; edit them out if you prefer.
+> Logs can contain folder paths with your user name; edit them out if you prefer.
 > Never attach game files, disc images or a built executable.

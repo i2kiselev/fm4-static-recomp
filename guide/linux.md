@@ -42,8 +42,9 @@ The Flatpak has read-only access to your discs in your home folder and on remova
 (`/run/media`, `/media`, `/mnt`). To remove it **and delete all its data, including saves**, run
 `flatpak uninstall --user --delete-data io.github.i2kiselev.FM4StaticRecomp`.
 
-Tested by the author on Fedora 44. Players ran a preview Flatpak on a Steam Deck LCD with Bazzite
-and on a Steam Machine in Desktop Mode: the install, Disc 2 and a race worked. Game Mode is untested.
+The author tested the Flatpak on Fedora 44. Players installed earlier Flatpaks and ran races
+on Steam Deck (SteamOS and Bazzite) and a Steam Machine in Desktop Mode.
+See [Testing status](#testing-status) for what still needs checking.
 
 A Disc 2 folder chosen through the Flatpak's file chooser can lose its path later (`Disk 2 is no
 longer available`). Choose Disc 2's `content` folder instead, or choose the folder again under
@@ -216,7 +217,7 @@ for your GPU before the title screen, with a progress bar; how long that takes d
 hardware and driver. Should that step fail, the game compiles shaders while you play, and the first
 races can stutter briefly.
 
-**Racing wheels.** The wheel code is the same as on Windows: steering, pedals and buttons come
+**[Racing wheels](wheels.md).** As on Windows, steering, pedals and buttons come
 through SDL. Force feedback depends on the wheel's driver on Linux: when the wheel has none there,
 the game's log says `has no force feedback; rumble only` and the wheel plays without forces. No wheel
 has been tested on Linux yet.
@@ -287,6 +288,9 @@ boots to the title screen; menus; finished races and career events; saves and re
 through the launcher on a clean Fedora 45 laptop. Not compared with the Windows build on the same
 hardware.
 
-Those tests covered an earlier build. The 0.4.0 Linux changes still need player testing,
-including shader preparation and reuse, Steam Deck performance, wheels, quick restart,
-fast post-race screens, starting on the main menu and the development tools.
+Steam Deck players tested earlier previews on SteamOS and Bazzite. Their feedback led to
+changes in 16:10 menus, shader preparation, free space checks and how the game uses the CPU.
+Those changes and the [move from the old Flatpak](#moving-from-the-old-flatpak) still need
+testing on those systems. Game Mode, wheel support and force feedback, quick restart,
+fast post-race screens, starting on the main menu and the development tools also need
+testing on Linux.

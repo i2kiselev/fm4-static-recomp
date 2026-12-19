@@ -30,16 +30,16 @@ or in the launcher's SETTINGS.
 | `--fm4_fast_post_race=globe` | Speeds up the World Tour globe. `all` also speeds up the post-race XP bars. Both modes mute the World Tour narrator. The default is `off`. See PC OPTIONS → GAMEPLAY → [FAST POST-RACE](gameplay.md#fast-post-race). |
 | `--fm4_quick_restart=<button>` | QUICK RESTART: `dpad_left` or `dpad_right` restarts the race while driving, without the pause menu; `off` (default) leaves the D-pad alone. In the game: PC OPTIONS → GAMEPLAY → QUICK RESTART ([Quick restart](gameplay.md#quick-restart)) |
 | `--fm4_auto_restart_dirty_lap=hot_lap` | With QUICK RESTART on, a lap the game marks dirty restarts at once: `hot_lap` alone on track, `races` in races against AI cars, `all` both, `off` never. In the game: PC OPTIONS → GAMEPLAY → AUTO RESTART ON DIRTY LAP ([Auto restart on a dirty lap](gameplay.md#auto-restart-on-a-dirty-lap)) |
-| `--fm4_quick_restart_trigger=tap` | QUICK RESTART on one press; `hold` (default) restarts once the button has been held through a short fade, and letting go cancels. In the game: PC OPTIONS → GAMEPLAY → QUICK RESTART TRIGGER |
+| `--fm4_quick_restart_trigger=tap` | QUICK RESTART on one press; `hold` (default) restarts after two seconds. Let go early to cancel. In the game: PC OPTIONS → GAMEPLAY → QUICK RESTART TRIGGER |
 | `--fm4_menu_music_folder=<folder>` | Shuffled menu MP3/WAV playlist; empty uses original music. See [Custom soundtrack](#custom-soundtrack) |
 | `--fm4_race_music_folder=<folder>` | Shuffled race MP3/WAV playlist; empty uses original music |
 | `--fm4_language=<code>` | The game's language (see [Languages](#languages)) |
-| `--fm4_config_root=<folder>` | Where `graphics.toml` and `controls.toml` live (default: the state folder's `config`) |
+| `--fm4_config_root=<folder>` | Where `graphics.toml`, `controls.toml`, `gameplay.toml` and `wheel.toml` live (default: the state folder's `config`) |
 | `--fh1_async_readbacks=false` | Turn off asynchronous readbacks, if you ever see a corrupted texture |
 | `--fullscreen=false` | Start in a window; **Alt+Enter** switches while you play. In the launcher: [WINDOWED](windowed.md) |
-| `--fm4_aspect_ratio=auto` | The shape races and the other adapted views are drawn at: `auto` (the default) takes the screen's own; `16:9`, `16:10`, `21:9` or `32:9` fit it with black bars and give a window that shape. In the game: GRAPHICS → ASPECT RATIO; in the launcher: GRAPHICS → ASPECT RATIO ([Graphics](graphics.md)) |
+| `--fm4_aspect_ratio=auto` | Auto follows the screen in fullscreen and the window when windowed. Choose `16:9`, `16:10`, `21:9` or `32:9` to fit that shape inside the screen or start a window of that shape. See [Ultrawide and 16:10](aspect-ratio.md). |
 | `--window_width=<n>`, `--window_height=<n>` | The window's size, multiplied by Windows' display scale (at 150 %, 1600 opens 2400 pixels wide). In the launcher, WINDOW SIZE is in real pixels |
-| `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` leaves it free, with black bars around the 16:9 picture. It overrides the shape ASPECT RATIO gives the window |
+| `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` lets you resize it freely. It overrides the shape ASPECT RATIO gives the window |
 | `--vulkan_present_via_dxgi=true` | Present through DXGI, for [frame generation tools](#frame-generation); Windows only |
 | `--pad_rumble_strength=0..200` | Controller vibration in percent of the game's own (`100`); above 100 each motor tops out at full speed, `0` turns it off. In the launcher: SETTINGS → VIBRATION STRENGTH |
 | `--wheel_enabled=true` | Play with a racing wheel. In the launcher: WHEEL → Use a racing wheel ([Racing wheels](wheels.md)) |
@@ -205,7 +205,7 @@ shows some:
 
 `run.ps1` starts `runtime.log` afresh at each launch; the launcher appends to it, so the
 newest launch is at its end. Past 5 MB the older lines move to `runtime.1.log`,
-`runtime.2.log` and so on beside it. When the game stops abnormally, the launcher offers
+`runtime.2.log` and so on beside it. On Windows, when the game stops abnormally, the launcher offers
 REPORT CRASH: it packs the end of that launch's log, with folder paths, your Windows user name
 and gamertag removed, into a ZIP in `data\reports` (REPORT FOLDER opens it) and opens a
 prefilled GitHub issue to attach it to (see [Reporting issues](reporting-issues.md)).

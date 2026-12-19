@@ -12,7 +12,12 @@
 - 1.0 Asia: built and tested in a career race on macOS ([PR #103](https://github.com/i2kiselev/fm4-static-recomp/pull/103)).
 - Careers imported from Xenia Canary, liveries made in Xenia included.
 - Playing in a window: every upscaler in a window, and window sizes from 200x113 to fullscreen.
-- Not tested: Xbox LIVE modes, split screen, racing wheels, and most AMD and Intel GPUs.
+- Windows display checks at [16:10, 21:9 and 32:9](aspect-ratio.md), including races and menus.
+  Split-screen has also been played. Coverage varies by screen and disc.
+- [Racing wheels](wheels.md) on Windows with a MOZA R5, including button mapping, live pedal
+  indicators and a clutch on a separate controller. No physical H-shifter test yet.
+- For the experimental versions see [Linux and Steam Deck](linux.md#testing-status) and
+  [macOS](macos.md#testing-status). Most AMD and Intel GPUs remain untested.
 
 ### Players' hardware
 
@@ -36,6 +41,17 @@ What players' reports settled about their PCs:
 | GPU | NVIDIA GeForce RTX 4070 Ti SUPER, 16 GB (driver 610.88) |
 | OS | Windows 10 Pro 22H2 |
 | Display | 170 Hz |
+
+## CPU use while waiting for the GPU
+
+Since 0.4.0 the game lets the CPU sleep during longer waits for the graphics card on Windows and Linux.
+On Windows, the thread that prepares graphics commands also gets its own CPU core when
+possible. Linux chooses where to run that work by default.
+
+In a Windows Quick Race with 11 AI cars, the game used the equivalent of 1.28 CPU cores
+at 60 fps with the new wait, down from 2.22. At 120 fps it used 1.85, down from 3.02.
+These were short runs at 1x during development, averaged over three 10-second samples per
+setting. The difference depends on how long your CPU has to wait for your GPU.
 
 ## Benchmarks
 

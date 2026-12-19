@@ -29,6 +29,9 @@ and hides the frame rate, **F6** opens PC OPTIONS, **F11** works like Alt+Enter.
 Driving keys apply while the car is on track and the game is not paused. Steering, pedals
 and looking around ramp up while a key is held and ease back on release.
 
+**T** and **G** still open telemetry when your profile has **D-PAD STEERING** on. This
+applies to the keyboard only. The controller keeps the game's D-pad behaviour.
+
 ## Menus
 
 The pre-race screen, pause menu, replays and results use these keys too.
@@ -47,6 +50,17 @@ The pre-race screen, pause menu, replays and results use these keys too.
 
 In photo mode, as on a controller, **Numpad 8 4 2 6** (left stick) move the camera, **I J K L**
 (right stick) pan it, and **W A S D** or the arrow keys (D-pad) rotate and zoom it.
+
+### Free camera on Windows
+
+Add `--fm4_free_camera=true` to the launcher's
+[COMMAND-LINE OPTIONS](launch-options.md#with-the-launcher-command-line-options), click
+**SAVE** and start the game. Pause a race and enter Photo Mode. Press **F8** to take over
+the camera.
+
+Use **W A S D** to move, **R** and **F** to go up and down and the arrow keys to look around.
+Hold **Shift** to move faster or **Ctrl** for fine adjustments. Press **F8** again to
+return to the game's camera. See also [Photo Mode on ultrawide](aspect-ratio.md#photo-mode).
 
 ### The main menu
 

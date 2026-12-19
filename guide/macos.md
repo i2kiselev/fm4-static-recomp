@@ -88,8 +88,8 @@ VIBRATION off turns all vibration off and keeps the strength for later. SETTINGS
 SHOW FPS (F3 shows and hides it while you play) and AUDIO POP FIX, as on Windows.
 
 The keys are in [Keyboard](controls.md). On a Mac keyboard, **Option+Enter** works like
-Alt+Enter and switches between a window and fullscreen. F6 opens the in-game GRAPHICS and
-KEYBOARD pages. [Mac upscaling](macos-upscaling.md) says which upscalers work; MetalFX and frame
+Alt+Enter and switches between a window and fullscreen. F6 opens PC OPTIONS, including [Graphics](graphics.md),
+[Gameplay](gameplay.md) and [Keyboard](controls.md). [Mac upscaling](macos-upscaling.md) says which upscalers work; MetalFX and frame
 generation are not part of this preview.
 
 ## Existing saves
@@ -122,7 +122,7 @@ memory ranges are requested still run. A more precise memory-tracking fix is pla
 ```sh
 git clone https://github.com/i2kiselev/fm4-static-recomp.git
 cd fm4-static-recomp
-git checkout v0.3.3
+git checkout v0.4.0
 # Put your extracted Disc 1 at game/disc1, then:
 ./tools/build-mac.sh
 out/build/mac-arm64-release/fm4_static_recomp \
@@ -199,6 +199,9 @@ manual publication. A suffix such as `-rc.1` publishes a prerelease automaticall
 Tagged builds require the shared SDK pin. The game is still built on each player's Mac.
 
 ## Testing status
+
+The checks below were on earlier previews. The 0.4.0 changes, including shader preparation
+before the title screen and [ultrawide and 16:10](aspect-ratio.md), still need testing on a Mac.
 
 Contributors tested the preview on Apple M1 Max and M3 Macs: setup from the app and Free Play
 races in vanilla FM4 at a 60 FPS limit, and a run with Vulkan validation that logged no errors.

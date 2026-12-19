@@ -16,7 +16,7 @@ session only.
 ## Presets
 
 GRAPHICS PRESET sets every row below it; changing one of them makes the preset CUSTOM.
-FRAME RATE, FULLSCREEN, RESOLUTION SCALE, UPSCALER and SHARPNESS are not part of a preset.
+FRAME RATE, FULLSCREEN, ASPECT RATIO, RESOLUTION SCALE, UPSCALER and SHARPNESS are not part of a preset.
 
 | Setting | Console | High | Ultra | Experimental |
 |---|:---:|:---:|:---:|:---:|
@@ -43,7 +43,7 @@ FRAME RATE, FULLSCREEN, RESOLUTION SCALE, UPSCALER and SHARPNESS are not part of
 |---|---|
 | FRAME RATE | Frame rate of races, menus and the showroom, 60 fps up to your display's refresh rate (at most 240). Pick a rate your PC holds (see [Benchmarks](performance.md#benchmarks)). Without G-Sync or FreeSync, pick the refresh rate or a whole fraction of it. How it works: [High frame rates](high-frame-rate.md). |
 | FULLSCREEN | In the game only: switches between fullscreen and a window at once; **F11** and **Alt+Enter** do the same while you play. Not saved: the next start follows the launcher's WINDOWED. |
-| ASPECT RATIO | The shape races, replays and the other views that adapt are drawn in. Auto, the default, fills a wider or taller screen: on 21:9 and 32:9 they show more to the sides, on 16:10 more above and below. On 16:10, the start screen and main menu crop the sides of the background to fill the screen. The large 4 scales with it. Career, World Tour, Upgrade Shop and Replay Theater also use the full height on 16:10. World Tour trims the sides of the event poster to keep its proportions. Movies keep their original framing. Menus that only support 16:9 still have black bars. 16:9, 16:10, 21:9 or 32:9 draws the adapted views at that shape with black bars where your screen differs (21:9 on a 16:9 monitor: bars above and below; 16:9 on a 21:9 monitor: bars at the sides), while the 16:9-only menus fill the screen. In a window, a chosen shape gives the window that shape. RESOLUTION SCALE and UPSCALER go by the picture's size, which is smaller than the screen when a shape has bars. Applies at once. |
+| ASPECT RATIO | Auto follows your screen in fullscreen and your window when windowed. Choose 16:9, 16:10, 21:9 or 32:9 to fit that shape inside the screen or start a window of that shape. Applies at once. See [Ultrawide and 16:10](aspect-ratio.md) for black bars, menus and Photo Mode. |
 | VSYNC | Off by default, which suits G-Sync and FreeSync displays. Turn it on if you see tearing. |
 | RESOLUTION SCALE | 1x to 4x of 1280x720 on each axis, up to 5120x2880. |
 | WINDOWED, WINDOW SIZE | In the launcher only, at the top of its GRAPHICS: the game starts in a window of this size, in the shape ASPECT RATIO names (16:9 for Auto), and **Alt+Enter** switches between window and fullscreen while you play. RESOLUTION SCALE and UPSCALER then go by the window instead of your screen: with an upscaler chosen, turning WINDOWED on or picking a smaller size lowers a scale it cannot run at, shown as a change before SAVE. From the next start. More in [Playing in a window](windowed.md). |

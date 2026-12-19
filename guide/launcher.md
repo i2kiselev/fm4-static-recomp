@@ -8,7 +8,8 @@ instead, see the [manual install](manual-install.md).
 ## First setup
 
 On Linux and Steam Deck, start with the [Flatpak instructions](linux.md#installing-the-flatpak).
-The Windows download, Microsoft licence and automatic updates below apply to Windows only.
+On an Apple Silicon Mac, follow the [Mac instructions](macos.md#installing).
+The steps below are for Windows.
 
 1. Download `FM4StaticRecomp-Launcher.zip` from the
    [releases](https://github.com/i2kiselev/fm4-static-recomp/releases) and extract it into a
@@ -63,10 +64,11 @@ repair; car files and saves stay unchanged.
 
 ## Playing in a window
 
-**WINDOWED** and **WINDOW SIZE**, at the top of GRAPHICS, start the game in a window, and
-**Alt+Enter** switches between a window and fullscreen while you play. WINDOW SIZE offers the
-sizes of the shape **ASPECT RATIO** names. Resizing, black bars and upscalers in a window:
-[Playing in a window](windowed.md).
+Leave **ASPECT RATIO** on **Auto** for fullscreen on an
+[ultrawide or 16:10 screen](aspect-ratio.md). For a window, turn on **WINDOWED** in
+**GRAPHICS**. Choose the shape first, then **WINDOW SIZE**. Auto gives you a 16:9 window.
+Click **SAVE**. While playing, **Alt+Enter** switches between a window and fullscreen.
+See [Playing in a window](windowed.md) for resizing and how the size affects upscaling.
 
 ## Profiles and saves
 
@@ -103,7 +105,7 @@ an unknown profile name, when the game does not start, and after a crash (REPORT
 
 ## The `data` folder
 
-Everything lives in `data\` beside the launcher: the extracted disc, the build tools, the
+On Windows everything lives in `data\` beside the launcher, including the extracted disc, the build tools, the
 builds, your saves and settings. Move or back up the folder as a whole, or keep the saves in a
 [folder of your own](saves.md#the-saves-folder).
 
@@ -126,6 +128,9 @@ The launcher checks GitHub for stable releases when it starts and when you click
 **CHECK FOR UPDATES**. Previews are manual downloads. A preview with this updater can
 offer the stable release even when both display the same version number.
 
+**Updating from a Linux preview?** Check [Moving from the old Flatpak](linux.md#moving-from-the-old-flatpak)
+before opening the new launcher. The new Flatpak looks for your saves in a different folder.
+
 1. On Windows, click **UPDATE TO**, then **DOWNLOAD AND RESTART**. For other platforms,
    follow the [Linux and Steam Deck](linux.md#updating) or [Mac](macos.md#updating) instructions.
 2. If the source package changed, the launcher builds the game beside the current build.
@@ -140,6 +145,11 @@ Earlier previews such as `0.4.0-linux-test.3` need this manual update first.
 
 Saves, content and settings are kept. Before a profile first runs a new build, the launcher
 backs up its save in the saves folder under `backups\` (normally `data\backups\`).
+
+## On Linux and Steam Deck
+
+See the [Linux guide](linux.md) for installing the Flatpak, updating a preview, finding
+your game data and setting up the launcher without Flatpak.
 
 ## On a Mac
 

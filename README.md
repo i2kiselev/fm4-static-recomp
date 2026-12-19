@@ -14,7 +14,10 @@ Windows, with experimental Apple Silicon macOS and Linux x86-64 versions, built 
 
 **Mac users:** see the [macOS guide](guide/macos.md) for setup and testing status.
 
-**Linux and Steam Deck** — Download `FM4StaticRecomp.flatpak` from [Releases](https://github.com/i2kiselev/fm4-static-recomp/releases) and follow the [Linux guide](guide/linux.md). Linux x86-64 support is experimental.
+**Linux and Steam Deck** — Download `FM4StaticRecomp.flatpak` from the
+[latest release](https://github.com/i2kiselev/fm4-static-recomp/releases/latest) and follow
+the [Linux guide](guide/linux.md). Already using a preview? Check
+[Moving from the old Flatpak](guide/linux.md#moving-from-the-old-flatpak) first.
 
 The game's PowerPC code is translated ahead of time into C++ by the
 [ShiftGlue SDK](https://github.com/arcanite24/shiftglue-sdk) and compiled for x86-64 on Windows and Linux or ARM64 on macOS. Its GPU
@@ -22,23 +25,22 @@ commands run on ShiftGlue's native Vulkan renderer, written for
 [Pinyon Shift](https://github.com/arcanite24/pinyon-shift) (*Forza Horizon*) and extended
 here for FM4.
 
-## New in 0.3.3: FSR 4, Xbox 360 careers and mouse look
+## New in 0.4.0
 
 > [!TIP]
-> **[FSR 4](guide/upscalers.md#quick-start)** sharpens the picture on AMD Radeon RX 6000 and
-> later graphics cards. A career copied off an Xbox 360 can be
-> **[continued here](guide/saves.md#a-career-from-an-xbox-360)**. In races,
-> **[hold the right mouse button to look around](guide/controls.md#looking-around-with-the-mouse)**
-> your car. Also new: race sound with AI cars no longer drags on older processors, your
-> controller signs in as player 1 when DS4Windows runs or a drum kit is connected, the keyboard
-> settings are easier to find and show your keys everywhere, the race music can play on through
-> crashes, re-saved vinyl groups open again, and
-> [longer Quick Races](guide/gameplay.md#quick-race-laps-experimental) are an experimental
-> setting. Everything else in this version:
-> [release notes](https://github.com/i2kiselev/fm4-static-recomp/releases/latest).
+> **[Race on an ultrawide screen](guide/aspect-ratio.md)** and see more of the track to
+> either side. A 16:10 screen shows more above and below. **[Set up a racing wheel](guide/wheels.md)**
+> in the launcher and adjust the force feedback from the track. There's also an
+> **[experimental Linux version](guide/linux.md)** with a Flatpak for Steam Deck.
 >
-> **[Project Forza Plus 4](guide/project-forza-plus.md)** sets up from the launcher
-> **as a new install of its own**, and the **Rev 1** (1.1) Disc 1 releases work.
+> You can [restart a race with one button](guide/gameplay.md#quick-restart), go straight
+> to the main menu and [speed up the World Tour globe and XP bars](guide/gameplay.md#fast-post-race).
+> The game [uses less CPU time](guide/performance.md#cpu-use-while-waiting-for-the-gpu)
+> waiting for the graphics card, and the Asian 1.0 release of Disc 1 now works.
+> [Full release notes](https://github.com/i2kiselev/fm4-static-recomp/releases/latest).
+
+**[Project Forza Plus 4](guide/project-forza-plus.md)** sets up from the launcher as a new
+install of its own. Both the original and Rev 1 (1.1) discs work.
 
 > [!NOTE]
 > **Experimental release.** The offline game modes play without known blocking problems
@@ -88,15 +90,16 @@ the command line? See the [manual install](guide/manual-install.md).
 | [Project Forza Plus 4](guide/project-forza-plus.md) | Setting up the mod: its own install, career modes, saves, what is left out |
 | [Project Forza Plus 4: how the port runs it](guide/project-forza-plus-internals.md) | The mod's 1.0 code, also on Rev 1 discs, what setup takes and patches, why saves don't mix, the AI's physics steps |
 | [Graphics settings](guide/graphics.md) | The GRAPHICS tab of the in-game PC OPTIONS, presets, what each setting does |
+| [Ultrawide and 16:10](guide/aspect-ratio.md) | Fullscreen and window shapes, black bars, which views change and how to take photos |
 | [Upscalers](guide/upscalers.md) | DLSS, FSR 2, FSR 3, FSR 4 and FSR 1: what to pick, how the port feeds them, known limits |
 | [High frame rates](guide/high-frame-rate.md) | Picking a frame rate, how the game runs at up to 240 fps at real speed, limits |
-| [Gameplay settings](guide/gameplay.md) | The in-game GAMEPLAY tab: Quick Race laps (experimental), fast post-race |
+| [Gameplay settings](guide/gameplay.md) | Start on the main menu, hide online items, mute narration, restart races, change Quick Race laps and speed up World Tour |
 | [Racing wheels](guide/wheels.md) | Setting up a wheel and pedals in the launcher, force feedback for your kind of wheel, the in-game WHEEL tab |
-| [Keyboard and mouse](guide/controls.md) | Key layout for driving and menus, rebinding, looking around with the mouse (the KEYBOARD and MOUSE tabs of PC OPTIONS) |
+| [Keyboard and mouse](guide/controls.md) | Driving and menu keys, rebinding, mouse look and the free camera on Windows |
 | [Launch options](guide/launch-options.md) | Command-line options, languages, `-Compat`, frame generation, setting options, logs and crash reports |
 | [Debug options](DEBUG_OPTIONS.md) | Debug views, A/B switches of rendering fixes and diagnostics |
 | [Testing and benchmarks](guide/performance.md) | What was played, frame rates and VRAM, comparisons with Xenia and hl360-forza4 |
-| [Common problems](guide/troubleshooting.md) | Project Forza Plus 4 next to a vanilla install, crashes from overclocks, stutter, sound on older CPUs, upscalers that stay off, and their fixes |
+| [Common problems](guide/troubleshooting.md) | Setup, missing Flatpak saves, crashes, stutter, sound, upscalers, controllers and wheels |
 | [Reporting issues](guide/reporting-issues.md) | Checklist and template for a bug report |
 
 ## Features
@@ -113,10 +116,11 @@ ShiftGlue SDK (without this project's game hooks and renderer changes):
 | Sun and lights | Correct | Screen-filling glare | Correct |
 | Anti-aliasing | The game's 2x/4x MSAA | The game's MSAA | Showroom and race MSAA 4x, 2x or off each, FXAA, FXAA Extreme, DLAA |
 | Upscaling | - | DLSS, FSR 2 and FSR 3 with Forza Horizon's camera tracking, which does not fit FM4 | **DLSS, FSR 2, FSR 3 and FSR 4** with FM4's own depth, camera cuts and per-object motion ([how](guide/upscalers.md)) |
+| Aspect ratio | 16:9 | 16:9 | [Ultrawide and 16:10](guide/aspect-ratio.md) in races, replays and many menus |
 | Window | - | A launch option | [WINDOWED](guide/windowed.md) in the launcher, **Alt+Enter** while playing |
 | Graphics settings | Fixed | Launch options only | In-game [GRAPHICS page](guide/graphics.md) (**BACK + START** or **F6**) with presets and per-setting switches, saved between sessions |
 | VRAM at 3x | - | About 8 GB | About 2 GB |
-| Input | Controller | XInput gamepad | XInput gamepad and **[keyboard](guide/controls.md)**, with keycap button prompts and keys rebound in the game or the launcher |
+| Input | Controller or wheel | XInput gamepad | XInput gamepad, [keyboard and mouse](guide/controls.md) with rebindable keys and keycap prompts, [racing wheel and pedals](guide/wheels.md) with force feedback |
 | Disc 2 and DLC | From the disc and Marketplace | Not wired up | Installed at launch from folders you name |
 | Mods | - | - | [Project Forza Plus 4](guide/project-forza-plus.md) 1.3, set up from its zip |
 | Frame generation tools | - | Not visible to them | [Opt-in](guide/launch-options.md#frame-generation) for Lossless Scaling and NVIDIA Smooth Motion |
@@ -152,7 +156,7 @@ file with its size and hash.
 - Windows 10 version 2004 (build 19041) or newer, 64-bit. On a Mac or with Linux, see the
   [macOS guide](guide/macos.md) or the [Linux guide](guide/linux.md).
 - A GPU with a current Vulkan driver.
-- An XInput gamepad (an Xbox controller, or another pad through a mapper), or the keyboard.
+- An XInput gamepad, the [keyboard](guide/controls.md) or a [racing wheel](guide/wheels.md).
 - Your own Forza Motorsport 4 Disc 1, as an ISO or a Games on Demand (GOD) copy. Disc 2 and
   DLC are optional; so is Project Forza Plus 4 1.3's zip, for an install of the mod.
 - An internet connection for the first setup. No administrator permission and no Visual
@@ -177,10 +181,8 @@ Known problems are tracked as
 
 1. **Upscaler polish**: the remaining shimmer (see
    [Known limitations](guide/upscalers.md#known-limitations)).
-2. **Racing wheels**, starting with MOZA wheels.
-3. **Linux**: a native build of the game and the launcher.
-4. **Other disc releases**, such as the Essentials Edition.
-5. More tests on niche or legacy hardware.
+2. **Other disc releases**, such as the Essentials Edition.
+3. More tests on niche or legacy hardware.
 
 ## Repository layout
 
