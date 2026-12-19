@@ -255,7 +255,7 @@ std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
 std::atomic<bool> g_replay_theater{false};
-enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kWorldTourStart, kRaceInfo, kRaceLoading, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
+enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kWorldTourStart, kRaceInfo, kRaceLoading, kFreePlayLoading, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
 std::atomic<CareerPage> g_career_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
@@ -1406,6 +1406,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (flow == 15 && table == fm4_guest::kQuickUpgradeVtable) navigation_page = CareerPage::kWorkshopPicker;
     if (flow == 17 && table == fm4_guest::kRegisterCarVtable && base[candidate + 0x4C]) register_car = candidate;
     if ((flow == 16 || flow == 17) && table == fm4_guest::kLoadingCareerVtable) navigation_page = CareerPage::kRaceLoading;
+    if (flow == 5 && table == fm4_guest::kLoadingFreeplayVtable) navigation_page = CareerPage::kFreePlayLoading;
     if (flow == 17 && table == fm4_guest::kWorldTourVtable && base[candidate + 0x4C]) navigation_page = CareerPage::kWorldTour;
     if (flow == 17 && table == fm4_guest::kWorldTourStartPopupVtable && base[candidate + 0x4C]) {
       navigation_page = CareerPage::kWorldTourStart;
@@ -3415,7 +3416,14 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
-  if (!vertical && career == CareerPage::kRaceLoading && quad &&
+  if (!vertical && career == CareerPage::kFreePlayLoading && ((depth == 5 && kind == 1) || (depth == 6 && quad))) {
+    const uint32_t record = LoadGuestWord(base, node + 4);
+    if (const auto map = fm4_static_recomp::FreePlayLoadingMap(depth, record ? LoadGuestWord(base, record) : 0, scale)) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
+    }
+  }
+  if (!vertical && (career == CareerPage::kRaceLoading || career == CareerPage::kFreePlayLoading) && quad &&
       UiElementTexturePath(base, LoadGuestWord(base, node)) == R"(game:\media\ui\textures\ui4\dynamicloading\dynload_background_5.xds)") {
     const fm4_static_recomp::XMap cover{scale, 0};
     own = parent.map.Inverted().Then(cover);

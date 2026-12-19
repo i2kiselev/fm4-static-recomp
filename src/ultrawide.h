@@ -953,6 +953,15 @@ inline bool IsAutovistaTile(const UiBox& box) {
          box.x.hi - box.x.lo <= 221.0f;
 }
 
+inline std::optional<XMap> FreePlayLoadingMap(uint32_t depth, uint32_t id, float scale) {
+  // The card's title and map animate separately, but must stay on the same canvas.
+  if (depth == 5 && id == 0x94DB9A1C) return XMap{};
+  if (depth == 5 && id == 0xBBACA805) return UiPlacementMap(UiPlacement::kRight, {}, scale);
+  // Use the fully extended line so its moving end never changes the placement decision.
+  if (depth == 6 && id == 0xF366E32C) return UiPlacementMap(UiPlacement::kStretch, {-723, 574}, scale);
+  return {};
+}
+
 inline std::optional<XMap> PickerPreviewMap(uint32_t depth, uint32_t id, float x, float scale) {
   // The title loses its measured bounds for one tick when the selection changes.
   // The grid reuses the ribbon group at x = -525, away from the carousel's left edge.

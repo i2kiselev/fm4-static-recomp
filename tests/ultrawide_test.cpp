@@ -12,6 +12,25 @@
 #include "ui/brand_assets.h"
 #include "ui/saved_item_mask.h"
 
+TEST_CASE("Free Play loading keeps the card together while the footer grows", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    const auto card = FreePlayLoadingMap(5, 0x94DB9A1C, scale);
+    const auto footer = FreePlayLoadingMap(5, 0xBBACA805, scale);
+    const auto line = FreePlayLoadingMap(6, 0xF366E32C, scale);
+    REQUIRE(card);
+    REQUIRE(footer);
+    REQUIRE(line);
+    CHECK(card->identity());
+    const float extra = 640 * (scale - 1);
+    CHECK((*footer)(555) == 555 + extra);
+    CHECK((*line)(574) == Catch::Approx((*footer)(574)));
+    CHECK((*line)(-723) == Catch::Approx(-723 - extra));
+    CHECK((*line)(-74.5f) == Catch::Approx(-74.5f));
+    CHECK_FALSE(FreePlayLoadingMap(5, 0xF366E32C, scale));
+  }
+}
+
 TEST_CASE("Picker preview titles, help and disc ribbons follow their edges immediately", "[ultrawide][picker]") {
   using namespace fm4_static_recomp;
   for (const float scale : {1.3125f, 2.f}) {
