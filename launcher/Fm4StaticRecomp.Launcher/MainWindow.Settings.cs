@@ -24,6 +24,7 @@ public partial class MainWindow
     private const string Custom = "CUSTOM";
 
     private GraphicsSettings? _graphics;
+    private bool _settingsLoaded, _settingsSaveFailed;
     private string? _graphicsProblem;
     private bool _skipIntro, _skipTitleScreen, _audioPopFix = true, _audioCompatibility, _keepMusicOnCrash, _lightMusicFilter, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _diagnostic30Fps, _windowed;
     private (int Width, int Height) _windowSize = WindowSizes.Default;
@@ -88,6 +89,7 @@ public partial class MainWindow
         _commandLineOptions = settings.CommandLineOptions;
         (_savesFolder, _savesNote) = (settings.SavesFolder, null);
         (_pfp4Mode, _pfp4HarderAi) = (host.Setup.Pfp4Mode ?? DefaultMode, host.Setup.Pfp4HarderAi);
+        _settingsLoaded = true;
         BuildSettingsPanel("");
     }
 
@@ -108,7 +110,7 @@ public partial class MainWindow
             MinWidth = 120, HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), Classes = { "quiet" },
         };
         AutomationProperties.SetName(_saveSettingsButton, "SAVE");
-        _saveSettingsButton.Click += (_, _) => SaveSettings();
+        _saveSettingsButton.Click += async (_, _) => await SaveSettingsAsync();
         var actions = new WrapPanel { Children = { _saveSettingsButton } };
         _restoreSettingsButton = null;
         if (graphicsPage)
@@ -156,9 +158,9 @@ public partial class MainWindow
 
     private bool SettingsUnsaved()
     {
-        if (_host is not { } host) return false;
+        if (!_settingsLoaded || _host is not { } host) return false;
         var settings = host.Settings;
-        return _graphics?.Changed == true
+        return _settingsSaveFailed || _graphics?.Changed == true
                || (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language, _commandLineOptions.Trim())
                != (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs,
                    settings.Language, settings.CommandLineOptions)
@@ -572,9 +574,9 @@ public partial class MainWindow
     private static TextBlock Help(string text, Thickness? margin = null) =>
         new() { Text = text, Classes = { "help" }, TextWrapping = TextWrapping.Wrap, Margin = margin ?? default };
 
-    private async void SaveSettings()
+    private async Task<bool> SaveSettingsAsync()
     {
-        if (_host is not { GameRunning: false } host || _busy) return;
+        if (_host is not { GameRunning: false } host || _busy) return false;
         try
         {
             string? leftover = null;
@@ -618,14 +620,20 @@ public partial class MainWindow
             settings.VibrationStrength = _vibrationStrength;
             settings.CommandLineOptions = _commandLineOptions.Trim();
             settings.Save();
+            _settingsSaveFailed = false;
             if (_settingsStatus is not null) _settingsStatus.Text = leftover ?? "Saved. Applies at the next start.";
             RefreshUnsavedMark();
             UpdateSummary();
             AppendLog("Settings saved.");
+            return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            // LauncherSettings may already contain the new values even if writing them failed.
+            _settingsSaveFailed = true;
             if (_settingsStatus is not null) _settingsStatus.Text = $"Not saved: {error.Message}";
+            RefreshUnsavedMark();
+            return false;
         }
     }
 

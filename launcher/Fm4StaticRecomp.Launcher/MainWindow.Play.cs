@@ -26,8 +26,9 @@ public partial class MainWindow
 
     private async Task PlayAsync(Profile? chosen = null)
     {
-        if (_host is not { } host || (chosen ?? SelectedProfile) is not { } profile) return;
-        if (!await AcceptModeAsync(host, profile)) return;
+        if (_host is not { } host || !await ConfirmPendingSettingsAsync()) return;
+        if ((chosen ?? SelectedProfile) is not { } profile || !await AcceptModeAsync(host, profile)) return;
+        _settingsLoaded = false;
         StatusText.Text = "";
         ShowMode(Mode.Playing);
         var session = new GameSession(host);
@@ -63,6 +64,33 @@ public partial class MainWindow
         }
         OpenSkippedWindow();
         await OfferCrashReportAsync(session, exitCode);
+    }
+
+    private async Task<bool> ConfirmPendingSettingsAsync()
+    {
+        if (_wheelGuide is not null)
+        {
+            await Dialog.AskAsync(this, "WHEEL SET-UP", "Finish wheel set-up or press CANCEL on the WHEEL page before playing.", "OK");
+            return false;
+        }
+
+        var pending = new List<string>();
+        if (SettingsUnsaved()) pending.Add("GRAPHICS / SETTINGS");
+        if (_controls?.Changed == true) pending.Add("CONTROLS");
+        if (_wheel?.Changed == true) pending.Add("WHEEL");
+        if (pending.Count == 0) return true;
+        if (await Dialog.AskAsync(this, "UNSAVED CHANGES",
+                $"Save changes in {string.Join(", ", pending)} before starting the game?", "SAVE AND PLAY", "CANCEL") != "SAVE AND PLAY")
+            return false;
+
+        if (_wheel?.Changed == true && !SaveWheel())
+            await Dialog.AskAsync(this, "WHEEL", _wheelStatus?.Text ?? "Could not save wheel settings.", "OK");
+        else if (_controls?.Changed == true && !SaveControls())
+            await Dialog.AskAsync(this, "CONTROLS", _controlsStatus?.Text ?? "Could not save controls.", "OK");
+        else if (SettingsUnsaved() && !await SaveSettingsAsync())
+            await Dialog.AskAsync(this, "SETTINGS", _settingsStatus?.Text ?? "Could not save settings.", "OK");
+        else return true;
+        return false;
     }
 
     // A Project Forza Plus 4 career started under another mode: warned once per change. A profile

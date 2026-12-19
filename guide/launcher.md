@@ -48,6 +48,10 @@ The Windows download, Microsoft licence and automatic updates below apply to Win
 | **CONTROLS** | The keyboard's keys and how fast steering and pedals ramp: [Rebinding keys](controls.md#rebinding-keys). Its **MOUSE** tab turns [looking around with the mouse](controls.md#looking-around-with-the-mouse) on or off and sets its speed. Has its own **SAVE**. |
 | **WHEEL** | A racing wheel and its pedals: the guided set-up, the buttons and the force feedback. See [Racing wheels](wheels.md). Has its own **SAVE**. |
 
+If you click **PLAY** with unsaved edits, the launcher lists the affected pages. Choose
+**SAVE AND PLAY** to save those changes and start the game, or **CANCEL** to keep editing.
+Finish or cancel guided wheel setup before playing.
+
 **START ON THE MAIN MENU** shares its saved choice with PC OPTIONS → GAMEPLAY. SAVE applies
 it to the next start, and a change saved in the game appears in the launcher after exit.
 Your existing launcher choice is kept when you update. An explicit title-screen option in

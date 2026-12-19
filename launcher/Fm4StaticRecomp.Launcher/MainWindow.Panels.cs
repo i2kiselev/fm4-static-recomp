@@ -55,7 +55,7 @@ public partial class MainWindow
         }
         else if (panel == Panel.Controls) LoadControlsPanel();
         else if (panel == Panel.Wheel) LoadWheelPanel();
-        else if (fromSettings) BuildSettingsPanel(_settingsStatus?.Text ?? "");
+        else if (fromSettings || SettingsUnsaved()) BuildSettingsPanel(_settingsStatus?.Text ?? "");
         else LoadSettingsPanel();
     }
 

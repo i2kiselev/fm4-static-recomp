@@ -228,6 +228,7 @@ public partial class MainWindow
             MinWidth = 120, HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), Classes = { "quiet" },
         };
         AutomationProperties.SetName(save, "SAVE");
+        save.IsEnabled = _wheelGuide is null;
         save.Click += (_, _) => SaveWheel();
         var resetAll = new Button { Content = "RESET ALL", Classes = { "quiet" }, IsEnabled = _wheelGuide is null };
         resetAll.Click += (_, _) => ResetWheelTab();
@@ -686,16 +687,16 @@ public partial class MainWindow
         BuildWheelPanel($"Set to {_wheelCaught}.");
     }
 
-    private void SaveWheel()
+    private bool SaveWheel()
     {
-        if (_wheel is null) return;
+        if (_wheel is null || _wheelGuide is not null) return false;
         string status;
         try
         {
             if (_wheel.Save() is { } problem)
             {
                 if (_wheelStatus is not null) _wheelStatus.Text = $"Not saved. {problem}";
-                return;
+                return false;
             }
             status = "Saved. Applies at the next start.";
             AppendLog("Wheel settings saved.");
@@ -705,6 +706,7 @@ public partial class MainWindow
             status = $"Not saved: {error.Message}";
         }
         BuildWheelPanel(status);
+        return !_wheel.Changed;
     }
 
     private void ResetWheelTab()
