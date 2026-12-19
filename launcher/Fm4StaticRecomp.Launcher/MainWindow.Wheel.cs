@@ -29,6 +29,8 @@ public partial class MainWindow
     private string? _wheelProblem, _probeEnded, _wheelCaught, _pendingWheelType;
     private WheelTab _wheelTab = WheelTab.Setup;
     private WheelProbe? _probe;
+    private Task _probeShutdown = Task.CompletedTask;
+    private bool _retryProbeStart;
     private bool _probeReady, _wheelExpertOpen, _wheelGameWasRunning;
     private readonly List<ProbeDevice> _wheelDevices = [];
     private readonly Dictionary<uint, ProbeState> _wheelStates = [];
@@ -76,11 +78,8 @@ public partial class MainWindow
         StopWheelProbe();
     }
 
-    private (bool SetupEditable, bool FfbEditable, string? Message) WheelState()
-    {
-        var state = WheelScreenState.For(_host?.GameRunning == true, _host?.Settings.ActiveVersion is not null, _probeEnded is not null);
-        return _probeEnded is { } reason && state.Message == WheelProbe.UpdateMessage ? state with { Message = reason } : state;
-    }
+    private (bool SetupEditable, bool FfbEditable, string? Message) WheelState() =>
+        WheelScreenState.For(_host?.GameRunning == true, _host?.Settings.ActiveVersion is not null, _probeEnded);
 
     private void UpdateWheelActions()
     {
@@ -100,8 +99,9 @@ public partial class MainWindow
         WheelBody.IsEnabled = !_busy;
     }
 
-    private void SyncWheelProbe()
+    private async void SyncWheelProbe()
     {
+        await _probeShutdown;
         var wanted = _panel == Panel.Wheel && _wheel is not null && _wheelTab != WheelTab.Ffb && WheelState().SetupEditable;
         if (!wanted)
         {
@@ -143,12 +143,17 @@ public partial class MainWindow
         {
             if (_probe != probe) return;
             _probeReady = true;
+            _retryProbeStart = true;
             BuildWheelPanel(_wheelStatus?.Text ?? "");
         });
         probe.Ended += reason => Dispatcher.UIThread.Post(() =>
         {
             if (_probe != probe) return;
-            _probeEnded = reason;
+            AppendLog(reason);
+            // Only retry a failed start if this launcher has already seen a working reader.
+            var retry = !_probeReady && _retryProbeStart;
+            _retryProbeStart = false;
+            _probeEnded = retry ? null : reason;
             CancelWheelGuide();
             EndWheelCapture();
             StopWheelProbe();
@@ -163,7 +168,7 @@ public partial class MainWindow
         if (_probe is not { } probe) return;
         _probe = null;
         _probeReady = false;
-        Task.Run(probe.Dispose);
+        _probeShutdown = Task.Run(probe.Dispose);
     }
 
     private void BuildWheelPanel(string status)
@@ -255,7 +260,20 @@ public partial class MainWindow
         if (_wheelTab == WheelTab.Ffb) AddWheelFfbRows(wheel, state.FfbEditable);
         else
         {
-            if (state.Message is { } message) WheelBody.Children.Add(new TextBlock { Text = message, Foreground = Brush("AccentBrush"), TextWrapping = TextWrapping.Wrap });
+            if (state.Message is { } message)
+            {
+                WheelBody.Children.Add(new TextBlock { Text = message, Foreground = Brush("AccentBrush"), TextWrapping = TextWrapping.Wrap });
+                if (_probeEnded is not null && state.FfbEditable)
+                {
+                    var retry = new Button { Content = "RETRY", Classes = { "quiet" } };
+                    retry.Click += (_, _) =>
+                    {
+                        _probeEnded = null;
+                        BuildWheelPanel("");
+                    };
+                    WheelBody.Children.Add(retry);
+                }
+            }
             else AddWheelDeviceNote();
             var rows = new StackPanel { Spacing = 10, IsEnabled = state.SetupEditable };
             if (_wheelTab == WheelTab.Setup) AddWheelSetupRows(wheel, rows);

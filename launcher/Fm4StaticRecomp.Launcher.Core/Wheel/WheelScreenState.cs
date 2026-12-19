@@ -8,11 +8,11 @@ public static class WheelScreenState
 {
     public const string BuildFirst = "Build the game first.", CloseGame = "Close the game to change the wheel set-up.";
 
-    public static (bool SetupEditable, bool FfbEditable, string? Message) For(bool gameRunning, bool gameBuilt, bool probeEnded)
+    public static (bool SetupEditable, bool FfbEditable, string? Message) For(bool gameRunning, bool gameBuilt, string? probeError)
     {
         if (!gameBuilt) return (false, false, BuildFirst);
         if (gameRunning) return (false, true, CloseGame);
-        if (probeEnded) return (false, true, WheelProbe.UpdateMessage);
+        if (probeError is not null) return (false, true, probeError);
         return (true, true, null);
     }
 }

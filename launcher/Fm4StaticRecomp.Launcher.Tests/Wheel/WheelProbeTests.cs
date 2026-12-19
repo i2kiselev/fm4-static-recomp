@@ -46,13 +46,23 @@ public class WheelProbeTests
     }
 
     [Fact]
-    public async Task An_older_game_that_exits_at_once_asks_for_an_update()
+    public void A_reader_that_cannot_start_reports_the_launch_failure()
+    {
+        using var probe = new WheelProbe(() => throw new IOException("Access denied"));
+        string? failure = null;
+        probe.Ended += reason => failure = reason;
+        probe.Start();
+        Assert.Contains("Access denied", failure);
+    }
+
+    [Fact]
+    public async Task A_reader_that_exits_before_ready_reports_early_exit()
     {
         using var probe = new WheelProbe(() => Shell("echo unknown option"));
         var ended = new TaskCompletionSource<string?>();
         probe.Ended += reason => ended.TrySetResult(reason);
         probe.Start();
-        Assert.Equal(WheelProbe.UpdateMessage, await ended.Task.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Contains("before it was ready", await ended.Task.WaitAsync(TimeSpan.FromSeconds(3)));
     }
 
     [Fact]
@@ -63,7 +73,7 @@ public class WheelProbeTests
         var ended = new TaskCompletionSource<string?>();
         probe.Ended += reason => ended.TrySetResult(reason);
         probe.Start();
-        Assert.Equal(WheelProbe.UpdateMessage, await ended.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Contains("timed out", await ended.Task.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     [Fact]

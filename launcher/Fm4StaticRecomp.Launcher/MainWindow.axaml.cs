@@ -568,6 +568,7 @@ public partial class MainWindow : Window
             Close();
             return;
         }
+        _panel = Panel.None;
         StopWheelProbe();
         lock (_sessionLogGate)
         {

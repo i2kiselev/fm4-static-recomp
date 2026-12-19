@@ -23,9 +23,6 @@ public sealed record ProbeReady;
 // devices, streamed as JSON lines (the SDK's joystick_probe.cpp). Events come on a worker thread.
 public sealed class WheelProbe(Func<Process?> start, TimeSpan? readyTimeout = null) : IDisposable
 {
-    public const string UpdateMessage = "Update the game to set up a wheel.";
-    public const string StoppedMessage = "The wheel reader stopped. Open WHEEL again.";
-
     private Process? _process;
     private Timer? _readyTimer;
     private volatile bool _ready, _disposed;
@@ -35,7 +32,7 @@ public sealed class WheelProbe(Func<Process?> start, TimeSpan? readyTimeout = nu
     public event Action<uint>? DeviceRemoved;
     public event Action<ProbeState>? StateChanged;
     public event Action? Ready;
-    public event Action<string?>? Ended;
+    public event Action<string>? Ended;
 
     public static ProcessStartInfo StartInfo(string executable, IEnumerable<string> arguments)
     {
@@ -59,18 +56,19 @@ public sealed class WheelProbe(Func<Process?> start, TimeSpan? readyTimeout = nu
         }
         catch (Exception error) when (error is Win32Exception or IOException or InvalidOperationException)
         {
-            _process = null;
+            End($"The wheel reader could not start. {error.Message}");
+            return;
         }
         if (_process is null)
         {
-            End(UpdateMessage);
+            End("The wheel reader could not start.");
             return;
         }
         // A game too old for the probe mode may start the game itself instead of quitting.
         _readyTimer = new Timer(_ =>
         {
             if (_ready || _disposed) return;
-            End(UpdateMessage);
+            End("The wheel reader timed out during startup.");
             Kill();
         }, null, readyTimeout ?? TimeSpan.FromSeconds(10), Timeout.InfiniteTimeSpan);
         var process = _process;
@@ -119,7 +117,7 @@ public sealed class WheelProbe(Func<Process?> start, TimeSpan? readyTimeout = nu
             }
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
-        if (!_disposed) End(_ready ? StoppedMessage : UpdateMessage);
+        if (!_disposed) End(_ready ? "The wheel reader stopped." : "The wheel reader closed before it was ready.");
     }
 
     private void End(string reason)

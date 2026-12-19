@@ -38,8 +38,9 @@ If something does nothing in the game, close the game, open **WHEEL** again and 
 that row (on **SETUP** for the wheel and pedals, on **BUTTONS** for the buttons), or **RUN SETUP
 AGAIN** to do every step again. Click **SAVE** after.
 
-If **WHEEL** says **Update the game to set up a wheel.**, click **CHECK FOR UPDATES** at the
-bottom of the launcher.
+If the wheel reader stops, click **RETRY** above the bindings. The launcher keeps completed
+bindings. If the reader still cannot start, click **CHECK FOR UPDATES** at the bottom of the
+launcher.
 
 ## Adjust the force feedback in the game
 

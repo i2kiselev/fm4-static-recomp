@@ -34,6 +34,7 @@ public partial class MainWindow
         int exitCode;
         try
         {
+            await _probeShutdown;
             // A profile imported or moved in since the start is repaired before it plays.
             foreach (var line in await Task.Run(host.Profiles.RepairXeniaImports)) AppendLog(line);
             profile = host.Profiles.Get(profile.Id);
