@@ -21,7 +21,9 @@ the wheel's Linux driver, and no wheel has been tested there yet
    - press the clutch, or click **SKIP** if you have none;
    - pull the handbrake, or click **SKIP** if you have none;
    - press the paddle or button you want for shifting up, then for shifting down;
-   - press the button you want for pausing, then for selecting in menus, then for going back.
+   - press the button you want for pausing, then for selecting in menus, then for going back;
+   - press up, down, left and right on the D-pad as prompted. You can use separate buttons
+     instead. **SKIP** leaves that direction unbound.
 5. When it says **Set-up done**, click **SAVE**.
 6. Check it on the **SETUP** tab: the bars move when you turn the wheel and press each pedal.
    If a bar moves backwards, tick **invert** beside **SET** on that row. Steering, throttle,
@@ -72,7 +74,11 @@ and **PLAY**. It starts off by default. Changing the wheel type keeps your force
 
 - The wheel has no force in menus and in the pause menu; the forces come back on the track.
 - If the forces stop in the middle of a race, unplug the wheel and plug it in again.
-- An H-shifter: on **BUTTONS**, click **SET ALL** beside **H-shifter gates** and put the shifter
-  in each gear it asks for (**SKIP** a gear yours does not have).
+- To change the D-pad, open **BUTTONS**, click **SET** beside each direction and press the
+  button or direction you want. Check that the binding lights up when pressed, then click **SAVE**.
+- If you have an H-shifter, start in neutral. On **BUTTONS**, click **SET** beside **Gear 1**
+  and shift into first. Return to neutral and repeat for each gear you have, including reverse.
+  **CANCEL** stops listening, **✕** clears one binding and **SAVE** keeps the changes.
+  **RESET ALL** restores the defaults for the entire tab. Skip the H-shifter rows for paddles.
 - Shifters and separate pedal sets are set up the same way, but have not been tested by us yet.
   If yours does not work, [report it](reporting-issues.md).

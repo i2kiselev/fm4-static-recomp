@@ -21,6 +21,10 @@ public static class WheelActions
         new("look_back", "Look back", "Y"),
         new("start", "Pause", "START"),
         new("back", "Back", "BACK"),
+        new("dpad_up", "D-pad up", "UP"),
+        new("dpad_down", "D-pad down", "DOWN"),
+        new("dpad_left", "D-pad left", "LEFT"),
+        new("dpad_right", "D-pad right", "RIGHT"),
         .. Enumerable.Range(1, 7).Select(n => new WheelAction($"gear{n}", $"Gear {n}", $"GEAR{n}")),
         new("reverse", "Reverse", "REVERSE"),
     ];

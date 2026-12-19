@@ -13,6 +13,27 @@ public class WheelSettingsTests
     private static string Saved(TempDir temp) => File.ReadAllText(temp.File("wheel.toml"));
 
     [Fact]
+    public void Rebinding_directions_and_gates_preserves_unrelated_inputs_on_disk()
+    {
+        using var temp = new TempDir();
+        var settings = Open(temp, "wheel_buttons = \"UP=h0.up,DOWN=h0.down,LEFT=h0.left,RIGHT=h0.right,RB=13,14,GEAR1=5\"\n");
+        settings.SetButton("dpad_up", "346e:0004|20");
+        settings.SetButton("dpad_down", "346e:0004|21");
+        settings.SetButton("dpad_left", null);
+        settings.SetButton("dpad_right", "abcd:1234|h1.right");
+        settings.SetButton("gear1", null);
+        settings.SetButton("gear2", "abcd:0001|2");
+        settings.SetButton("reverse", "abcd:0001|8");
+        Assert.Null(settings.Save());
+        Assert.Equal("wheel_buttons = \"UP=346e:0004|20,DOWN=346e:0004|21,RIGHT=abcd:1234|h1.right,RB=13,14,GEAR2=abcd:0001|2,REVERSE=abcd:0001|8\"\n", Saved(temp));
+        var reloaded = Open(temp);
+        Assert.Null(reloaded.Button("dpad_left"));
+        Assert.Equal("346e:0004|20", reloaded.Button("dpad_up"));
+        Assert.Equal("abcd:0001|2", reloaded.Button("gear2"));
+        Assert.Equal("abcd:0001|8", reloaded.Button("reverse"));
+    }
+
+    [Fact]
     public void Changes_one_button_and_keeps_the_others()
     {
         using var temp = new TempDir();

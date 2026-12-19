@@ -4,7 +4,7 @@ using Fm4StaticRecomp.Launcher.Core.Settings;
 
 namespace Fm4StaticRecomp.Launcher.Core.Wheel;
 
-public enum WheelGuideStep { TurnLeft, Throttle, Brake, Clutch, Handbrake, ShiftUp, ShiftDown, Pause, MenuSelect, MenuBack }
+public enum WheelGuideStep { TurnLeft, Throttle, Brake, Clutch, Handbrake, ShiftUp, ShiftDown, Pause, MenuSelect, MenuBack, DpadUp, DpadDown, DpadLeft, DpadRight }
 
 // The first-time set-up: one input per step, written into the settings as it is accepted.
 public sealed class WheelGuide(WheelSettings settings)
@@ -21,6 +21,10 @@ public sealed class WheelGuide(WheelSettings settings)
         [WheelGuideStep.Pause] = "Press the button you want for pausing the game.",
         [WheelGuideStep.MenuSelect] = "Press the button you want for selecting in menus.",
         [WheelGuideStep.MenuBack] = "Press the button you want for going back in menus.",
+        [WheelGuideStep.DpadUp] = "Press D-pad up, or press SKIP to leave it unbound.",
+        [WheelGuideStep.DpadDown] = "Press D-pad down, or press SKIP to leave it unbound.",
+        [WheelGuideStep.DpadLeft] = "Press D-pad left, or press SKIP to leave it unbound.",
+        [WheelGuideStep.DpadRight] = "Press D-pad right, or press SKIP to leave it unbound.",
     };
 
     // Pad A selects in menus and is the clutch action's button; pad B goes back and is the handbrake's.
@@ -31,6 +35,10 @@ public sealed class WheelGuide(WheelSettings settings)
         [WheelGuideStep.Pause] = "start",
         [WheelGuideStep.MenuSelect] = "clutch",
         [WheelGuideStep.MenuBack] = "handbrake",
+        [WheelGuideStep.DpadUp] = "dpad_up",
+        [WheelGuideStep.DpadDown] = "dpad_down",
+        [WheelGuideStep.DpadLeft] = "dpad_left",
+        [WheelGuideStep.DpadRight] = "dpad_right",
     };
 
     private readonly List<(uint, int)> _takenAxes = [];
@@ -39,7 +47,7 @@ public sealed class WheelGuide(WheelSettings settings)
     public WheelGuideStep? Current { get; private set; } = WheelGuideStep.TurnLeft;
     public bool Done => Current is null;
     public string? Prompt => Current is { } step ? Prompts[step] : null;
-    public bool CanSkip => Current is WheelGuideStep.Clutch or WheelGuideStep.Handbrake;
+    public bool CanSkip => Current is WheelGuideStep.Clutch or WheelGuideStep.Handbrake or >= WheelGuideStep.DpadUp;
 
     public WheelCapture NewCapture() => Current switch
     {
@@ -88,8 +96,13 @@ public sealed class WheelGuide(WheelSettings settings)
     public void Skip()
     {
         if (!CanSkip) throw new InvalidOperationException($"{Current} cannot be skipped.");
-        settings.SetAxis(Current == WheelGuideStep.Clutch ? WheelAxis.Clutch : WheelAxis.Handbrake, null);
-        if (Current == WheelGuideStep.Handbrake) settings.SetButton("handbrake", null);
+        if (Current is >= WheelGuideStep.DpadUp)
+            settings.SetButton(ButtonActions[Current.Value], null);
+        else
+        {
+            settings.SetAxis(Current == WheelGuideStep.Clutch ? WheelAxis.Clutch : WheelAxis.Handbrake, null);
+            if (Current == WheelGuideStep.Handbrake) settings.SetButton("handbrake", null);
+        }
         Advance();
     }
 
@@ -106,10 +119,10 @@ public sealed class WheelGuide(WheelSettings settings)
     // Menu select and back are asked only when no earlier step of this run gave pad A or B a button.
     private void Advance()
     {
-        var next = Current is { } step && step < WheelGuideStep.MenuBack ? step + 1 : (WheelGuideStep?)null;
+        var next = Current is { } step && step < WheelGuideStep.DpadRight ? step + 1 : (WheelGuideStep?)null;
         while (next is { } candidate && ButtonActions.TryGetValue(candidate, out var action)
                && candidate is WheelGuideStep.MenuSelect or WheelGuideStep.MenuBack && _setActions.Contains(action))
-            next = candidate < WheelGuideStep.MenuBack ? candidate + 1 : null;
+            next = candidate + 1;
         Current = next;
     }
 }

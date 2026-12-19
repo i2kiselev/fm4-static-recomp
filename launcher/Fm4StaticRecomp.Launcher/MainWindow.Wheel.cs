@@ -36,7 +36,6 @@ public partial class MainWindow
     private WheelTarget? _wheelTarget;
     private WheelGuide? _wheelGuide;
     private WheelSettings.Edits? _wheelGuideMark;
-    private Queue<WheelAction>? _wheelGates;
     // Redrawn on every probe state (bars) and every value change (texts, the unsaved mark).
     private readonly List<Action> _wheelLive = [], _wheelRefresh = [];
     private TextBlock? _wheelStatus;
@@ -394,13 +393,21 @@ public partial class MainWindow
     {
         rows.Children.Add(Help("The small button names (A, RB, …) are the game's default wheel layout. "
                                + "If you chose another wheel layout in the game's options, an action may be on a different button."));
-        foreach (var action in WheelActions.All.Where(a => !a.IsGate))
+        foreach (var action in WheelActions.All)
         {
-            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = action.Label } } };
-            labels.Children.Add(new TextBlock
+            if (action.Id == "dpad_up")
+                rows.Children.Add(Help("Click SET, then press a direction or button. Check that the binding lights up when you press it."));
+            if (action.Id == "gear1")
             {
-                Text = action.Pad + (action.MenuMeaning is { } menu ? $"   menu: {menu}" : ""), Classes = { "help" },
-            });
+                rows.Children.Add(new TextBlock { Text = "H-SHIFTER (OPTIONAL)", Classes = { "header" } });
+                rows.Children.Add(Help("Skip these rows if you use paddles. Start in neutral, click SET beside a gear, then shift into it. Return to neutral before setting the next gear."));
+            }
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = action.Label } } };
+            if (!action.IsGate)
+                labels.Children.Add(new TextBlock
+                {
+                    Text = action.Pad + (action.MenuMeaning is { } menu ? $"   menu: {menu}" : ""), Classes = { "help" },
+                });
             var right = new List<Control> { SetButton(new WheelTarget(null, action.Id), action.Label) };
             if (wheel.Button(action.Id) is not null)
             {
@@ -415,65 +422,6 @@ public partial class MainWindow
             }
             rows.Children.Add(WheelLine(labels, ButtonView(wheel, action.Id), right.ToArray()));
         }
-        rows.Children.Add(WheelLine("D-pad", new TextBlock
-        {
-            Text = "hat 0 (found automatically)", Foreground = Brush("ValueBrush"), VerticalAlignment = VerticalAlignment.Center,
-        }));
-
-        var gates = WheelActions.All.Where(a => a.IsGate).ToList();
-        var setGates = gates.Count(g => wheel.Button(g.Id) is not null);
-        var setAll = new Button { Content = "SET ALL", Classes = { "quiet" }, Margin = new Thickness(0, 0, 4, 4) };
-        AutomationProperties.SetName(setAll, "Set all H-shifter gates");
-        setAll.Click += (_, _) =>
-        {
-            _wheelGates = new Queue<WheelAction>(gates);
-            NextWheelGate();
-        };
-        var gateRight = new List<Control> { setAll };
-        if (setGates > 0)
-        {
-            var clear = ClearButton("Clear the H-shifter gates");
-            clear.Click += (_, _) =>
-            {
-                EndWheelCapture();
-                foreach (var gate in gates) wheel.SetButton(gate.Id, null);
-                BuildWheelPanel("");
-            };
-            gateRight.Add(clear);
-        }
-        if (_wheelGates is not null)
-        {
-            var skip = new Button { Content = "SKIP", Classes = { "quiet" }, Margin = new Thickness(0, 0, 4, 4) };
-            skip.Click += (_, _) =>
-            {
-                if (_wheelTarget?.Action is { } gate) wheel.SetButton(gate, null);
-                NextWheelGate();
-            };
-            gateRight.Add(skip);
-        }
-        rows.Children.Add(WheelLine(new StackPanel
-        {
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = { new TextBlock { Text = "H-shifter gates" }, new TextBlock { Text = "1–7, R (if you have one)", Classes = { "help" } } },
-        }, new TextBlock
-        {
-            Text = setGates == 0 ? "— not set" : $"{setGates} of {gates.Count} set", Foreground = Brush("ValueBrush"),
-            VerticalAlignment = VerticalAlignment.Center,
-        }, gateRight.ToArray()));
-    }
-
-    private void NextWheelGate()
-    {
-        if (_wheelGates is not { Count: > 0 } gates)
-        {
-            _wheelGates = null;
-            EndWheelCapture();
-            BuildWheelPanel("H-shifter gates set. SAVE keeps them.");
-            return;
-        }
-        var gate = gates.Dequeue();
-        StartWheelCapture(new WheelTarget(null, gate.Id),
-            gate.Pad == "REVERSE" ? "Put the shifter in reverse, or press SKIP." : $"Put the shifter in gear {gate.Pad[4..]}, or press SKIP.");
     }
 
     private void AddWheelFfbRows(WheelSettings wheel, bool editable)
@@ -626,7 +574,6 @@ public partial class MainWindow
     {
         if (_wheel is null) return;
         EndWheelCapture();
-        _wheelGates = null;
         _wheelGuideMark = _wheel.Mark();
         _wheelGuide = new WheelGuide(_wheel);
         _wheelCaught = null;
@@ -679,7 +626,6 @@ public partial class MainWindow
     {
         if (_wheelGuide is null) _wheelCapture = null;
         _wheelTarget = null;
-        _wheelGates = null;
     }
 
     // The capture's starting point is every device's state now.
@@ -717,11 +663,6 @@ public partial class MainWindow
                 break;
             case { Action: { } action }:
                 wheel.SetButton(action, result.Binding);
-                if (_wheelGates is not null)
-                {
-                    NextWheelGate();
-                    return;
-                }
                 break;
         }
         BuildWheelPanel($"Set to {_wheelCaught}.");
@@ -784,9 +725,9 @@ public partial class MainWindow
     private Button SetButton(WheelTarget target, string label)
     {
         var capturing = _wheelTarget == target && _wheelCapture is not null;
-        var button = new Button { Content = capturing ? "WAITING…" : "SET", Classes = { "quiet" }, Margin = new Thickness(0, 0, 4, 4) };
+        var button = new Button { Content = capturing ? "CANCEL" : "SET", Classes = { "quiet" }, Margin = new Thickness(0, 0, 4, 4) };
         if (capturing) button.Foreground = Brush("AccentBrush");
-        AutomationProperties.SetName(button, capturing ? $"{label}: waiting" : $"Set {label}");
+        AutomationProperties.SetName(button, capturing ? $"Cancel {label}" : $"Set {label}");
         button.Click += (_, _) =>
         {
             if (capturing)
@@ -795,7 +736,6 @@ public partial class MainWindow
                 BuildWheelPanel("");
                 return;
             }
-            _wheelGates = null;
             StartWheelCapture(target, PromptFor(target));
         };
         return button;
@@ -803,11 +743,12 @@ public partial class MainWindow
 
     private static string PromptFor(WheelTarget target) => target.Axis switch
     {
-        WheelAxis.Steering => "Turn the wheel all the way to the left. Press WAITING… to stop.",
+        WheelAxis.Steering => "Turn the wheel all the way to the left. Press CANCEL to stop.",
         WheelAxis.Throttle => "Press the throttle pedal all the way down.",
         WheelAxis.Brake => "Press the brake pedal all the way down.",
         WheelAxis.Clutch => "Press the clutch pedal all the way down.",
         WheelAxis.Handbrake => "Pull the handbrake.",
+        null when WheelActions.Of(target.Action!).IsGate => $"Shift into {WheelActions.Of(target.Action!).Label.ToLowerInvariant()}.",
         _ => $"Press the button you want for {WheelActions.Of(target.Action!).Label.ToLowerInvariant()}.",
     };
 
@@ -918,7 +859,8 @@ public partial class MainWindow
             CaptureKind.Button => $"button {parsed.Index}",
             _ => $"hat {parsed.Index} {parsed.HatDirection}",
         };
-        return parsed.Device.Length > 0 ? $"{DeviceText(parsed.Device + "|")} {input}" : input;
+        var device = parsed.Device.Length > 0 ? DeviceText(parsed.Device + "|") : "Wheel base";
+        return $"{device} {input}";
     }
 
     // A device's name while connected, else the match text wheel.toml holds.

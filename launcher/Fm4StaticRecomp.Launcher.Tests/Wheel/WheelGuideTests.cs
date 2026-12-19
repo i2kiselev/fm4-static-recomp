@@ -38,6 +38,13 @@ public class WheelGuideTests
             Assert.False(guide.CanSkip);
             guide.Accept(Button(index));
         }
+        foreach (var direction in new[] { "up", "down", "left", "right" })
+        {
+            Assert.True(guide.CanSkip);
+            Assert.Contains(direction, guide.Prompt);
+            guide.Skip();
+            Assert.Null(settings.Button("dpad_" + direction));
+        }
         Assert.True(guide.Done);
         Assert.Null(settings.Axis(WheelAxis.Clutch));
         Assert.Null(settings.Axis(WheelAxis.Handbrake));
@@ -69,7 +76,15 @@ public class WheelGuideTests
         guide.Accept(Button(37));
         Assert.Equal(WheelGuideStep.MenuSelect, guide.Current);
         guide.Accept(Button(0));
+        guide.Accept(Button(22));
+        guide.Accept(Button(23));
+        guide.Accept(new CaptureResult("abcd:1234", 4, CaptureKind.Hat, 1, 0, true, "left"));
+        guide.Skip();
         Assert.True(guide.Done);
+        Assert.Equal("346e:0004|22", settings.Button("dpad_up"));
+        Assert.Equal("346e:0004|23", settings.Button("dpad_down"));
+        Assert.Equal("abcd:1234|h1.left", settings.Button("dpad_left"));
+        Assert.Null(settings.Button("dpad_right"));
         Assert.Equal("346e:0004|5", settings.Button("handbrake"));
         Assert.Equal("346e:0004|axis2", settings.Axis(WheelAxis.Clutch));
     }
