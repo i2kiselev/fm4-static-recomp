@@ -21,28 +21,43 @@ public static class WindowSizes
         ["32:9"] = [(2560, 720), (3840, 1080), (5120, 1440)],
     };
 
-    private static readonly IReadOnlyList<(int Width, int Height)> Every =
-        All.Concat(ByRatio.Values.SelectMany(sizes => sizes)).ToList();
-
     public static readonly (int Width, int Height) Default = All[0];
 
     public static string Label((int Width, int Height) size) => $"{size.Width}x{size.Height}";
 
-    // Any listed size, of any shape: which shape the game uses is its graphics.toml's to say.
-    public static (int Width, int Height) Parse(string? label) =>
-        Every.Where(s => Label(s) == label).DefaultIfEmpty(Default).First();
+    public static (int Width, int Height) Parse(string? label)
+    {
+        if (label?.Split('x') is not [var w, var h] || !int.TryParse(w, out var width) || !int.TryParse(h, out var height)
+            || width <= 0 || height <= 0 || Label((width, height)) != label) return Default;
+        foreach (var sizes in ByRatio.Values.Prepend(All))
+        {
+            var smallest = sizes[0];
+            if (sizes.Contains((width, height)) || width < smallest.Width && (long)width * smallest.Height == (long)height * smallest.Width)
+                return (width, height);
+        }
+        return Default;
+    }
 
     // The sizes of the shape ASPECT RATIO names; AUTO and 16:9 keep the window 16:9.
     public static IReadOnlyList<(int Width, int Height)> For(string ratio) => ByRatio.GetValueOrDefault(ratio) ?? All;
 
-    // The size of that shape with the nearest height, the smaller on a tie; `size` itself when it is listed.
-    public static (int Width, int Height) Nearest(string ratio, (int Width, int Height) size) =>
-        For(ratio).OrderBy(s => Math.Abs(s.Height - size.Height)).ThenBy(s => s.Height).First();
+    public static (int Width, int Height) Nearest(string ratio, (int Width, int Height) size,
+        (int Width, int Height)? display = null, double scaling = 1) =>
+        Fitting(ratio, display, scaling).OrderBy(s => Math.Abs(s.Height - size.Height)).ThenBy(s => s.Height).First();
 
-    // Smaller than the display, whose whole height would push the title bar off it; the smallest
-    // and the chosen one always stay.
-    public static IReadOnlyList<(int Width, int Height)> Fitting((int Width, int Height)? display, (int Width, int Height) chosen) =>
-        Of(chosen).Where(s => s == Default || s == chosen || display is not { } d || (s.Width < d.Width && s.Height < d.Height)).ToList();
+    public static IReadOnlyList<(int Width, int Height)> Fitting(string ratio, (int Width, int Height)? display, double scaling = 1)
+    {
+        var sizes = For(ratio);
+        if (display is not { } screen) return sizes;
+        // Allow the full width but leave the title bar above the client area.
+        var height = screen.Height - (int)Math.Ceiling(40 * scaling);
+        var fitting = sizes.Where(s => s.Width <= screen.Width && s.Height <= height).ToList();
+        if (fitting.Count > 0) return fitting;
+
+        var (x, y) = ratio switch { "16:10" => (8, 5), "21:9" => (7, 3), "32:9" => (32, 9), _ => (16, 9) };
+        var units = Math.Min(screen.Width / x, height / y);
+        return [(units * x, units * y)];
+    }
 
     // The picture the game shows in an output (src\ultrawide.h AspectScale and FitAspectRatio): the output's own
     // under AUTO, or for a forced shape the output already has; else that shape fitted in as the presenter does.
@@ -63,8 +78,4 @@ public static class WindowSizes
     }
 
     private static long Rescale(long value, long to, long from) => (value * to + from / 2) / from;
-
-    // The list `size` is listed in: its shape's, else the 16:9 one.
-    private static IReadOnlyList<(int Width, int Height)> Of((int Width, int Height) size) =>
-        ByRatio.Values.Prepend(All).FirstOrDefault(list => list.Contains(size)) ?? All;
 }

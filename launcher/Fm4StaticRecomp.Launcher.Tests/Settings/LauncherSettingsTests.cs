@@ -135,22 +135,45 @@ public class LauncherSettingsTests
     }
 
     [Fact]
-    public void Offers_the_window_sizes_smaller_than_the_display()
+    public void Offers_only_sizes_that_fit_even_when_the_saved_window_is_too_large()
     {
-        Assert.Equal([(1280, 720), (1600, 900), (1920, 1080)], WindowSizes.Fitting((2560, 1440), (1280, 720)));
-        Assert.Equal([(1280, 720)], WindowSizes.Fitting((1366, 768), (1280, 720)));
+        Assert.Equal([(1280, 720), (1600, 900), (1920, 1080)], WindowSizes.Fitting("auto", (2560, 1440)));
+        Assert.Equal([(1280, 720)], WindowSizes.Fitting("16:9", (1366, 768)));
+        Assert.Equal((1280, 720), WindowSizes.Nearest("auto", (2560, 1440), (1366, 768)));
     }
 
     [Fact]
-    public void Offers_the_smallest_window_size_and_the_chosen_one_whatever_the_display()
+    public void Switching_to_32_by_9_uses_the_full_width_without_exceeding_it()
     {
-        Assert.Equal([(1280, 720)], WindowSizes.Fitting((1280, 720), (1280, 720)));
-        Assert.Equal([(1280, 720), (2560, 1440)], WindowSizes.Fitting((1366, 768), (2560, 1440)));
+        Assert.Equal([(2560, 720)], WindowSizes.Fitting("32:9", (2560, 1440)));
+        Assert.Equal((2560, 720), WindowSizes.Nearest("32:9", (1920, 1080), (2560, 1440)));
+        Assert.Equal((2560, 720), WindowSizes.Nearest("32:9", (3840, 1080), (2560, 1440)));
+        Assert.Equal((3840, 1080), WindowSizes.Nearest("32:9", (1920, 1080), (3840, 2160)));
+    }
+
+    [Fact]
+    public void The_title_bar_reservation_scales_with_the_display() =>
+        Assert.Equal([(1168, 657)], WindowSizes.Fitting("auto", (1280, 720), 1.5));
+
+    [Theory]
+    [InlineData("32:9", 1920, 1080, 1920, 540)]
+    [InlineData("21:9", 1366, 768, 1365, 585)]
+    [InlineData("16:10", 1280, 800, 1216, 760)]
+    [InlineData("auto", 1280, 720, 1200, 675)]
+    public void A_smaller_window_keeps_its_shape_and_round_trips(string ratio, int w, int h, int width, int height)
+    {
+        Assert.Equal([(width, height)], WindowSizes.Fitting(ratio, (w, h)));
+        using var temp = new TempDir();
+        var path = Path.Combine(temp.Path, "launcher.toml");
+        var settings = LauncherSettings.Load(path);
+        settings.WindowSize = WindowSizes.Nearest(ratio, WindowSizes.Default, (w, h));
+        settings.Save();
+        Assert.Equal((width, height), LauncherSettings.Load(path).WindowSize);
     }
 
     [Fact]
     public void Offers_every_window_size_on_an_unknown_display() =>
-        Assert.Equal(WindowSizes.All, WindowSizes.Fitting(null, (1280, 720)));
+        Assert.Equal(WindowSizes.All, WindowSizes.Fitting("auto", null));
 
     [Fact]
     public void Lists_the_sizes_of_each_ratio()
@@ -183,8 +206,8 @@ public class LauncherSettingsTests
     [Fact]
     public void Offers_a_ratio_s_sizes_by_the_display()
     {
-        Assert.Equal([(1680, 720), (2520, 1080)], WindowSizes.Fitting((2560, 1440), (1680, 720)));
-        Assert.Equal([(1680, 720)], WindowSizes.Fitting((1920, 1080), (1680, 720)));
+        Assert.Equal([(1680, 720), (2520, 1080)], WindowSizes.Fitting("21:9", (2560, 1440)));
+        Assert.Equal([(1680, 720)], WindowSizes.Fitting("21:9", (1920, 1080)));
     }
 
     [Fact]

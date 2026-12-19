@@ -38,6 +38,7 @@ public partial class MainWindow
     private TextBlock? _settingsStatus, _unsavedMark;
     private int? _refreshHz;
     private (int Width, int Height)? _displaySize, _primarySize;
+    private double _primaryScaling;
     private string? _upscalerNote;
 
     // ASPECT RATIO as drafted; auto for a game version without the row.
@@ -56,7 +57,9 @@ public partial class MainWindow
         if (_host is not { } host) return;
         _refreshHz = DisplayInfo.RefreshHz(this);
         _displaySize = DisplayInfo.Size(this);
-        _primarySize = DisplayInfo.PrimarySize();
+        var primary = Screens.Primary;
+        _primarySize = DisplayInfo.PrimarySize() ?? (primary is null ? null : (primary.Bounds.Width, primary.Bounds.Height));
+        _primaryScaling = primary?.Scaling ?? 1;
         try
         {
             _graphics = host.Graphics();
@@ -75,7 +78,7 @@ public partial class MainWindow
         (_windowed, _windowSize) = (settings.Windowed, settings.WindowSize);
         // The row may have changed in the game since the size was saved: the panel offers the sizes of
         // the shape the game uses now.
-        _windowSize = WindowSizes.Nearest(Ratio, _windowSize);
+        _windowSize = WindowSizes.Nearest(Ratio, _windowSize, _primarySize, _primaryScaling);
         _diagnostic30Fps = settings.Diagnostic30Fps;
         _audioPopFix = settings.AudioPopFix;
         _audioCompatibility = settings.AudioCompatibility;
@@ -114,7 +117,7 @@ public partial class MainWindow
             reset.Click += (_, _) =>
             {
                 _graphics?.ResetToDefaults();
-                (_windowed, _windowSize) = (false, WindowSizes.Default);
+                (_windowed, _windowSize) = (false, WindowSizes.Nearest(Ratio, WindowSizes.Default, _primarySize, _primaryScaling));
                 BuildSettingsPanel("Defaults shown; SAVE writes them.");
             };
             _restoreSettingsButton = new Button { Content = "RESTORE BACKUP", Classes = { "link" }, VerticalAlignment = VerticalAlignment.Center };
@@ -207,7 +210,7 @@ public partial class MainWindow
                 _windowed = v;
                 OutputSizeChanged();
             }));
-        var sizes = WindowSizes.Fitting(_primarySize, _windowSize);
+        var sizes = WindowSizes.Fitting(Ratio, _primarySize, _primaryScaling);
         var size = Combo(sizes.Select(WindowSizes.Label).ToList(), sizes.ToList().IndexOf(_windowSize));
         size.SelectionChanged += (_, _) =>
         {
@@ -446,7 +449,7 @@ public partial class MainWindow
                 var slider = new Slider
                 {
                     Minimum = row.Low, Maximum = high, Value = current, SmallChange = 1, LargeChange = 10,
-                    IsSnapToTickEnabled = true, TickFrequency = 1, Width = 320,
+                    IsSnapToTickEnabled = true, TickFrequency = 1,
                 };
                 var value = new TextBlock { Text = current.ToString(CultureInfo.InvariantCulture), Width = 48,
                     VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("ValueBrush") };
@@ -460,7 +463,14 @@ public partial class MainWindow
                     RefreshPresetCombo(graphics);
                 };
                 AutomationProperties.SetName(slider, row.Label);
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { slider, value, top } };
+                var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+                line.ColumnDefinitions[0].MaxWidth = 320;
+                value.Margin = top.Margin = new Thickness(10, 0, 0, 0);
+                Grid.SetColumn(value, 1);
+                Grid.SetColumn(top, 2);
+                line.Children.Add(slider);
+                line.Children.Add(value);
+                line.Children.Add(top);
                 return Labelled(row.Label, line, row.Description, focus: slider);
             }
             case "choice":
@@ -480,8 +490,8 @@ public partial class MainWindow
                     graphics.Set(row.Key!, choices[combo.SelectedIndex].Value);
                     // The upscaler decides the scale, and ASPECT RATIO the size of the picture the
                     // scale has to fit: both may lower it. The window takes ASPECT RATIO's shape.
+                    if (aspectRow) _windowSize = WindowSizes.Nearest(Ratio, _windowSize, _primarySize, _primaryScaling);
                     if (upscalerRow || aspectRow) NoteLoweredScale(graphics);
-                    if (aspectRow) _windowSize = WindowSizes.Nearest(Ratio, _windowSize);
                     // Rows shown only for some of this setting's values, the rows the upscaler
                     // and scale decide, and WINDOW SIZE, follow it.
                     if (upscalerRow || aspectRow || row.Key == "resolution_scale"

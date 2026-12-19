@@ -16,7 +16,10 @@ At the top of the launcher's **GRAPHICS**:
 
 **ASPECT RATIO**, lower in GRAPHICS, gives the window its shape: with Auto (the default) and 16:9
 the sizes above; 16:10 lists 1280x800, 1920x1200 and 2560x1600; 21:9 lists 1680x720, 2520x1080 and
-3360x1440; 32:9 lists 2560x720, 3840x1080 and 5120x1440. Races then fill the window of that shape.
+3360x1440. The 32:9 sizes are 2560x720, 3840x1080 and 5120x1440. The launcher offers sizes
+that fit your main display with room for the title bar. If even the smallest preset is too large,
+it offers a smaller window of the same shape. For example, on a 1920x1080 display, 32:9 gives
+you 1920x540. Races fill the window of that shape.
 More on the setting: [Graphics](graphics.md).
 
 Press **SAVE**; both apply from the next start. For a size the list does not have, use
