@@ -33,8 +33,12 @@ namespace {
 // fm4_fast_post_race as the guest's threads read it: the cvar is a string the UI thread sets.
 std::atomic<int> g_fast_post_race_mode{0};  // 0 off, 1 globe, 2 all
 
+int ParseFastPostRaceMode(std::string_view mode) {
+  return mode == "all" ? 2 : mode == "globe" ? 1 : 0;
+}
+
 void SetFastPostRaceMode(std::string_view mode) {
-  g_fast_post_race_mode.store(mode == "all" ? 2 : mode == "globe" ? 1 : 0, std::memory_order_relaxed);
+  g_fast_post_race_mode.store(ParseFastPostRaceMode(mode), std::memory_order_relaxed);
 }
 
 using hostui::MenuRow;
@@ -149,6 +153,8 @@ struct Draft {
     save_failed = false;
   }
 
+  bool FastPostRaceOn() const { return ParseFastPostRaceMode(Value(kFastPostRace)) != 0; }
+
   int Laps() const { return std::atoi(Value(kLaps).c_str()); }
 
   std::string RestartButton() const {
@@ -257,15 +263,18 @@ MenuRow NarratorRow(const std::shared_ptr<Draft>& draft) {
   row.label = "WORLD TOUR NARRATOR";
   row.divider_above = true;
   row.description =
-      "The voice that introduces World Tour events and tracks in the menus. MUTED skips "
-      "the next line in every language; a line already playing finishes. "
-      "Jeremy Clarkson's Autovista commentary stays.";
-  row.value = [draft] { return std::string(draft->Value(kMuteNarrator) == "true" ? "MUTED" : "ON"); };
+      "MUTED silences World Tour event and track introductions in every language. "
+      "A line already playing finishes. Autovista commentary stays on. "
+      "Both GLOBE options in FAST POST-RACE automatically mute the narrator.";
+  row.enabled = [draft] { return !draft->FastPostRaceOn(); };
+  row.value = [draft] {
+    return std::string(draft->FastPostRaceOn() || draft->Value(kMuteNarrator) == "true" ? "MUTED" : "ON");
+  };
   row.adjust = [draft](int direction) {
     const int current = draft->Value(kMuteNarrator) == "true" ? 1 : 0;
     draft->Change(kMuteNarrator, hostui::StepIndex(current, 2, direction) ? "true" : "false");
   };
-  row.badge = [] { return LaunchOptionBadge(kMuteNarrator); };
+  row.badge = [draft] { return draft->FastPostRaceOn() ? std::string() : LaunchOptionBadge(kMuteNarrator); };
   row.unapplied = [draft] { return draft->pending.contains(kMuteNarrator); };
   return row;
 }
@@ -275,10 +284,10 @@ MenuRow FastPostRaceRow(const std::shared_ptr<Draft>& draft) {
   row.label = "FAST POST-RACE";
   row.divider_above = true;
   row.description =
-      "Plays the waits after a race fast. GLOBE: the World Tour globe's spin and zoom to the "
-      "next event, after a race and on opening World Tour, take a second or two. GLOBE + XP "
-      "BARS: the post-race XP bars fill fast too. Level-up rewards, gift cars and every "
-      "other screen stay as they are. After SAVE & APPLY it works from the next race, with no restart.";
+      "GLOBE speeds up the spin and zoom when you open World Tour and after a race. "
+      "GLOBE + XP BARS also speeds up the post-race XP bars. Both GLOBE options automatically mute the "
+      "World Tour narrator. OFF restores your narrator setting. "
+      "Rewards and gift cars stay the same. Select SAVE & APPLY to use the new setting.";
   row.value = [draft] {
     const std::string value = draft->Value(kFastPostRace);
     for (const auto& [name, label] : kFastPostRaceValues) {

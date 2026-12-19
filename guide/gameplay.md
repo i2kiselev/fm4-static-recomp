@@ -37,6 +37,9 @@ affected. On by default. Choose ON or MUTED, then SAVE & APPLY: the next narrato
 that choice without restarting the game. A line already playing finishes normally. The choice
 is saved to `config\gameplay.toml` for the next start too.
 
+Both [Fast post-race](#fast-post-race) modes set this row to **MUTED** and grey it out.
+Set **FAST POST-RACE** to **OFF** and select **SAVE & APPLY** to restore your previous narrator choice.
+
 The switch skips narrator playback requests. It does not rewrite voice files or loaded audio
 banks, and ordinary menu sounds and music keep playing.
 ## Quick restart
@@ -95,8 +98,8 @@ memory use; the AI races the whole distance. What to expect on a long race:
 
 ## Fast post-race
 
-**FAST POST-RACE** plays two of the waits around a World Tour race fast, without skipping
-anything: each still plays to its normal end.
+**FAST POST-RACE** speeds up the World Tour transitions. Both modes mute the
+[World Tour narrator](#world-tour-narrator) while the setting is active.
 
 - **GLOBE**: the World Tour globe, which spins to the next event and zooms down to its track,
   takes about a second on opening World Tour (instead of about 9) and about two after a

@@ -60,7 +60,8 @@ struct Page {
     rex::cvar::ResetToDefault("fm4_hide_online_items");
     rex::cvar::ResetToDefault("fm4_skip_title_screen");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
-    rex::cvar::SetFlagByName("fm4_fast_post_race", "off");
+    rex::cvar::ResetToDefault("fm4_fast_post_race");
+    ui::ApplySavedGameplaySettings(config::HostConfig({}));
     rex::cvar::SetFlagByName("fm4_quick_restart", "off");
     rex::cvar::SetFlagByName("fm4_quick_restart_trigger", "hold");
     rex::cvar::SetFlagByName("fm4_auto_restart_dirty_lap", "off");
@@ -317,6 +318,47 @@ TEST_CASE("FAST POST-RACE steps OFF, GLOBE, GLOBE + XP BARS and saves on apply",
   CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "all");
 }
 
+TEST_CASE("Both fast modes lock the narrator to MUTED without overwriting the preference",
+          "[gameplay_page][narrator]") {
+  Page page("");
+  const auto& narrator = page.screen->rows()[2];
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(2) == "MUTED");
+  CHECK_FALSE(narrator.is_enabled());
+  CHECK_FALSE(page.screen->SetFocus(2));
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  auto reopened = ui::CreateGameplayPage(page.config);
+  CHECK(reopened->rows()[2].value() == "ON");
+  CHECK(reopened->rows()[2].is_enabled());
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0));
+  page.Step(3, NavCommand::kRight);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.Value(2) == "MUTED");
+  CHECK_FALSE(narrator.is_enabled());
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  CHECK_FALSE(page.config.Get("fm4_mute_narrator"));
+  page.Step(3, NavCommand::kAccept);
+  CHECK(page.Value(2) == "ON");
+  CHECK(narrator.is_enabled());
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+  page.screen->Handle(NavCommand::kApply);
+  CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+}
+
+TEST_CASE("Disabling fast playback keeps a saved narrator mute", "[gameplay_page][narrator]") {
+  Page page("fm4_fast_post_race = globe\nfm4_mute_narrator = true\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK_FALSE(page.screen->rows()[2].is_enabled());
+  page.Step(3, NavCommand::kLeft);
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.screen->rows()[2].is_enabled());
+  CHECK(page.Value(2) == "MUTED");
+  CHECK(page.config.Get("fm4_mute_narrator") == "true");
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
+}
+
 TEST_CASE("FAST POST-RACE OFF removes the saved value", "[gameplay_page]") {
   Page page("fm4_fast_post_race = globe\n");
   ui::ApplySavedGameplaySettings(page.config);
@@ -375,6 +417,8 @@ TEST_CASE("A saved FAST POST-RACE sets what the guest's threads get, a bad one l
     Page page("fm4_fast_post_race = globe\n");
     ui::ApplySavedGameplaySettings(page.config);
     CHECK(ui::FastPostRaceMode() == 1);
+    CHECK(page.Value(2) == "MUTED");
+    CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   }
   Page page("fm4_fast_post_race = fastest\n");
   ui::ApplySavedGameplaySettings(page.config);
@@ -390,6 +434,9 @@ TEST_CASE("A FAST POST-RACE launch option wins over the saved value", "[gameplay
   CHECK(ui::FastPostRaceMode() == 2);
   CHECK(page.Value(3) == "GLOBE + XP BARS");
   CHECK_FALSE(page.screen->rows()[3].badge().empty());
+  CHECK(page.Value(2) == "MUTED");
+  CHECK_FALSE(page.screen->rows()[2].is_enabled());
+  CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
 }
 
 TEST_CASE("QUICK RESTART is off by default, its button and trigger greyed out", "[gameplay_page]") {

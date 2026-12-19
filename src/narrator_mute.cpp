@@ -8,6 +8,8 @@
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
+#include "ui/gameplay_page.h"
+
 REXCVAR_DEFINE_BOOL(fm4_mute_narrator, false, "Forza Motorsport 4",
                     "Silences the World Tour narrator from the next line; Autovista commentary stays")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
@@ -50,7 +52,7 @@ static_assert(std::ranges::is_sorted(kNarratorEvents));
 bool ShouldMuteNarratorEvent(uint32_t event_id) {
   if (!std::ranges::binary_search(kNarratorEvents, event_id)) return false;
   // The host settings thread writes through the registry lock; a direct cvar reference would race it.
-  const bool mute = rex::cvar::GetFlagByName("fm4_mute_narrator") == "true";
+  const bool mute = ui::FastPostRaceMode() != 0 || rex::cvar::GetFlagByName("fm4_mute_narrator") == "true";
   REXLOG_DEBUG("World Tour narrator: {} event {:08X}", mute ? "muted" : "playing", event_id);
   return mute;
 }
