@@ -101,6 +101,37 @@ TEST_CASE("Returning race HUD widgets have their horizontal anchor before their 
   CHECK_FALSE(RaceHudWidgetMap(widgets, 0x44982DFEu, 2.f));
 }
 
+TEST_CASE("Telemetry race and lap times keep the left edge beside the Friction gauges", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  for (const auto [scale, x] : {std::pair{1.3125f, -758.f}, {2.f, -1198.f}}) {
+    const auto times = RaceHudWidgetMap(0x81A3C24F, 0x29925542, scale);
+    REQUIRE(times);
+    CHECK((*times)(-558.f) == x);
+    CHECK_FALSE(RaceHudWidgetMap(0x81A3C24F, 0x036D9A70, scale));
+  }
+  CHECK_FALSE(RaceHudWidgetMap(0x81A3C24F, 0x29925542, 1.f));
+  CHECK_FALSE(RaceHudWidgetMap(0x4009EC49, 0x29925542, 2.f));
+}
+
+TEST_CASE("Opening telemetry places both columns, tabs and footer without a previous tick", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  for (const auto id : {0xB54AE3B8u, 0x615678E2u, 0x9C9CBED5u}) {
+    CHECK(IsTelemetryPanel(0x81A3C24F, id));
+    CHECK_FALSE(IsTelemetryPanel(0, id));
+  }
+  CHECK_FALSE(IsTelemetryPanel(0x81A3C24F, 0x036D9A70));
+  for (const auto [scale, extra] : {std::pair{1.3125f, 200.f}, {2.f, 640.f}}) {
+    for (float x : {-553.f, -534.f, -152.f, 152.f, 541.f, 561.f}) {
+      CHECK(TelemetryChildMap(x, {}, scale).offset == (x < 0 ? -extra : extra));
+    }
+    CHECK(TelemetryChildMap(-2, {}, scale).identity());
+    CHECK(TelemetryChildMap(0, {-130, 130}, scale).identity());
+    const auto rule = TelemetryChildMap(0, {-576, 576}, scale);
+    CHECK(rule(-576) == Catch::Approx(-576 - extra));
+    CHECK(rule(576) == Catch::Approx(576 + extra));
+  }
+}
+
 TEST_CASE("Only the full World Tour setup poster gets two adjoining wide gutters", "[ultrawide][poster]") {
   using namespace fm4_static_recomp;
   const UiBox poster{{-282, 640}, {-257, 361}};

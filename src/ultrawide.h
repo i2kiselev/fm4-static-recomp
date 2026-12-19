@@ -895,7 +895,12 @@ inline std::optional<XMap> UpgradeMaskMap(const UiBox& box, float scale) {
 inline std::optional<XMap> RaceHudWidgetMap(uint32_t parent_id, uint32_t widget_id, float scale) {
   // Rewind rebuilds the HUD with no measured bounds from the previous tick. These Anark groups
   // have fixed edge attachments even on their first visible draw.
-  if (parent_id != 0x4009EC49 || scale <= 1.f) return {};
+  if (scale <= 1.f) return {};
+  // The Friction diagram overlaps the telemetry times but must not pull them into the centre.
+  if (parent_id == 0x81A3C24F && widget_id == 0x29925542) {
+    return UiPlacementMap(UiPlacement::kLeft, {}, scale);
+  }
+  if (parent_id != 0x4009EC49) return {};
   const float edge = (scale - 1.f) * kUiCanvasHalfWidth;
   switch (widget_id) {
     case 0x28ABC1BA:  // place
@@ -907,6 +912,18 @@ inline std::optional<XMap> RaceHudWidgetMap(uint32_t parent_id, uint32_t widget_
       return XMap{1.f, edge};
     default: return {};
   }
+}
+
+inline bool IsTelemetryPanel(uint32_t parent_id, uint32_t id) {
+  return parent_id == 0x81A3C24F && (id == 0xB54AE3B8 || id == 0x615678E2 || id == 0x9C9CBED5);
+}
+
+inline XMap TelemetryChildMap(float x, XSpan quad, float scale) {
+  // The readouts and pedals share a group. Their world origins already identify their
+  // edges before the game measures the text or gives the pedal bars any height.
+  if (quad.hi - quad.lo >= kUiFullWidth) return UiPlacementMap(UiPlacement::kStretch, quad, scale);
+  if (std::abs(x) < kUiMiddle) return {};
+  return UiPlacementMap(x < 0 ? UiPlacement::kLeft : UiPlacement::kRight, {}, scale);
 }
 
 inline bool IsTrackPanelDivider(float x, float y) {

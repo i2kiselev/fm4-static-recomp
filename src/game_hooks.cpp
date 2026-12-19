@@ -2883,6 +2883,7 @@ struct UiPathEntry {
   bool placed = false;          // this node or an ancestor took a placement
   bool native_picker_row = false;
   PickerPanel panel = PickerPanel::kNone;
+  bool telemetry = false;
 };
 struct UiScene {
   uint64_t tick = 0;
@@ -3015,12 +3016,20 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   bool placed = parent.placed;
   bool native_picker_row = parent.native_picker_row;
   UiPlacement placement = UiPlacement::kUnknown;
-  if (!vertical && kind == 1 && parent.node) {
+  bool telemetry = false;
+  if (parent.telemetry) {
+    own = fm4_static_recomp::TelemetryChildMap(LoadGuestFloat(base, node + 0xAC),
+        quad ? QuadBox(base, node).x : fm4_static_recomp::XSpan{}, scale);
+    telemetry = own.identity();
+  } else if (!vertical && kind == 1 && parent.node) {
     const uint32_t record = LoadGuestWord(base, node + 4);
     const uint32_t group = LoadGuestWord(base, parent.node + 4);
     if (record && group) {
-      if (const auto map = fm4_static_recomp::RaceHudWidgetMap(LoadGuestWord(base, group),
-              LoadGuestWord(base, record), scale)) {
+      const uint32_t parent_id = LoadGuestWord(base, group), id = LoadGuestWord(base, record);
+      if (depth == 4 && fm4_static_recomp::IsTelemetryPanel(parent_id, id)) {
+        own = parent.map.Inverted();
+        telemetry = placed = true;
+      } else if (const auto map = fm4_static_recomp::RaceHudWidgetMap(parent_id, id, scale)) {
         own = parent.map.Inverted().Then(*map);
         placed = true;
       }
@@ -3557,7 +3566,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     MapUiMatrix(base, node + 0x7C, parent.map.Inverted(), vertical);
     base[node + 0xFB] |= 0x30;
   }
-  const UiPathEntry entry{node, depth, parent.map.Then(own), placed, native_picker_row, panel};
+  const UiPathEntry entry{node, depth, parent.map.Then(own), placed, native_picker_row, panel, telemetry};
   if (quad || kind == 5) g_ui.elements[LoadGuestWord(base, node)] = {node, entry.map, texture, native_picker_row, badge_caption};
   UiBox drawn;
   if (LoadGuestFloat(base, node + 0xE4) >= 0.01f) {
