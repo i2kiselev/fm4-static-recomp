@@ -20,7 +20,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'linux/flatpak'
-APP_ID = 'io.github.waterbiscuit5.FM4StaticRecomp'
+APP_ID = 'io.github.i2kiselev.FM4StaticRecomp'
 OUT = ROOT / 'out/flatpak'
 FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
 

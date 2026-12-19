@@ -4,7 +4,7 @@
 # The launcher compiles the game on the player's PC from their own discs, so the app runs on the
 # Freedesktop *SDK* (CMake, Ninja, git, Python, headers) instead of the smaller Platform, and carries
 # its own clang (the SDK has none) copied from the LLVM extension.
-id: io.github.waterbiscuit5.FM4StaticRecomp
+id: io.github.i2kiselev.FM4StaticRecomp
 runtime: org.freedesktop.Sdk
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
@@ -45,11 +45,11 @@ modules:
       - type: file
         path: fm4-launcher.sh
       - type: file
-        path: io.github.waterbiscuit5.FM4StaticRecomp.desktop
+        path: io.github.i2kiselev.FM4StaticRecomp.desktop
     build-commands:
       - mkdir -p /app/launcher && cp -a launcher/. /app/launcher/
       - install -Dm755 fm4-launcher.sh /app/bin/fm4-launcher
-      - install -Dm644 io.github.waterbiscuit5.FM4StaticRecomp.desktop
-          /app/share/applications/io.github.waterbiscuit5.FM4StaticRecomp.desktop
+      - install -Dm644 io.github.i2kiselev.FM4StaticRecomp.desktop
+          /app/share/applications/io.github.i2kiselev.FM4StaticRecomp.desktop
       - install -Dm644 launcher/fm4-static-recomp.png
-          /app/share/icons/hicolor/256x256/apps/io.github.waterbiscuit5.FM4StaticRecomp.png
+          /app/share/icons/hicolor/256x256/apps/io.github.i2kiselev.FM4StaticRecomp.png

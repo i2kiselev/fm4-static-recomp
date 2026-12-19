@@ -19,6 +19,9 @@ Disc 2 is optional. No game files are included.
 
 ## Installing the Flatpak
 
+Already using a Linux preview? Check [Moving from the old Flatpak](#moving-from-the-old-flatpak)
+before opening the new launcher.
+
 1. On Steam Deck, switch to **Desktop Mode**. Save `FM4StaticRecomp.flatpak` in **Downloads**.
 2. Open a terminal in **Downloads** and run
 
@@ -37,7 +40,7 @@ Disc 2 is optional. No game files are included.
 
 The Flatpak has read-only access to your discs in your home folder and on removable drives
 (`/run/media`, `/media`, `/mnt`). To remove it **and delete all its data, including saves**, run
-`flatpak uninstall --user --delete-data io.github.waterbiscuit5.FM4StaticRecomp`.
+`flatpak uninstall --user --delete-data io.github.i2kiselev.FM4StaticRecomp`.
 
 Tested by the author on Fedora 44. Players ran a preview Flatpak on a Steam Deck LCD with Bazzite
 and on a Steam Machine in Desktop Mode: the install, Disc 2 and a race worked. Game Mode is untested.
@@ -108,16 +111,38 @@ Install the packages for your distribution. Manjaro and EndeavourOS use the Arch
 ## Where the game data goes
 
 The launcher keeps the game data (the build, settings and profiles) in a `data` folder beside the
-launcher. The Flatpak keeps it in `~/.var/app/io.github.waterbiscuit5.FM4StaticRecomp/data/data`.
+launcher. The Flatpak keeps it in `~/.var/app/io.github.i2kiselev.FM4StaticRecomp/data/data`.
+
+## Moving from the old Flatpak
+
+Earlier previews used a different app ID. If you have a folder called
+`~/.var/app/io.github.waterbiscuit5.FM4StaticRecomp/data/data`, the new launcher will look
+in a different folder. Copy your installation once to keep your discs, settings and saves.
+
+1. Close the game and launcher. Back up your profiles. Install the new Flatpak using steps 1–2
+   above. Leave both launchers closed.
+2. In your file manager, press **Ctrl+H** to show hidden folders. Open the old folder above.
+   Copy its contents **except** the `source` folder. Leave the originals in place. Allow space
+   for the copy and another 13 GiB for the build.
+3. In your home folder, open `.var/app/io.github.i2kiselev.FM4StaticRecomp/data/data`.
+   Create any missing folders. Paste the files there. If that folder already contains a
+   different installation, stop before pasting to avoid overwriting it.
+4. To open the new launcher while both are installed, run
+   `flatpak run io.github.i2kiselev.FM4StaticRecomp`. Wait for the game to rebuild.
+   Check your profile and load your career before removing the old preview. If you set a
+   separate **SAVES FOLDER**, check that setting too.
 
 ## Updating
+
+If you still use the old Flatpak ID, follow [Moving from the old Flatpak](#moving-from-the-old-flatpak)
+for this update.
 
 Back up your profiles first. On Steam Deck switch to **Desktop Mode**.
 
 1. For a stable release, click **CHECK FOR UPDATES**, **UPDATE TO**, then **DOWNLOAD AND VERIFY**.
    Choose **SHOW IN FOLDER** after verification. If the folder does not open, use the path
    shown in the launcher. For Flatpak the downloads are under
-   `~/.var/app/io.github.waterbiscuit5.FM4StaticRecomp/data/data/downloads/` in a version folder.
+   `~/.var/app/io.github.i2kiselev.FM4StaticRecomp/data/data/downloads/` in a version folder.
    For an archive install, open `data/downloads/` beside the launcher.
 2. Close the game and launcher.
 3. For **Flatpak**, open a terminal in the folder containing the verified file and run
