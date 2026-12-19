@@ -49,12 +49,12 @@ public static class WindowSizes
     {
         var sizes = For(ratio);
         if (display is not { } screen) return sizes;
-        // Allow the full width but leave the title bar above the client area.
-        var height = screen.Height - (int)Math.Ceiling(40 * scaling);
-        var fitting = sizes.Where(s => s.Width <= screen.Width && s.Height <= height).ToList();
+        var fitting = sizes.Where(s => s.Width <= screen.Width && s.Height <= screen.Height).ToList();
         if (fitting.Count > 0) return fitting;
 
         var (x, y) = ratio switch { "16:10" => (8, 5), "21:9" => (7, 3), "32:9" => (32, 9), _ => (16, 9) };
+        // Only the custom fallback needs room for a title bar. Presets describe the client area.
+        var height = screen.Height - (int)Math.Ceiling(40 * scaling);
         var units = Math.Min(screen.Width / x, height / y);
         return [(units * x, units * y)];
     }

@@ -137,7 +137,7 @@ public class LauncherSettingsTests
     [Fact]
     public void Offers_only_sizes_that_fit_even_when_the_saved_window_is_too_large()
     {
-        Assert.Equal([(1280, 720), (1600, 900), (1920, 1080)], WindowSizes.Fitting("auto", (2560, 1440)));
+        Assert.Equal([(1280, 720), (1600, 900), (1920, 1080), (2560, 1440)], WindowSizes.Fitting("auto", (2560, 1440)));
         Assert.Equal([(1280, 720)], WindowSizes.Fitting("16:9", (1366, 768)));
         Assert.Equal((1280, 720), WindowSizes.Nearest("auto", (2560, 1440), (1366, 768)));
     }
@@ -151,15 +151,28 @@ public class LauncherSettingsTests
         Assert.Equal((3840, 1080), WindowSizes.Nearest("32:9", (1920, 1080), (3840, 2160)));
     }
 
+    [Theory]
+    [InlineData("auto", 2560, 1440)]
+    [InlineData("16:9", 3840, 2160)]
+    [InlineData("16:10", 2560, 1600)]
+    [InlineData("21:9", 3360, 1440)]
+    [InlineData("32:9", 5120, 1440)]
+    public void Native_client_size_survives_display_scaling(string ratio, int w, int h)
+    {
+        Assert.Equal((w, h), WindowSizes.Fitting(ratio, (w, h), 1.5).Last());
+        Assert.Equal((w, h), WindowSizes.Nearest(ratio, (w, h), (w, h), 1.5));
+        Assert.DoesNotContain((w, h), WindowSizes.Fitting(ratio, (w, h - 1)));
+    }
+
     [Fact]
-    public void The_title_bar_reservation_scales_with_the_display() =>
-        Assert.Equal([(1168, 657)], WindowSizes.Fitting("auto", (1280, 720), 1.5));
+    public void A_sub_720p_fallback_reserves_scaled_title_bar_space() =>
+        Assert.Equal([(912, 513)], WindowSizes.Fitting("auto", (1024, 576), 1.5));
 
     [Theory]
     [InlineData("32:9", 1920, 1080, 1920, 540)]
     [InlineData("21:9", 1366, 768, 1365, 585)]
-    [InlineData("16:10", 1280, 800, 1216, 760)]
-    [InlineData("auto", 1280, 720, 1200, 675)]
+    [InlineData("16:10", 1280, 800, 1280, 800)]
+    [InlineData("auto", 1280, 720, 1280, 720)]
     public void A_smaller_window_keeps_its_shape_and_round_trips(string ratio, int w, int h, int width, int height)
     {
         Assert.Equal([(width, height)], WindowSizes.Fitting(ratio, (w, h)));
