@@ -982,7 +982,8 @@ inline std::optional<XMap> FreePlayLoadingMap(uint32_t depth, uint32_t id, float
 inline std::optional<XMap> PickerPreviewMap(uint32_t depth, uint32_t id, float x, float scale) {
   // The title loses its measured bounds for one tick when the selection changes.
   // The grid reuses the ribbon group at x = -525, away from the carousel's left edge.
-  if (depth == 4 && (id == 0xF0AECE62 || (id == 0x7F038A5D && std::abs(x + 1265) < 0.5f))) {
+  if (depth == 4 && (id == 0xF0AECE62 || (id == 0x0EE529E8 && std::abs(x + 1) < 0.5f) ||
+                     (id == 0x7F038A5D && std::abs(x + 1265) < 0.5f))) {
     return UiPlacementMap(UiPlacement::kLeft, {}, scale);
   }
   if (depth == 5 && id == 0x19EDDEE5 && std::abs(x) < 0.5f) {
@@ -1000,6 +1001,12 @@ inline XMap PickerGridMap(float scale) {
   // The title plate stays at y = 191 when the carousel switches to the grid.
   const float growth = (1 / scale - 1) * kUiCanvasHalfHeight / 410;
   return {1 + growth, -191 * growth};
+}
+
+inline std::optional<XMap> PickerFilterTitleMap(uint32_t group, float group_x, float x, float scale) {
+  // Search shares its left title group with the lower right rule. Neither has bounds on first open.
+  if (group != 0xEAEC7A93 || std::abs(group_x + kUiCanvasHalfWidth) >= 0.5f) return {};
+  return UiPlacementMap(x < kUiCanvasHalfWidth ? UiPlacement::kLeft : UiPlacement::kRight, {}, scale);
 }
 
 inline XMap PickerFilterMap(float scale) {

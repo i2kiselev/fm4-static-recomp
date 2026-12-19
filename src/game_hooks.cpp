@@ -3512,6 +3512,16 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
+  if (!vertical && (picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) &&
+      depth == 5 && (quad || kind == 5) && parent.node && panel == PickerPanel::kNone) {
+    const uint32_t record = LoadGuestWord(base, parent.node + 4);
+    if (const auto map = fm4_static_recomp::PickerFilterTitleMap(
+            record ? LoadGuestWord(base, record) : 0, LoadGuestFloat(base, parent.node + 0x6C),
+            LoadGuestFloat(base, node + 0x6C), scale)) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
+    }
+  }
   if (parent.panel != PickerPanel::kNone) {
     own = {};
     bool keep_size = kind == 5;

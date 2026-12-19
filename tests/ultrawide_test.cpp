@@ -64,6 +64,24 @@ TEST_CASE("Picker grid rows and columns share the expanded bounds", "[ultrawide]
   CHECK(tall(-219) == Catch::Approx(-259));
 }
 
+TEST_CASE("Search places both ends of the title strip before measuring its children", "[ultrawide][picker]") {
+  using namespace fm4_static_recomp;
+  for (const float scale : {1.f, 1.3125f, 2.f}) {
+    const float edge = 640 * (scale - 1);
+    const auto gradient = PickerPreviewMap(4, 0x0EE529E8, -1, scale);
+    REQUIRE(gradient);
+    CHECK((*gradient)(-518) == -518 - edge);
+    CHECK_FALSE(PickerPreviewMap(4, 0x0EE529E8, 22, scale));
+    for (float x : {50.f, 58.f, 83.f, 106.f, 108.f, 110.f, 1270.f}) {
+      const auto map = PickerFilterTitleMap(0xEAEC7A93, -640, x, scale);
+      REQUIRE(map);
+      CHECK((*map)(x - 640) == x - 640 + (x == 1270 ? edge : -edge));
+    }
+    CHECK_FALSE(PickerFilterTitleMap(0xEAEC7A93, 640, 83, scale));
+    CHECK_FALSE(PickerFilterTitleMap(0x69E3A9BE, -640, 83, scale));
+  }
+}
+
 TEST_CASE("Picker filter bars meet the count and preserve the list centre", "[ultrawide][picker]") {
   using namespace fm4_static_recomp;
   const auto wide = PickerFilterMap(2);
