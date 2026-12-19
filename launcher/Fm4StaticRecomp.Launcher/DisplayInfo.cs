@@ -31,6 +31,16 @@ public static class DisplayInfo
     public static (int Width, int Height)? PrimarySize() =>
         OperatingSystem.IsWindows() && Mode(PrimaryMonitor()) is { PelsWidth: > 0, PelsHeight: > 0 } mode ? (mode.PelsWidth, mode.PelsHeight) : null;
 
+    // A laptop can render on a GPU other than the one driving the launcher's screen.
+    public static bool HasAmdAdapter()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var adapter = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
+        for (uint i = 0; EnumDisplayDevices(null, i, ref adapter, 0); i++)
+            if (adapter.DeviceId.StartsWith(@"PCI\VEN_1002&", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     private static nint PrimaryMonitor() => MonitorFromPoint(0, DefaultToPrimary);
 
     private static DevMode? Mode(TopLevel? window)
@@ -63,6 +73,21 @@ public static class DisplayInfo
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "EnumDisplaySettingsW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumDisplaySettings(string deviceName, int modeNumber, ref DevMode mode);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "EnumDisplayDevicesW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplayDevices(string? device, uint index, ref DisplayDevice adapter, uint flags);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DisplayDevice
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public int StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceId;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct MonitorInfoEx

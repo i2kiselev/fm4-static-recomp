@@ -174,7 +174,8 @@ public sealed class LauncherHost
     public GraphicsSettings? Graphics()
     {
         if (Settings.ActiveVersion is not { } version || !File.Exists(Layout.GraphicsSchema(version))) return null;
-        return new GraphicsSettings(GraphicsSchema.Load(Layout.GraphicsSchema(version)), Layout.GraphicsToml, Layout.ConfigBackups);
+        var schema = GraphicsSchema.Load(Layout.GraphicsSchema(version), offerFsr4: DisplayInfo.HasAmdAdapter());
+        return new GraphicsSettings(schema, Layout.GraphicsToml, Layout.ConfigBackups);
     }
 
     // Null while no version is active or the active one predates controls.toml.

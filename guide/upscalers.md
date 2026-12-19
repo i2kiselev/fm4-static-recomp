@@ -12,8 +12,9 @@ upscalers need.
 1. Open the GRAPHICS page: **BACK + START** held together on a controller, **F6**, or Play
    Career → My Profile → Options → PC OPTIONS. The launcher's GRAPHICS have the same rows and a few launcher-only ones.
 2. **UPSCALER**: DLSS on an NVIDIA RTX GPU, FSR 4 on an AMD Radeon RX 6000 or later GPU or a
-   recent Ryzen APU (Windows only), otherwise FSR 3 or FSR 2 (any GPU). The row skips an upscaler your GPU
-   cannot run. FSR 4 comes from AMD's FidelityFX SDK 2.4.0 Vulkan runtime, staged in
+   recent Ryzen APU (Windows only), otherwise FSR 3 or FSR 2 (any GPU). The launcher offers FSR 4 only when
+   Windows detects an AMD graphics adapter. The in-game row checks which upscalers the GPU
+   running the game can use. FSR 4 comes from AMD's FidelityFX SDK 2.4.0 Vulkan runtime, staged in
    `upscalers/fidelityfx/2.4.0/`; the RX 9000 Series runs AMD's full model, older GPUs and
    APUs lighter ones. Linux and macOS have no DLSS and no FSR 4: FSR 1, 2 and 3 only
    ([Linux](linux.md#what-is-different-from-windows), [macOS](macos-upscaling.md)).
