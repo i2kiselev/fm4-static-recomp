@@ -12,6 +12,24 @@
 #include "ui/brand_assets.h"
 #include "ui/saved_item_mask.h"
 
+TEST_CASE("Picker preview titles, help and disc ribbons follow their edges immediately", "[ultrawide][picker]") {
+  using namespace fm4_static_recomp;
+  for (const float scale : {1.3125f, 2.f}) {
+    const float edge = 640 * (scale - 1);
+    const auto title = PickerPreviewMap(4, 0xF0AECE62, 640, scale);
+    const auto ribbon = PickerPreviewMap(4, 0x7F038A5D, -1265, scale);
+    const auto help = PickerPreviewMap(5, 0x19EDDEE5, 0, scale);
+    REQUIRE(title);
+    REQUIRE(ribbon);
+    REQUIRE(help);
+    CHECK((*title)(-505) == -505 - edge);
+    CHECK((*ribbon)(-455) == -455 - edge);
+    CHECK((*help)(355) == 355 + edge);
+    CHECK_FALSE(PickerPreviewMap(4, 0x7F038A5D, -525, scale));
+    CHECK_FALSE(PickerPreviewMap(5, 0xF0AECE62, -2, scale));
+  }
+}
+
 TEST_CASE("Picker grid rows and columns share the expanded bounds", "[ultrawide][picker]") {
   using namespace fm4_static_recomp;
   for (const float scale : {1.f, 1.3125f, 2.f}) {

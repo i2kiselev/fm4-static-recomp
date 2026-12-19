@@ -953,6 +953,18 @@ inline bool IsAutovistaTile(const UiBox& box) {
          box.x.hi - box.x.lo <= 221.0f;
 }
 
+inline std::optional<XMap> PickerPreviewMap(uint32_t depth, uint32_t id, float x, float scale) {
+  // The title loses its measured bounds for one tick when the selection changes.
+  // The grid reuses the ribbon group at x = -525, away from the carousel's left edge.
+  if (depth == 4 && (id == 0xF0AECE62 || (id == 0x7F038A5D && std::abs(x + 1265) < 0.5f))) {
+    return UiPlacementMap(UiPlacement::kLeft, {}, scale);
+  }
+  if (depth == 5 && id == 0x19EDDEE5 && std::abs(x) < 0.5f) {
+    return UiPlacementMap(UiPlacement::kRight, {}, scale);
+  }
+  return {};
+}
+
 inline XMap PickerGridMap(float scale) {
   // Five columns span [-525, 575]. The car grid including its class strip spans [-219, 191].
   if (scale >= 1) {

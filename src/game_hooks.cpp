@@ -3143,17 +3143,21 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       placed = true;
     }
   }
-  if (quad && !vertical && (picker_layout || workshop) && UiElementTexturePath(base, LoadGuestWord(base, node)) ==
-          (UsesCarPickerBackdrop(picker) ? kPickerWarehouse : kPickerSpotlight)) {
-    const auto span = QuadBox(base, node).x;
-    // The stats cover the rightmost 285 units. Keep four underneath to hide the texture's dark edge.
-    const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(
-        {parent.map.Inverse(span.lo), parent.map.Inverse(span.hi)}, scale, picker == FreePlayPicker::kCar ? 281.0f : 0.0f);
-    if (!backdrop.geometry.identity()) {
-      own = parent.map.Inverted().Then(backdrop.geometry);
-      // The spotlight has an authored two-period mirror; a [0,1] clamp exposes its bright center.
-      if (UsesCarPickerBackdrop(picker)) texture = backdrop.texture;
-      placed = true;
+  if (quad && !vertical && (picker_layout || workshop)) {
+    const auto path = UiElementTexturePath(base, LoadGuestWord(base, node));
+    const bool warehouse = UsesCarPickerBackdrop(picker) && path == kPickerWarehouse;
+    if (warehouse || (picker != FreePlayPicker::kAutovista && path == kPickerSpotlight)) {
+      const auto span = QuadBox(base, node).x;
+      // The stats cover the rightmost 285 units. Keep four underneath to hide the texture's dark edge.
+      const float covered = warehouse && picker == FreePlayPicker::kCar ? 281.0f : 0.0f;
+      const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(
+          {parent.map.Inverse(span.lo), parent.map.Inverse(span.hi)}, scale, covered);
+      if (!backdrop.geometry.identity()) {
+        own = parent.map.Inverted().Then(backdrop.geometry);
+        // The spotlight has an authored two-period mirror; a [0,1] clamp exposes its bright center.
+        if (warehouse) texture = backdrop.texture;
+        placed = true;
+      }
     }
   }
   // The card and its bar have different parents. Sibling bounds change as profile rows animate in.
@@ -3471,12 +3475,19 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     }
   }
   auto panel = parent.panel;
-  if ((picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) && depth == 4 && kind == 1) {
+  if ((picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) && kind == 1 &&
+      (depth == 4 || (depth == 5 && !vertical && panel == PickerPanel::kNone))) {
     const uint32_t record = LoadGuestWord(base, node + 4);
     const uint32_t id = record ? LoadGuestWord(base, record) : 0;
+    if (!vertical) {
+      if (const auto map = fm4_static_recomp::PickerPreviewMap(depth, id, LoadGuestFloat(base, node + 0x6C), scale)) {
+        own = parent.map.Inverted().Then(*map);
+        placed = true;
+      }
+    }
     // The scrolling cells and stationary separators are siblings, sometimes in separate layers.
-    if (id == 0xCAE137FE || id == 0x7CDAFE42) panel = PickerPanel::kGrid;
-    if (id == 0x69E3A9BE) panel = PickerPanel::kFilter;
+    if (depth == 4 && (id == 0xCAE137FE || id == 0x7CDAFE42)) panel = PickerPanel::kGrid;
+    if (depth == 4 && id == 0x69E3A9BE) panel = PickerPanel::kFilter;
     if (panel != PickerPanel::kNone) {
       const auto map = panel == PickerPanel::kGrid ? fm4_static_recomp::PickerGridMap(scale)
                                                    : fm4_static_recomp::PickerFilterMap(scale);
