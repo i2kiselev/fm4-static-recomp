@@ -1,10 +1,14 @@
+// Copyright (c) 2026, i2kiselev
+// BSD 3-Clause License: see LICENSE in the repository root.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -22,6 +26,7 @@ REXCVAR_DEFINE_INT32(fm4_frame_rate, 120, "Forza Motorsport 4", "Test stand-in")
 REXCVAR_DEFINE_STRING(swap_post_effect, "none", "GPU", "Test stand-in");
 REXCVAR_DEFINE_STRING(fm4_showroom_msaa, "4x", "Forza Motorsport 4", "Test stand-in");
 REXCVAR_DEFINE_STRING(fm4_race_msaa, "2x", "Forza Motorsport 4", "Test stand-in");
+REXCVAR_DEFINE_STRING(fm4_aspect_ratio, "auto", "Forza Motorsport 4", "Test stand-in");
 
 namespace {
 
@@ -114,7 +119,7 @@ struct CvarsRestored {
 // Steps the row until it shows `label`.
 void Choose(const MenuRow& row, const std::string& label) {
   for (int i = 0; i < 16 && row.value() != label; ++i) {
-    row.adjust(+1);
+    row.adjust(fm4_static_recomp::hostui::kAdjustCycle);
   }
   REQUIRE(row.value() == label);
 }
@@ -156,6 +161,14 @@ TEST_CASE("The launcher's schema offers the upscaler, its sharpness and the DLSS
   CHECK(at("UPSCALER") < at("DLSS PRESET"));
   CHECK(at("DLSS PRESET") < at("SHARPNESS"));
   CHECK(at("SHARPNESS") < at("GRAPHICS PRESET"));
+  CHECK(at("FRAME RATE") < at("ASPECT RATIO"));
+  CHECK(at("ASPECT RATIO") < at("VSYNC"));
+  CHECK(schema.find("\"key\":\"fm4_aspect_ratio\"") != std::string::npos);
+  CHECK(schema.find("{\"label\":\"AUTO\",\"value\":\"auto\"}") != std::string::npos);
+  CHECK(schema.find("{\"label\":\"21:9\",\"value\":\"21:9\"}") != std::string::npos);
+  CHECK(schema.find("\"default\":\"auto\",\"description") != std::string::npos);
+  // No preset chooses it.
+  CHECK(schema.substr(schema.find("\"presets\":[")).find("fm4_aspect_ratio") == std::string::npos);
   CHECK(schema.find("\"key\":\"present_effect\"") != std::string::npos);
   CHECK(schema.find("{\"label\":\"OFF\",\"value\":\"bilinear\"}") != std::string::npos);
   CHECK(schema.find("{\"label\":\"30 %\",\"value\":\"30\"}") != std::string::npos);
@@ -194,10 +207,13 @@ TEST_CASE("FULLSCREEN reflects actual window state and does not save to graphics
   const MenuRow* row = Find(*page, "FULLSCREEN");
   REQUIRE(row);
   CHECK(row->value() == "ON");
+  // OFF, ON: right stops at ON, left goes to OFF, accept switches.
   row->adjust(+1);
+  CHECK(fullscreen_state == true);
+  row->adjust(-1);
   CHECK(fullscreen_state == false);
   CHECK(row->value() == "OFF");
-  row->adjust(-1);
+  row->adjust(fm4_static_recomp::hostui::kAdjustCycle);
   CHECK(fullscreen_state == true);
   CHECK(row->value() == "ON");
 
@@ -220,10 +236,14 @@ TEST_CASE("UPSCALER steps past an upscaler the GPU cannot run", "[graphics_page]
   CHECK(row.value() == "FSR 2");
   row.adjust(+1);
   CHECK(row.value() == "FSR 3");
+  // DLSS cannot run here, so FSR 3 is the last: right stops, accept rolls over to OFF.
   row.adjust(+1);
+  CHECK(row.value() == "FSR 3");
+  row.adjust(fm4_static_recomp::hostui::kAdjustCycle);
   CHECK(row.value() == "OFF");
   row.adjust(-1);
-  CHECK(row.value() == "FSR 3");
+  CHECK(row.value() == "OFF");
+  Choose(row, "FSR 3");
   CHECK(rex::cvar::GetFlagByName("present_effect") == "bilinear");
   page->Handle(NavCommand::kApply);
   CHECK(config.Get("present_effect").value_or("") == "fsr3");
@@ -330,8 +350,7 @@ TEST_CASE("A drafted upscaler already takes over the anti-aliasing rows", "[grap
   config::HostConfig config(TempFile("drafted_upscaler.toml"));
   const Upscaling upscaling("bilinear", false);
   const auto page = ui::CreateGraphicsPage(config, Services());
-  Find(*page, "UPSCALER")->adjust(-1);
-  CHECK(Find(*page, "UPSCALER")->value() == "FSR 3");
+  Choose(*Find(*page, "UPSCALER"), "FSR 3");
   CHECK(Find(*page, "POST AA")->value() == "OFF (FSR 3)");
   CHECK_FALSE(Find(*page, "RACE MSAA")->is_enabled());
   CHECK(Find(*page, "SHARPNESS")->is_enabled());
@@ -648,16 +667,20 @@ TEST_CASE("With an upscaler chosen, RESOLUTION SCALE offers only the scales that
     // Without an upscaler every scale, supersampling included.
     const Upscaling upscaling("bilinear", false);
     const auto page = ui::CreateGraphicsPage(config, services);
-    CHECK(steps(*Find(*page, "RESOLUTION SCALE"), +1, 4) ==
-          std::vector<std::string>{"4X", "1X", "2X", "3X"});
+    CHECK(steps(*Find(*page, "RESOLUTION SCALE"), +1, 2) ==
+          std::vector<std::string>{"4X", "4X"});
+    CHECK(steps(*Find(*page, "RESOLUTION SCALE"), -1, 4) ==
+          std::vector<std::string>{"3X", "2X", "1X", "1X"});
   }
   {
-    // A saved 3x under DLSS steps into the fitting 1x and 2x and stays there.
+    // A saved 3x under DLSS steps down into the fitting 1x and 2x and stays there: nothing
+    // above fits, so right stops.
     const Upscaling upscaling("dlss", false);
     const auto page = ui::CreateGraphicsPage(config, services);
     const MenuRow& scale = *Find(*page, "RESOLUTION SCALE");
-    CHECK(steps(scale, +1, 3) == std::vector<std::string>{"1X", "2X", "1X"});
-    CHECK(steps(scale, -1, 2) == std::vector<std::string>{"2X", "1X"});
+    CHECK(steps(scale, +1, 1) == std::vector<std::string>{"3X"});
+    CHECK(steps(scale, -1, 3) == std::vector<std::string>{"2X", "1X", "1X"});
+    CHECK(steps(scale, +1, 2) == std::vector<std::string>{"2X", "2X"});
     CHECK(Find(*page, "UPSCALER")->value() == "DLSS");
   }
   {
@@ -666,15 +689,18 @@ TEST_CASE("With an upscaler chosen, RESOLUTION SCALE offers only the scales that
     auto uhd = services;
     uhd.output_size = [] { return std::optional(std::pair{3840u, 2160u}); };
     const auto page = ui::CreateGraphicsPage(config, uhd);
+    CHECK(steps(*Find(*page, "RESOLUTION SCALE"), -1, 3) ==
+          std::vector<std::string>{"2X", "1X", "1X"});
     CHECK(steps(*Find(*page, "RESOLUTION SCALE"), +1, 3) ==
-          std::vector<std::string>{"1X", "2X", "3X"});
+          std::vector<std::string>{"2X", "3X", "3X"});
   }
 }
 
 TEST_CASE("Choosing an upscaler over a scale above the screen drafts the scale down and says so",
           "[graphics_page]") {
   config::HostConfig config(TempFile("lowered_scale.toml"));
-  const Upscaling upscaling("bilinear", false);
+  // FSR 3 saved, not running: DLSS is one step on.
+  const Upscaling upscaling("fsr3", false);
   const CvarsRestored restored({"resolution_scale"});
   rex::cvar::SetFlagByName("resolution_scale", "4");
   auto services = NvidiaServices();
@@ -682,7 +708,8 @@ TEST_CASE("Choosing an upscaler over a scale above the screen drafts the scale d
   const auto page = ui::CreateGraphicsPage(config, services);
   const MenuRow& upscaler = *Find(*page, "UPSCALER");
   const MenuRow& scale = *Find(*page, "RESOLUTION SCALE");
-  upscaler.adjust(-1);
+  CHECK(upscaler.value() == "FSR 3 (OFF AT 4X)");
+  upscaler.adjust(+1);
   CHECK(upscaler.value() == "DLSS");
   CHECK(scale.value() == "2X");
   CHECK(scale.unapplied());
@@ -692,7 +719,7 @@ TEST_CASE("Choosing an upscaler over a scale above the screen drafts the scale d
   CHECK(Find(*page, "POST AA")->value() == "OFF (DLSS)");
   CHECK(rex::cvar::GetFlagByName("resolution_scale") == "4");
   // The next change drops the note; turning the upscaler off keeps the lowered scale.
-  upscaler.adjust(+1);
+  upscaler.adjust(fm4_static_recomp::hostui::kAdjustCycle);
   CHECK(upscaler.value() == "OFF");
   CHECK(scale.value() == "2X");
   CHECK(upscaler.note().empty());
@@ -716,4 +743,133 @@ TEST_CASE("Pointing at a row does not scroll the list", "[host_menu]") {
   CHECK(FirstVisibleRow(30, 0, 13, 16, 4) == 4);
   // A focus the kept list no longer shows (a key moved it) centres again.
   CHECK(FirstVisibleRow(30, 0, 13, 20, 4) == 14);
+}
+
+namespace {
+
+// A GRAPHICS page over clean aspect settings: the row at AUTO, the window at the built-in 16:9.
+struct AspectPage {
+  config::HostConfig config{TempFile("aspect.toml")};
+  CvarsRestored restored{{"fm4_aspect_ratio", "window_aspect_ratio"}};
+  std::unique_ptr<MenuScreen> page;
+  AspectPage() {
+    std::filesystem::remove(config.path());
+    rex::cvar::SetFlagByName("fm4_aspect_ratio", "auto");
+    rex::cvar::SetFlagByName("window_aspect_ratio", "16:9");
+    page = ui::CreateGraphicsPage(config, Services());
+  }
+  ~AspectPage() { std::filesystem::remove(config.path()); }
+  const MenuRow& row() const {
+    const MenuRow* found = Find(*page, "ASPECT RATIO");
+    REQUIRE(found);
+    return *found;
+  }
+  // SAVE & APPLY with the row at `label`, then what the page waits for.
+  void Apply(const char* label) {
+    Choose(row(), label);
+    page->Handle(NavCommand::kApply);
+    Settle(*page);
+  }
+};
+
+}  // namespace
+
+// A source never overwrites what a higher-priority one set, and SetFlagByName is the highest: the
+// window's shape starts from its default whatever ran before.
+TEST_CASE("A window shape given as a launch option is kept", "[graphics_page]") {
+  config::HostConfig config(TempFile("aspect-launch.toml"));
+  std::filesystem::remove(config.path());
+  const CvarsRestored restored{{"fm4_aspect_ratio"}};
+  rex::cvar::ResetToDefault("window_aspect_ratio");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("window_aspect_ratio", "free"));
+  rex::cvar::SetFlagByName("fm4_aspect_ratio", "auto");
+  const auto page = ui::CreateGraphicsPage(config, Services());
+  const MenuRow* row = Find(*page, "ASPECT RATIO");
+  REQUIRE(row);
+  Choose(*row, "21:9");
+  page->Handle(NavCommand::kApply);
+  Settle(*page);
+  CHECK(rex::cvar::GetFlagByName("fm4_aspect_ratio") == "21:9");
+  CHECK(rex::cvar::GetFlagByName("window_aspect_ratio") == "free");
+  rex::cvar::ResetToDefault("window_aspect_ratio");
+  std::filesystem::remove(config.path());
+}
+
+TEST_CASE("ASPECT RATIO sits under FULLSCREEN and steps AUTO through the four shapes",
+          "[graphics_page]") {
+  AspectPage aspect;
+  const auto& rows = aspect.page->rows();
+  const auto at = [&rows](const char* label) {
+    return std::find_if(rows.begin(), rows.end(),
+                        [label](const MenuRow& row) { return row.label == label; });
+  };
+  REQUIRE(at("FULLSCREEN") != rows.end());
+  CHECK(at("ASPECT RATIO") == at("FULLSCREEN") + 1);
+  const MenuRow& row = aspect.row();
+  CHECK(row.value() == "AUTO");
+  CHECK_FALSE(row.description.empty());
+  for (const char* label : {"16:9", "16:10", "21:9", "32:9"}) {
+    row.adjust(+1);
+    CHECK(row.value() == label);
+  }
+  // Right stops at the last shape; accept rolls over to the first, and from there to the next.
+  row.adjust(+1);
+  CHECK(row.value() == "32:9");
+  row.adjust(fm4_static_recomp::hostui::kAdjustCycle);
+  CHECK(row.value() == "AUTO");
+  row.adjust(fm4_static_recomp::hostui::kAdjustCycle);
+  CHECK(row.value() == "16:9");
+  row.adjust(-1);
+  row.adjust(-1);
+  CHECK(row.value() == "AUTO");
+}
+
+TEST_CASE("ASPECT RATIO is saved and applied", "[graphics_page]") {
+  AspectPage aspect;
+  aspect.row().adjust(+1);
+  CHECK(aspect.row().value() == "16:9");
+  CHECK(aspect.row().unapplied());
+  aspect.page->Handle(NavCommand::kApply);
+  CHECK(aspect.config.Get("fm4_aspect_ratio").value_or("") == "16:9");
+  Settle(*aspect.page);
+  CHECK(rex::cvar::GetFlagByName("fm4_aspect_ratio") == "16:9");
+  CHECK_FALSE(aspect.row().unapplied());
+}
+
+TEST_CASE("A forced ratio shapes the window; auto and 16:9 leave it the built-in 16:9",
+          "[graphics_page]") {
+  AspectPage aspect;
+  // The row's shown label, the cvar's value and the window's shape.
+  for (const auto& [label, value, window] :
+       std::array<std::array<const char*, 3>, 5>{{{"21:9", "21:9", "21:9"},
+                                                   {"16:10", "16:10", "16:10"},
+                                                   {"32:9", "32:9", "32:9"},
+                                                   {"AUTO", "auto", "16:9"},
+                                                   {"16:9", "16:9", "16:9"}}}) {
+    aspect.Apply(label);
+    CHECK(rex::cvar::GetFlagByName("fm4_aspect_ratio") == value);
+    CHECK(rex::cvar::GetFlagByName("window_aspect_ratio") == window);
+  }
+}
+
+TEST_CASE("The saved row is applied at start; an unknown value changes nothing", "[graphics_page]") {
+  const auto path = TempFile("aspect-saved.toml");
+  const CvarsRestored restored{{"fm4_aspect_ratio", "window_aspect_ratio"}};
+  rex::cvar::SetFlagByName("fm4_aspect_ratio", "auto");
+  rex::cvar::SetFlagByName("window_aspect_ratio", "16:9");
+  config::HostConfig config(path);
+  const auto saved = [&](const char* line) {
+    {
+      std::ofstream file(path);
+      file << line << '\n';
+    }
+    REQUIRE(config.Load());
+    ui::ApplySavedGraphicsSettings(config);
+  };
+  saved("fm4_aspect_ratio = \"16:10\"");
+  CHECK(rex::cvar::GetFlagByName("fm4_aspect_ratio") == "16:10");
+  CHECK(rex::cvar::GetFlagByName("window_aspect_ratio") == "16:10");
+  saved("fm4_aspect_ratio = \"4:3\"");
+  CHECK(rex::cvar::GetFlagByName("fm4_aspect_ratio") == "16:10");
+  std::filesystem::remove(path);
 }

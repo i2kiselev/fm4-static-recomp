@@ -95,6 +95,7 @@ public partial class MainWindow
         ControlsBody.Children.Clear();
         _captureUndo = null;
         ControlsBody.Children.Add(new VectorHeading { Text = "CONTROLS", FontSize = 24, Foreground = Brush("LabelBrush") });
+        ControlsBody.Children.Add(Help("Racing wheel? Set it up under WHEEL."));
         _saveControlsButton = null;
         _controlsUnsaved = null;
         _controlsStatus = Help(status);
@@ -420,9 +421,9 @@ public partial class MainWindow
         BuildControlsPanel(status);
     }
 
-    private void SaveControls()
+    private bool SaveControls()
     {
-        if (_host is not { GameRunning: false } || _controls is null) return;
+        if (_host is not { GameRunning: false } || _controls is null) return false;
         string status;
         try
         {
@@ -436,6 +437,7 @@ public partial class MainWindow
         }
         EndControlsCapture();
         BuildControlsPanel(status);
+        return !_controls.Changed;
     }
 
     private void UpdateControlsActions()

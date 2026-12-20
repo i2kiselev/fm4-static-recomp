@@ -78,8 +78,21 @@ Views and measurements:
 | `--fm4_frame_rate=30..59` | `120` | A frame rate below the lowest a player picks (60), for testing slow processors; the launcher's SETTINGS → ADVANCED → **30 FPS (DIAGNOSTIC)** passes `30`. Each car still steps about every 1/60 s: the game runs it twice a tick |
 | `--fm4_debug_vblank_hz` | `0` | Override the normal guest vblank rate for throughput tests above the player frame-rate range (`0`: off, up to `2000` Hz); for example, `--fm4_debug_vblank_hz=360` or `480`. Takes effect live; fast loading and `--fm4_console_rate` retain precedence. This is a high ceiling, not literal unlimited FPS, and does not turn off host VSync or a presentation limit. Normal frame-rate settings and their UI range stay unchanged |
 | `--fm4_menu_vblank_hz` | `0` | Vblanks per second the game's main loop sees outside races (`0`: every vblank) |
+| `--fm4_guest_fence_wait` | `true` | Windows and Linux: the game's wait for the GPU to finish a frame spins as before for 50 us, then sleeps in 100 us steps until it ends, instead of keeping one core at 100 % for as long as the game runs (lower CPU load and temperature; more frames where the CPU is the limit). `false` restores the console code's polling |
+| `--fm4_manufacturer_carousel_wide` | `false` | Internal live SDK flag the game sets for both Quick Race pickers while a view adapts to ASPECT RATIO (`--fm4_aspect_ratio`, a player's setting). Their shared wide carousel clip retains the stock side insets instead of shrinking toward the middle. |
+| `--fh1_hud_squeeze_y` | `1` | Live. Squeezes the HUD vertically about the middle by this factor; the game sets it for 16:10 views under ASPECT RATIO (and uses `--fh1_hud_squeeze` for wider views) |
+| `--present_source_aspect` | `0` | Live. The aspect the frame is fitted to the window by (`0`: the game's 16:9); the game sets it for the views that adapt to ASPECT RATIO. `--present_letterbox` still decides bars or stretching for a window of another shape |
+| `--gpu_recorder_own_core` | Windows: `true`, Linux: `false` | Reserves one physical core for the GPU recorder and keeps the game's other threads off it. Windows tests found fewer slow frames on CPUs with simultaneous multithreading. Reservation is skipped, with a log line, below 4 physical cores or 4 cores in the fastest class, and on Linux while `--linux_thread_cores` places the threads. `false` disables the reservation |
+| `--linux_thread_cores` | empty | Linux only: pins the game's threads to logical CPUs by thread name, as `NAME=CORES;NAME=CORES`, with `*` for every thread no entry names (CORES such as `6` or `0-3,5`; `_` in a name also matches a space). Empty: the scheduler places the threads. `auto`: the SDK's Steam Deck layout, measured on another title whose guest threads its entries name; for FM4 it puts every thread except the three GPU threads on CPUs 5 and 7, so FM4 starts empty. A layout set here wins: `--gpu_recorder_own_core` steps aside while one places the threads |
 | `--fm4_physics_log` | empty | A CSV file receiving every main loop time step and each car's physics substeps |
 | `--fm4_car_min_substeps` | `0` | A car's physics substeps per tick are at least this many; the launcher passes `6` on Project Forza Plus 4 |
+| `--fm4_log_keys` | `false` | Log each key the game window receives, pressed and released, with the controls in force (menu or driving) and the pad buttons the current keys give it (`Key log: Semicolon (0xBA) down in driving -> dpad_down`). Keys typed into the PC OPTIONS pages are logged too |
+| `--fm4_dev_tools` | `false` | Development (Windows): add a DEV TOOLS tab to PC OPTIONS and open the control channel for test scripts, a local named pipe, `\\.\pipe\fm4dev` (remote clients refused, one client at a time), answering one command per line: pad presses, frame captures, the free camera, reading and setting options, reading and writing guest memory (`tools/devctl.py` is a client; the commands are in `src/dev_channel.h`). While it is open, other programs on this PC can connect to it, so leave it off unless testing |
+| `--fm4_free_camera` | `false` | Development: a free camera for testing and screenshots wherever the game's scene camera is used (photo mode: pause a race to fly around the still track; replays; the pause menu's views), not while driving. F8 in the game window turns it on (it starts where the game's camera is) and off; W A S D move, R and F go up and down, the arrow keys look around, Shift is faster, Ctrl slower (keys: Windows). Scripts set it through `freecam.txt` in the state folder (`on`, `on x y z yaw pitch`, `off`) and read the pose from `freecam_pose.txt` there. With `--fm4_dev_tools`, the DEV TOOLS tab has the switch, the keys' speed and COPY CAMERA POSITION |
+| `--fm4_dev_pipe` | `fm4dev` | Development: the control channel's pipe name (`\\.\pipe\<name>`): give each copy its own when several run on one PC; letters, digits, `-` and `_` only, up to 64 characters, else `fm4dev` |
+| `--fm4_wheel_probe` | `false` | Tool mode for the launcher's WHEEL screen: print the connected joysticks, then their axes, buttons and hats, as JSON lines on stdout until stdin closes, then quit |
+| `--fm4_write_wheel_schema` | empty | Tool mode for the launcher's WHEEL screen: write the WHEEL rows, the wheel types and the other `wheel_*` settings as JSON to this file, then quit |
+| `--wheel_ffb_trace` | `false` | Write the game's force feedback calls (effects, steering, pedals, the force sent) to a CSV beside the runtime log; attach it to a wheel report |
 | `--fm4_hook_census` | `false` | Log each of the game code hooks once, on its first hit (`Hook census: <name>`): the render tests check that a Rev 1 build reaches the hooks a 1.0 build does |
 | `--fm4_render_scenario_omit` | empty | Render settings left to the game, comma-separated: `tiling`, `lod_thresholds`, `focus_lod`, `other_lod`, `lod_distances`, ... |
 | `--fm4_graphics_lod_thresholds` | empty | Car level-of-detail rank thresholds of the high and ultra settings, as `lod1,lod2,count` |
@@ -90,6 +103,33 @@ Views and measurements:
 | `--xma_stream_start_resets_carry` | `true` | A stream's first frame drops the samples the decoder kept from the stream before, as the hardware does; `false` joins them to the new stream (#37) |
 | `--xma_frameless_end_of_stream` | `true` | The packets after a stream's last frame that start no frame end the input, as on the hardware; `false` flags error 4 and decodes the buffer again from its start (#37) |
 | `--xma_decode_kicks_inline` | `true` | Decode game audio on the game thread that starts it; `false` decodes it on the XMA decoder thread instead; the mixer then now and then reads a block before it is decoded, heard as crackle (#37) |
+
+### Comparing thread placement on Linux
+
+Linux schedules the game's threads by default. To compare placement, drive the same race from the same saved spot with a warmed cache. Repeat each option several times and record frame times, FPS and hitches. Keep the measurement method and overlay state fixed. With no saved overrides, look for these markers in the runtime log.
+
+| Launch options | What runs | Example log on a Steam Deck |
+|---|---|---|
+| none | Linux schedules the threads | `GPU recorder: no core of its own: gpu_recorder_own_core is off` |
+| `--gpu_recorder_own_core=true` | Tries to reserve a physical core for the recorder | `GPU recorder: own core 6 (cpus 0xc0, ...)` |
+| `--linux_thread_cores=auto` | The SDK's Steam Deck layout, measured on another title | `linux_thread_cores auto: Steam Deck (...), layout ...` |
+
+If you pass both `--gpu_recorder_own_core=true` and a matching thread layout, the layout takes priority. The log reads `GPU recorder: no core of its own: linux_thread_cores places the threads`.
+
+Include the `GPU recorder:` and `thread_cores` log lines, the device and the measurements for each run. `--linux_thread_cores` also takes a layout of your own. In `fm4_static_recomp.toml`, this keeps the SDK layout's three GPU pins and gives every other thread what that layout left empty on FM4 (core 0 and CPU 2) besides CPU 5:
+
+```toml
+linux_thread_cores = "GPU_Submission=3;GPU_Commands=4;GPU_Recorder=6;*=0-2,5"
+```
+
+### Ultrawide photo limitation
+
+Photo Mode still saves full-size photos at 1280×720, even when ASPECT RATIO gives the
+camera an ultrawide view. The wider scene is squeezed into that file; the saved dimensions do
+not identify the original camera aspect ratio. The full-size photo viewer fills the
+current window, so a photo taken at 16:9 can appear stretched in an ultrawide window.
+Preserving the capture's proportions requires changes to Photo Mode's capture/export
+path and remains a known limitation; existing photos are not automatically corrected.
 
 ## The renderer
 

@@ -5,18 +5,20 @@ using Fm4StaticRecomp.Launcher.Core.Platform;
 namespace Fm4StaticRecomp.Launcher.Core.Install;
 
 // CreateLink makes a directory link (the profiles' content link); null skips that probe.
-public sealed record RootEnvironment(IReadOnlyList<string> Protected, string Temp, Action<string, string>? CreateLink = null, bool WindowsPathLimits = true)
+public sealed record RootEnvironment(IReadOnlyList<string> Protected, string Temp, Action<string, string>? CreateLink = null, bool WindowsPathLimits = true, string ProtectedBy = "Windows")
 {
     public static RootEnvironment Current => new(
         OperatingSystem.IsMacOS() ? ["/Applications", "/System", "/Library",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications")] : new[]
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications")] :
+        OperatingSystem.IsLinux() ? ["/usr", "/etc", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/boot", "/proc", "/sys", "/dev"] : new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
         }.Where(p => p.Length > 0).ToList(),
         Path.GetTempPath(),
-        Platforms.Current.CreateDirectoryLink, OperatingSystem.IsWindows());
+        Platforms.Current.CreateDirectoryLink, OperatingSystem.IsWindows(),
+        OperatingSystem.IsMacOS() ? "macOS" : OperatingSystem.IsLinux() ? "Linux" : "Windows");
 }
 
 public static class RootCheck
@@ -51,7 +53,7 @@ public static class RootCheck
     private static string? Reason(string root, RootEnvironment environment)
     {
         foreach (var folder in environment.Protected)
-            if (IsUnder(root, folder)) return $"it is inside {folder}, which {(environment.WindowsPathLimits ? "Windows" : "macOS")} protects.";
+            if (IsUnder(root, folder)) return $"it is inside {folder}, which {environment.ProtectedBy} protects.";
         if (IsUnder(root, environment.Temp))
             return environment.WindowsPathLimits
                 ? "it is in the temporary folder, which Windows clears (extract the launcher's zip first)."

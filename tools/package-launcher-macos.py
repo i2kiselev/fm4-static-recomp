@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ('CMakeLists.txt', 'CMakePresets.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md',
            'cmake', 'src', 'config/rexglue', 'config/release.json', 'config/release-toolchain.json',
            'config/macos-toolchain.json', 'config/supported-discs.json', 'config/pfp4-1.3.json', 'config/shaders',
-           'tools/mac_sdk.py', 'tools/setup-macos.py', 'tools/release_analysis.py', 'tools/code_images.py',
+           'tools/mac_sdk.py', 'tools/setup-macos.py', 'tools/shader_cache.py', 'tools/release_analysis.py', 'tools/code_images.py',
            'tests', 'tools/test-macos-upscalers.py', 'README.md', 'guide/macos.md', 'guide/macos-upscaling.md')
 
 

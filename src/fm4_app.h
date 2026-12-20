@@ -7,17 +7,20 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <mutex>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <rex/cvar.h>
 #include <rex/input/input_system.h>
 #include <rex/input/mnk/mnk_input_driver.h>
+#include <rex/input/sdl/joystick_probe.h>
 #include <rex/kernel/xboxkrnl/io.h>
 #include <rex/logging.h>
 #include <rex/rex_app.h>
@@ -33,12 +36,17 @@
 #include <rex/ui/window_listener.h>
 #include <rex/ui/windowed_app_context.h>
 
+#if defined(__linux__)
+#include <SDL3/SDL_hints.h>
+#endif
+
 #include "built_in_defaults.h"
 #include "code_image_check.h"
 #include "config/host_config.h"
 #include "disc2_install.h"
 #include "file_open_log.h"
 #include "game_hooks.h"
+#include "main_menu.h"
 #include "game_language.h"
 #include "guest_addresses.h"
 #include "input/controller_layout.h"
@@ -48,6 +56,10 @@
 #include "input/prompt_strings.h"
 #include "input/prompt_swap.h"
 #include "mixer_options.h"
+#include "dev_channel.h"
+#include "free_camera.h"
+#include "ui/dev_tools_page.h"
+#include "quick_restart.h"
 #include "scripted_input.h"
 #include "shader_cache/cache_writer.h"
 #include "shader_cache/disc_shaders.h"
@@ -58,15 +70,43 @@
 #include "ui/guest_frame_stats.h"
 #include "ui/hostui/host_ui.h"
 #include "ui/hostui/ui_fonts.h"
+#include "ui/wheel_page.h"
+#include "wheel_settings.h"
+#include "ui/quick_restart_screen.h"
 
 REXCVAR_DECLARE(std::string, fm4_config_root);
+REXCVAR_DECLARE(bool, fm4_dev_tools);
+
+// Text to the Windows clipboard (DEV TOOLS > COPY CAMERA POSITION).
+inline bool CopyToClipboard(const std::string& text) {
+#ifdef _WIN32
+  if (!OpenClipboard(nullptr)) return false;
+  EmptyClipboard();
+  HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
+  bool ok = false;
+  if (memory) {
+    std::memcpy(GlobalLock(memory), text.c_str(), text.size() + 1);
+    GlobalUnlock(memory);
+    ok = SetClipboardData(CF_TEXT, memory) != nullptr;
+    if (!ok) GlobalFree(memory);
+  }
+  CloseClipboard();
+  return ok;
+#else
+  (void)text;
+  return false;
+#endif
+}
 REXCVAR_DECLARE(std::string, fm4_write_graphics_schema);
 REXCVAR_DECLARE(std::string, fm4_dump_disc_shaders);
 REXCVAR_DECLARE(std::string, fm4_build_shader_cache);
 REXCVAR_DECLARE(std::string, fm4_shader_list_dir);
 REXCVAR_DECLARE(std::string, fm4_export_ui_fonts);
+REXCVAR_DECLARE(std::string, fm4_write_wheel_schema);
+REXCVAR_DECLARE(bool, wheel_enabled);
 REXCVAR_DECLARE(bool, fm4_show_fps);
 REXCVAR_DECLARE(bool, controller_vibration);
+REXCVAR_DECLARE(bool, fm4_log_keys);
 
 // Alt+Enter, ahead of the GRAPHICS page and the keyboard driver: Enter alone is START and the
 // menus' A. Upstream's SDK has no such key today; if a merge brings one, keep only one.
@@ -88,6 +128,59 @@ class FullscreenToggle final : public rex::ui::WindowInputListener {
   }
 
  private:
+  rex::ui::Window& window_;
+};
+
+// Feeds the window's client size to ASPECT RATIO.
+class UltrawideResize final : public rex::ui::WindowListener {
+ public:
+  explicit UltrawideResize(rex::ui::Window& window) : window_(window) {
+    window_.AddListener(this);
+    Update();
+  }
+  ~UltrawideResize() override { window_.RemoveListener(this); }
+
+  void OnResize(rex::ui::UISetupEvent&) override { Update(); }
+
+ private:
+  void Update() {
+    fm4_static_recomp::SetUltrawideWindowSize(window_.GetActualPhysicalWidth(),
+                                              window_.GetActualPhysicalHeight());
+  }
+
+  rex::ui::Window& window_;
+};
+
+// fm4_log_keys: first in line, so it sees every key even when a later listener takes it.
+class KeyLog final : public rex::ui::WindowInputListener {
+ public:
+  explicit KeyLog(rex::ui::Window& window) : window_(window) {
+    window_.AddInputListener(this, fm4_static_recomp::hostui::HostUi::kZOrder + 2);
+  }
+  ~KeyLog() override { window_.RemoveInputListener(this); }
+
+  void OnKeyDown(rex::ui::KeyEvent& e) override {
+    if (!e.prev_state()) {
+      Log(e, "down");
+    }
+  }
+  void OnKeyUp(rex::ui::KeyEvent& e) override { Log(e, "up"); }
+
+ private:
+  static void Log(const rex::ui::KeyEvent& e, const char* what) {
+    const auto binds = rex::input::mnk::KeybindOverrides();
+    const std::string buttons =
+        binds ? fm4_static_recomp::input::PadButtonsOfKey(*binds, e.virtual_key()) : "";
+    const std::string name = rex::ui::VirtualKeyToString(e.virtual_key());
+    REXLOG_INFO("Key log: {} (0x{:02X}) {} in {} -> {}", name.empty() ? "?" : name,
+                uint32_t(e.virtual_key()), what,
+                fm4_static_recomp::input::CurrentInputContext() ==
+                        fm4_static_recomp::input::InputContext::kDriving
+                    ? "driving"
+                    : "menu",
+                buttons.empty() ? "no pad button" : buttons);
+  }
+
   rex::ui::Window& window_;
 };
 
@@ -121,18 +214,30 @@ class Fm4App final : public rex::ReXApp {
         std::make_unique<fm4_static_recomp::config::HostConfig>(config_root / "controls.toml");
     gameplay_config_ =
         std::make_unique<fm4_static_recomp::config::HostConfig>(config_root / "gameplay.toml");
+    wheel_config_ =
+        std::make_unique<fm4_static_recomp::config::HostConfig>(config_root / "wheel.toml");
+    fm4_static_recomp::free_camera::SetStateFolder(config_root.parent_path());
   }
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
     const fm4_static_recomp::ToolMode mode = fm4_static_recomp::CurrentToolMode();
     if (mode == fm4_static_recomp::ToolMode::kInstall ||
         mode == fm4_static_recomp::ToolMode::kShaderCache ||
-        mode == fm4_static_recomp::ToolMode::kUiFonts) {
+        mode == fm4_static_recomp::ToolMode::kUiFonts ||
+        mode == fm4_static_recomp::ToolMode::kWheelProbe ||
+        mode == fm4_static_recomp::ToolMode::kWheelSchema) {
       config.gpu_plugin.clear();
       config.audio_factory = nullptr;
       config.tool_mode = true;
       return;
     }
+#if defined(__linux__)
+    // SDL's PipeWire backend turns the game's 6-channel audio into "robotic static"; its PulseAudio
+    // backend (pipewire-pulse) downmixes cleanly. Try that first, fall back to the others, and
+    // keep a user's own SDL_AUDIO_DRIVER (the environment beats a normal-priority hint). Must be
+    // an SDL hint: SDL snapshots the environment when the window starts, so setenv() is too late.
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "pulseaudio,pipewire,alsa");
+#endif
     config.gpu_plugin = "fh1";
     fm4_static_recomp::ConfigureScriptedInput(config);
     fm4_static_recomp::ApplyBuiltInDefaults(fm4_static_recomp::DefaultStage::kBeforeGpuPlugin);
@@ -159,6 +264,7 @@ class Fm4App final : public rex::ReXApp {
           }
           return false;
         });
+    fm4_static_recomp::SetBrandAssetArchive(game_data_root() / "Media" / "UI.zip");
     fm4_static_recomp::InstallPixelShaderSwitches();
     fm4_static_recomp::InstallAudioPopFix();
     fm4_static_recomp::InstallAudioCompatibility();
@@ -176,6 +282,11 @@ class Fm4App final : public rex::ReXApp {
     } else {
       REXLOG_ERROR("Gameplay settings: cannot read {}", gameplay_config_->path().string());
     }
+    if (wheel_config_->Load()) {
+      fm4_static_recomp::ApplySavedWheelSettings(*wheel_config_);
+    } else {
+      REXLOG_ERROR("Wheel settings: cannot read {}", wheel_config_->path().string());
+    }
   }
 
   bool WantsPresentation() const override {
@@ -183,6 +294,18 @@ class Fm4App final : public rex::ReXApp {
   }
 
   bool ConstructRuntime(const rex::PathConfig& paths) override {
+    if (fm4_static_recomp::CurrentToolMode() == fm4_static_recomp::ToolMode::kWheelProbe) {
+      return RunWheelProbe();
+    }
+    if (fm4_static_recomp::CurrentToolMode() == fm4_static_recomp::ToolMode::kWheelSchema) {
+      const std::filesystem::path path = std::string(REXCVAR_GET(fm4_write_wheel_schema));
+      if (fm4_static_recomp::WriteWheelSchema(path)) {
+        REXLOG_INFO("Wheel schema written to {}", path.string());
+        return true;
+      }
+      REXLOG_ERROR("Wheel schema: cannot write {}", path.string());
+      return false;
+    }
     if (fm4_static_recomp::CurrentToolMode() == fm4_static_recomp::ToolMode::kSchema) {
       const std::filesystem::path path = std::string(REXCVAR_GET(fm4_write_graphics_schema));
       if (fm4_static_recomp::ui::WriteGraphicsSchema(path)) {
@@ -251,12 +374,25 @@ class Fm4App final : public rex::ReXApp {
     if (rex::ui::Window* const window = this->window()) {
       window->SetCursorVisibility(rex::ui::Window::CursorVisibility::kAutoHidden);
       fullscreen_toggle_ = std::make_unique<FullscreenToggle>(*window);
+      ultrawide_resize_ = std::make_unique<UltrawideResize>(*window);
+      if (REXCVAR_GET(fm4_log_keys)) {
+        key_log_ = std::make_unique<KeyLog>(*window);
+      }
       fm4_static_recomp::ui::LimitFrameRateToDisplay(
           fm4_static_recomp::ui::DisplayRefreshHz(window->GetNativeWindowHandle()));
     }
     fm4_static_recomp::StartCaptureWatcher([this]() -> rex::ui::Presenter* {
       return runtime() && runtime()->graphics_system() ? runtime()->graphics_system()->presenter()
                                                        : nullptr;
+    });
+    fm4_static_recomp::dev_channel::Start();
+    // EXIT TO DESKTOP on the main menu: YES in its box closes the window, as its close button does.
+    fm4_static_recomp::main_menu::SetQuit([this] {
+      if (rex::ui::Window* const window = this->window()) {
+        window->app_context().CallInUIThreadDeferred([this] {
+          if (rex::ui::Window* const window = this->window()) window->RequestClose();
+        });
+      }
     });
     fm4_static_recomp::SetGraphicsPageOpener([this] {
       if (rex::ui::Window* const window = this->window()) {
@@ -305,18 +441,24 @@ class Fm4App final : public rex::ReXApp {
   }
 
   void OnShutdown() override {
+    fm4_static_recomp::StopFastPostRace();
     rex::ui::UnregisterBind("bind_toggle_fullscreen");
     rex::ui::UnregisterBind("bind_game_menu");
     fm4_static_recomp::ShutdownCustomMusic();
     fm4_static_recomp::SetInputTick(nullptr);
     fm4_static_recomp::SetPromptTextSource(nullptr);
+    fm4_static_recomp::main_menu::SetQuit(nullptr);
     fm4_static_recomp::SetGraphicsPageOpener(nullptr);
     if (auto* const input_system =
             runtime() ? static_cast<rex::input::InputSystem*>(runtime()->input_system()) : nullptr) {
       input_system->SetKeyboardStateFilter(nullptr);
+      input_system->SetPadStateFilter(nullptr);
     }
+    quick_restart_screen_.reset();
     host_ui_.reset();
     fullscreen_toggle_.reset();
+    ultrawide_resize_.reset();
+    key_log_.reset();
   }
 
   // A registered dialog, even one with nothing to draw, moves presentation to
@@ -367,6 +509,7 @@ class Fm4App final : public rex::ReXApp {
       const auto device = input_system ? input_system->ActiveDevice(0) : std::nullopt;
       const bool keyboard = device && device->synthetic;
       keyboard_prompts_.store(keyboard, std::memory_order_relaxed);
+      fm4_static_recomp::main_menu::SetPadPrompts(!keyboard);
       const std::lock_guard lock(controls_mutex_);
       binding_switcher_->Update(context);
       if (input_system && prompt_swap_) {
@@ -402,6 +545,136 @@ class Fm4App final : public rex::ReXApp {
           ramp.Apply(pad, elapsed, input::CurrentInputContext() == input::InputContext::kDriving,
                      rex::input::mnk::IsHoldLookEngaged());
         });
+    // D-PAD STEERING: the game leaves the pad's D-pad up/down unused while driving; the
+    // telemetry they are kept on (Fm4DpadSteeringTelemetry) is for the keyboard alone. And
+    // QUICK RESTART, which reads its button from the pad and presses through it.
+    input_system->SetPadStateFilter(
+        [this, quick = QuickRestartState()](uint32_t user_index,
+                                            rex::input::X_INPUT_GAMEPAD& pad) mutable {
+          if (user_index != 0) {
+            return;
+          }
+          const bool driving = input::CurrentInputContext() == input::InputContext::kDriving;
+          if (input::DpadSteering() && driving) {
+            pad.buttons = uint16_t(pad.buttons & ~(rex::input::X_INPUT_GAMEPAD_DPAD_UP |
+                                                   rex::input::X_INPUT_GAMEPAD_DPAD_DOWN));
+          }
+          // The title screen passed with A on the first pad, as the player would press it; the main menu
+          // keeps the pad's B, and its BACK button asks to exit to the desktop (main_menu.h).
+          fm4_static_recomp::main_menu::FilterPad(pad);
+          UpdateQuickRestart(quick, driving, pad);
+        });
+  }
+
+  struct QuickRestartState {
+    fm4_static_recomp::QuickRestart machine;
+    bool direct = false;         // RequestPauseMenuRestart asked
+    bool start = false;          // RequestPreRaceStart asked
+    bool short_start = false;    // the short start sequence is set (SetQuickStartSequence)
+    double trigger_seen = -1e9;  // the button last seen down, on any of the player's pads
+  };
+
+  // QUICK RESTART, on each read of one of the player's pads (the filter runs once per pad): the
+  // button (D-pad left or right) is read from them, and START, B or A pressed into them. The
+  // GAMEPLAY page can switch it, change its button or its trigger at any time.
+  void UpdateQuickRestart(QuickRestartState& state, bool driving, rex::input::X_INPUT_GAMEPAD& pad) {
+    fm4_static_recomp::QuickRestart& quick = state.machine;
+    const uint16_t trigger = fm4_static_recomp::ConfiguredQuickRestartButton();
+    quick.set_trigger(trigger);
+    quick.set_tap(fm4_static_recomp::QuickRestartTap());
+    // AUTO RESTART ON DIRTY LAP goes with QUICK RESTART: only while it is on.
+    using fm4_static_recomp::AutoRestart;
+    const AutoRestart auto_restart =
+        trigger != 0 ? fm4_static_recomp::ConfiguredAutoRestart() : AutoRestart::kOff;
+    quick.set_auto(auto_restart != AutoRestart::kOff);
+    const double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    // The full intro again for normal starts: put back at the next pre-race screen, before its
+    // START RACE, never during the restarted race. Put back once that race's start sequence has
+    // ended on the short values, the game never lets START pause it again.
+    // In the front-end menus (no race menu scene, no race view) too: a race started from them keeps its intro.
+    if (state.short_start && !quick.running() && !fm4_static_recomp::RaceViewActive() &&
+        (fm4_static_recomp::PreRaceScreenUp() || !fm4_static_recomp::RaceMenuSceneUp())) {
+      state.short_start = false;
+      fm4_static_recomp::SetQuickStartSequence(false);
+    }
+    if (!quick.enabled() && !quick.running()) {
+      return;
+    }
+    // Held on any pad: a second pad of the player's, read in turn, does not let go of it.
+    if (pad.buttons & trigger) state.trigger_seen = seconds;
+    const uint16_t held = seconds - state.trigger_seen < 0.05 ? trigger : 0;
+    // Only the race itself: not under the PC OPTIONS page.
+    const bool racing = driving && !(host_ui_ && host_ui_->is_open());
+    const bool was_running = quick.running();
+    const bool was_holding = quick.holding();
+    pad.buttons = uint16_t(pad.buttons | quick.Update({
+                                             seconds,
+                                             racing,
+                                             fm4_static_recomp::RaceViewActive(),
+                                             fm4_static_recomp::RaceCountdownActive(),
+                                             held,
+                                             fm4_static_recomp::PauseMenuRestartDone(),
+                                             fm4_static_recomp::PreRaceScreenStuck(),
+                                             fm4_static_recomp::RaceMenuWaiting(),
+                                             auto_restart != AutoRestart::kOff && driving &&
+                                                 fm4_static_recomp::PlayerLapDirty(
+                                                     auto_restart != AutoRestart::kRaces,
+                                                     auto_restart != AutoRestart::kHotLap),
+                                         }));
+    // While it runs (and until let go), the button is not the game's: held into the pause menu or the pre-race
+    // screen it would move their focus.
+    if (quick.running() || quick.releasing()) pad.buttons = uint16_t(pad.buttons & ~trigger);
+    if (quick.wants_start() != state.start) {
+      state.start = quick.wants_start();
+      fm4_static_recomp::RequestPreRaceStart(state.start);
+    }
+    if (quick.wants_direct() != state.direct) {
+      state.direct = quick.wants_direct();
+      fm4_static_recomp::RequestPauseMenuRestart(state.direct);
+    }
+    // The screen fades to black over the hold, so it is black before the pause menu opens; let
+    // go early (HOLD) and it fades straight back.
+    if (quick.holding() && !was_holding) SetQuickRestartScreen(true, quick.fade_seconds());
+    if (was_holding && !quick.holding() && !quick.running()) SetQuickRestartScreen(false);
+    if (quick.running() == was_running) {
+      return;
+    }
+    REXLOG_INFO("Quick restart {}", quick.running() ? "started" : "finished");
+    // The restart gets the short start sequence; normal starts keep the full intro (see above).
+    if (quick.running()) {
+      SetQuickRestartScreen(true, 0.25, true);
+      state.short_start = fm4_static_recomp::SetQuickStartSequence(true);
+      if (!state.short_start) {
+        REXLOG_WARN("Quick restart: start sequence values are not the disc's; full intro kept");
+      }
+    } else {
+      SetQuickRestartScreen(false);
+    }
+  }
+
+  // QUICK RESTART's screen: black fading in over fade seconds, and with loading the game's
+  // loading screen fading in over it; off, it fades out quickly as the race comes back.
+  void SetQuickRestartScreen(bool on, double fade = 0.0, bool loading = false) {
+    rex::ui::Window* const window = this->window();
+    if (!window) return;
+    window->app_context().CallInUIThreadDeferred([this, on, fade, loading] {
+      if (!quick_restart_screen_) {
+        rex::ui::Presenter* const presenter =
+            runtime() && runtime()->graphics_system() ? runtime()->graphics_system()->presenter()
+                                                      : nullptr;
+        if (!presenter || !immediate_drawer()) return;
+        quick_restart_screen_ = std::make_unique<fm4_static_recomp::ui::QuickRestartScreen>(
+            *presenter, *immediate_drawer(), game_data_root());
+      }
+      if (!on) {
+        quick_restart_screen_->Hide(0.0, 0.15);
+      } else if (loading) {
+        quick_restart_screen_->ShowLoading(fade);
+      } else {
+        quick_restart_screen_->Show(fade);
+      }
+    });
   }
 
   // The keys the KEYBOARD tab saved, at once: the keyboard driver's binds
@@ -478,6 +751,17 @@ class Fm4App final : public rex::ReXApp {
     return swap;
   }
 
+  // The launcher's wheel set-up reads the lines and ends the probe by closing stdin.
+  static bool RunWheelProbe() {
+    static std::atomic<bool> stdin_open{true};
+    std::thread([] {
+      while (std::getchar() != EOF) {
+      }
+      stdin_open.store(false);
+    }).detach();
+    return rex::input::sdl::RunJoystickProbe(stdout, [] { return stdin_open.load(); }) == 0;
+  }
+
   // Returning false makes the process exit with a failure code.
   bool RunShaderCacheTool() {
     namespace shader_cache = fm4_static_recomp::shader_cache;
@@ -548,6 +832,25 @@ class Fm4App final : public rex::ReXApp {
           *this, *presenter, *immediate_drawer(), *window(),
           static_cast<rex::input::InputSystem*>(runtime()->input_system()), game_data_root(),
           CurrentMenuKeys());
+      // The game's own menu sounds, played through its UI.
+      host_ui_->set_sound([](fm4_static_recomp::hostui::MenuSound sound) {
+        using fm4_static_recomp::hostui::MenuSound;
+        uint32_t id = 0;
+        switch (sound) {
+          case MenuSound::kMove: id = fm4_guest::kUiSoundMove; break;
+          case MenuSound::kChange: id = fm4_guest::kUiSoundSpinner; break;
+          case MenuSound::kEnd: id = fm4_guest::kUiSoundSpinnerEnd; break;
+          case MenuSound::kSlideUp: id = fm4_guest::kUiSoundSliderUp; break;
+          case MenuSound::kSlideDown: id = fm4_guest::kUiSoundSliderDown; break;
+          case MenuSound::kSlideEnd: id = fm4_guest::kUiSoundSliderEnd; break;
+          case MenuSound::kTabLeft: id = fm4_guest::kUiSoundTabLeft; break;
+          case MenuSound::kTabRight: id = fm4_guest::kUiSoundTabRight; break;
+          case MenuSound::kAccept: id = fm4_guest::kUiSoundAccept; break;
+          case MenuSound::kBack: id = fm4_guest::kUiSoundCancel; break;
+          case MenuSound::kError: id = fm4_guest::kUiSoundError; break;
+        }
+        if (id) fm4_static_recomp::PlayUiSound(id);
+      });
     }
     fm4_static_recomp::ui::GraphicsPageServices services;
     services.is_fullscreen = [this] {
@@ -573,8 +876,7 @@ class Fm4App final : public rex::ReXApp {
       if (!REXCVAR_GET(present_letterbox)) {
         return std::pair{width, height};
       }
-      return uint64_t(width) * 9 > uint64_t(height) * 16 ? std::pair{height * 16 / 9, height}
-                                                         : std::pair{width, width * 9 / 16};
+      return fm4_static_recomp::AdaptedPictureSize(width, height);
     };
     services.upscalers = [presenter] { return presenter->GetUpscalers(); };
     namespace ui = fm4_static_recomp::ui;
@@ -593,12 +895,29 @@ class Fm4App final : public rex::ReXApp {
            return ui::CreateMousePage(*controls_config_, std::move(mouse));
          }},
         {"GAMEPLAY", [this] { return ui::CreateGameplayPage(*gameplay_config_); }}};
+    if (REXCVAR_GET(wheel_enabled)) {
+      tabs.push_back({"WHEEL", [this] { return ui::CreateWheelPage(*wheel_config_); }});
+    }
+    if (REXCVAR_GET(fm4_dev_tools)) {
+      tabs.push_back({"DEV TOOLS", [] {
+                        ui::DevToolsServices dev;
+                        dev.camera = [](const std::string& command, std::string* reply) {
+                          return fm4_static_recomp::free_camera::Command(command, reply);
+                        };
+                        dev.camera_speed = [] { return fm4_static_recomp::free_camera::Speed(); };
+                        dev.set_camera_speed = [](double speed) { fm4_static_recomp::free_camera::SetSpeed(speed); };
+                        dev.copy_to_clipboard = [](const std::string& text) { return CopyToClipboard(text); };
+                        dev.channel_listening = [] { return fm4_static_recomp::dev_channel::Listening(); };
+                        return ui::CreateDevToolsPage(std::move(dev));
+                      }});
+    }
     host_ui_->Open(std::move(tabs), 0);
   }
 
   std::unique_ptr<fm4_static_recomp::config::HostConfig> graphics_config_;
   std::unique_ptr<fm4_static_recomp::config::HostConfig> controls_config_;
   std::unique_ptr<fm4_static_recomp::config::HostConfig> gameplay_config_;
+  std::unique_ptr<fm4_static_recomp::config::HostConfig> wheel_config_;
   // The keyboard filter's ramp times, apart from controls_mutex_: the filter runs under the
   // input system's device lock.
   std::mutex ramp_mutex_;
@@ -611,5 +930,8 @@ class Fm4App final : public rex::ReXApp {
   std::unique_ptr<fm4_static_recomp::input::PromptSwap> prompt_swap_;
   std::atomic<bool> keyboard_prompts_{false};
   std::unique_ptr<fm4_static_recomp::hostui::HostUi> host_ui_;
+  std::unique_ptr<fm4_static_recomp::ui::QuickRestartScreen> quick_restart_screen_;
   std::unique_ptr<FullscreenToggle> fullscreen_toggle_;
+  std::unique_ptr<UltrawideResize> ultrawide_resize_;
+  std::unique_ptr<KeyLog> key_log_;
 };

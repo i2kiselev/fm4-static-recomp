@@ -20,12 +20,27 @@ public static class SpaceCheck
         (disc1 ? Disc1 : 0) + (disc2 ? Disc2 : 0) + (toolchain ? Toolchain : 0) + (version ? Version : 0) +
         (pfp4Content ? Pfp4Content : 0) + Margin;
 
-    public static string? Problem(string root, long needed, Func<string, long> freeBytes)
+    private const long GiB = 1L << 30;
+    public const long LinuxBuild = 13 * GiB;
+    public const long LinuxUpdate = 5 * GiB;
+
+    public static long LinuxNeeded(bool disc1, bool disc2, bool version, bool pfp4Content)
+    {
+        var content = (disc1 ? 8 * GiB : 0) + (disc2 ? Disc2 : 0) + (pfp4Content ? Pfp4Content : 0);
+        // Linux builds its own SDK. LinuxBuild already includes the 2 GiB reserve.
+        return content + (version ? LinuxBuild : content > 0 ? 2 * GiB : 0);
+    }
+
+    public static string LinuxFigures(long needed, long free) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{Math.Ceiling(needed * 10d / GiB) / 10:0.#} GiB needed, {Math.Floor(free * 10d / GiB) / 10:0.#} GiB free.");
+
+    public static string? Problem(string root, long needed, Func<string, long> freeBytes, bool linux = false)
     {
         var free = freeBytes(root);
-        return free >= needed
-            ? null
-            : string.Create(CultureInfo.InvariantCulture,
-                $"The drive of {root} has too little free space: setup needs {needed / 1e9:0.0} GB, {free / 1e9:0.0} GB free.");
+        if (free >= needed) return null;
+        if (linux) return $"Too little space in {root}. {LinuxFigures(needed, free)}";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"The drive of {root} has too little free space: setup needs {needed / 1e9:0.0} GB, {free / 1e9:0.0} GB free.");
     }
 }

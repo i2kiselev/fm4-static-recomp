@@ -12,10 +12,12 @@ upscalers need.
 1. Open the GRAPHICS page: **BACK + START** held together on a controller, **F6**, or Play
    Career → My Profile → Options → PC OPTIONS. The launcher's GRAPHICS have the same rows and a few launcher-only ones.
 2. **UPSCALER**: DLSS on an NVIDIA RTX GPU, FSR 4 on an AMD Radeon RX 6000 or later GPU or a
-   recent Ryzen APU (Windows only), otherwise FSR 3 or FSR 2 (any GPU). The row skips an upscaler your GPU
-   cannot run. FSR 4 comes from AMD's FidelityFX SDK 2.4.0 Vulkan runtime, staged in
+   recent Ryzen APU (Windows only), otherwise FSR 3 or FSR 2 (any GPU). The launcher offers FSR 4 only when
+   Windows detects an AMD graphics adapter. The in-game row checks which upscalers the GPU
+   running the game can use. FSR 4 comes from AMD's FidelityFX SDK 2.4.0 Vulkan runtime, staged in
    `upscalers/fidelityfx/2.4.0/`; the RX 9000 Series runs AMD's full model, older GPUs and
-   APUs lighter ones.
+   APUs lighter ones. Linux and macOS have no DLSS and no FSR 4: FSR 1, 2 and 3 only
+   ([Linux](linux.md#what-is-different-from-windows), [macOS](macos-upscaling.md)).
 3. **RESOLUTION SCALE**: the render size, from the table below.
 4. **SHARPNESS**: 30 % by default; Off to 100 %.
 5. **SAVE & APPLY** (**Y**). The upscaler switches at once, MSAA from the next screen.
@@ -30,7 +32,8 @@ upscalers need.
 | 3840x2160 | 3x | 3840x2160 | 1.0x | DLAA |
 
 An upscaler only upscales: with one chosen, RESOLUTION SCALE offers the scales whose render
-fits the screen. A larger scale saved before, or a window smaller than the render, is
+fits the picture. With a [fixed aspect ratio](aspect-ratio.md#choosing-a-shape), the black
+bars do not count towards that size. A larger scale saved before, or a window smaller than the render, is
 downscaled without the upscaler; the row then reads e.g. `DLSS (OFF AT 3X)`, and MSAA and post
 AA apply again. In a window: [Upscalers in a window](windowed.md#upscalers-in-a-window).
 

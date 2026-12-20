@@ -18,16 +18,15 @@ public class ReleaseClientTests
         """;
 
     [Fact]
-    public async Task Takes_the_highest_release_prereleases_included()
+    public async Task Takes_the_highest_stable_release()
     {
         var handler = new FakeHandler();
         handler.Routes[List] = _ => FakeHandler.Json("[" + string.Join(",",
-            Release("v0.1.3"), Release("v0.2.0", prerelease: true, notes: "Faster races.\\nMore."), Release("v0.3.0", draft: true),
+            Release("v0.1.3"), Release("v0.2.2", prerelease: true), Release("v0.2.0", notes: "Faster races.\\nMore."), Release("v0.3.0", draft: true),
             Release("v0.2.1-preview.1", prerelease: true), Release("nightly", prerelease: true)) + "]");
         var release = await new ReleaseClient(new HttpClient(handler), "o/r", Api).NewestAsync(CancellationToken.None);
         Assert.Equal(new Version(0, 2, 0), release!.Version);
         Assert.Equal("v0.2.0", release.Tag);
-        Assert.True(release.Prerelease);
         Assert.Equal("Faster races.\nMore.", release.Notes);
         Assert.Equal(new Uri("https://example.test/v0.2.0/l.exe"), release.Assets[ReleaseClient.LauncherAsset]);
         var request = handler.Requests.Single();
@@ -95,7 +94,7 @@ public class ReleaseClientTests
     public async Task Unreadable_checksums_are_a_request_error()
     {
         var http = new HttpClient(new HangingHandler()) { Timeout = TimeSpan.FromMilliseconds(200) };
-        var release = new ReleaseInfo(new Version(1, 0, 0), "v1.0.0", false, "",
+        var release = new ReleaseInfo(new Version(1, 0, 0), "v1.0.0", "",
             new Dictionary<string, Uri> { [ReleaseClient.SumsAsset] = new("https://example.test/sums") });
         await Assert.ThrowsAsync<HttpRequestException>(() => new ReleaseClient(http, "o/r", Api).SumsAsync(release, CancellationToken.None));
     }
@@ -136,7 +135,7 @@ public class ReleaseClientTests
     {
         var handler = new FakeHandler();
         handler.Routes["https://example.test/sums"] = _ => FakeHandler.Json("ABCD  FM4StaticRecompLauncher.exe\nef01 *fm4-static-recomp-source.zip\n");
-        var release = new ReleaseInfo(new Version(1, 0, 0), "v1.0.0", false, "",
+        var release = new ReleaseInfo(new Version(1, 0, 0), "v1.0.0", "",
             new Dictionary<string, Uri> { [ReleaseClient.SumsAsset] = new("https://example.test/sums") });
         var sums = await new ReleaseClient(new HttpClient(handler), "o/r", Api).SumsAsync(release, CancellationToken.None);
         Assert.Equal("ABCD", sums[ReleaseClient.LauncherAsset]);

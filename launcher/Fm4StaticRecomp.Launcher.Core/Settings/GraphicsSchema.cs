@@ -43,11 +43,20 @@ public sealed record GraphicsSchema(
 {
     public IEnumerable<SchemaRow> SettingRows => Blocks.SelectMany(b => b.Rows).Where(r => r.Key is not null);
 
-    public static GraphicsSchema Load(string path)
+    public static GraphicsSchema Load(string path, bool offerFsr4 = true)
     {
         var schema = JsonSerializer.Deserialize<GraphicsSchema>(File.ReadAllBytes(path))
                      ?? throw new InvalidDataException($"{path} is empty.");
         if (schema.SchemaVersion != 1) throw new InvalidDataException($"{path}: unknown schema version {schema.SchemaVersion}.");
-        return schema;
+        if (offerFsr4) return schema;
+        return schema with
+        {
+            Blocks = schema.Blocks.Select(block => block with
+            {
+                Rows = block.Rows.Select(row => row.Key == "present_effect"
+                    ? row with { Choices = row.Choices!.Where(c => c.Value != "fsr4").ToList() }
+                    : row).ToList(),
+            }).ToList(),
+        };
     }
 }

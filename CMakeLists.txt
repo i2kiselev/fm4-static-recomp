@@ -31,13 +31,19 @@ set(FM4_HOST_SOURCES
     src/main.cpp
     src/built_in_defaults.cpp
     src/tool_mode.cpp
+    src/wheel_settings.cpp
     src/disc2_install.cpp
     src/dlc_licenses.cpp
     src/game_hooks.cpp
+    src/main_menu.cpp
     src/audio_gain.cpp
     src/custom_music.cpp
     src/mixer_options.cpp
+    src/narrator_mute.cpp
     src/quick_race_laps.cpp
+    src/free_camera.cpp
+    src/dev_channel.cpp
+    src/quick_restart.cpp
     src/car_dirt.cpp
     src/code_image_check.cpp
     src/shadow_map.cpp
@@ -58,6 +64,8 @@ set(FM4_HOST_SOURCES
     src/input/prompt_swap.cpp
     src/ui/controls_page.cpp
     src/ui/gameplay_page.cpp
+    src/ui/wheel_page.cpp
+    src/ui/dev_tools_page.cpp
     src/ui/graphics_page.cpp
     src/ui/hostui/glyph_atlas.cpp
     src/ui/hostui/host_ui.cpp
@@ -94,6 +102,7 @@ if(FM4_BUILD_TESTS)
     endif()
     add_executable(fm4_unit_tests EXCLUDE_FROM_ALL
         tests/audio_gain_test.cpp
+        tests/built_in_defaults_test.cpp
         tests/music_state_test.cpp
         tests/controls_test.cpp
         tests/dlc_licenses_test.cpp
@@ -106,6 +115,8 @@ if(FM4_BUILD_TESTS)
         tests/car_dirt_test.cpp
         tests/code_image_check_test.cpp
         tests/shadow_map_test.cpp
+        tests/fence_wait_test.cpp
+        tests/ultrawide_test.cpp
         tests/file_open_log_test.cpp
         tests/game_language_test.cpp
         tests/string_log_test.cpp
@@ -116,17 +127,30 @@ if(FM4_BUILD_TESTS)
         tests/controls_page_test.cpp
         tests/controller_layout_test.cpp
         tests/mixer_options_test.cpp
+        tests/narrator_mute_test.cpp
         tests/gameplay_page_test.cpp
+        tests/tool_mode_test.cpp
+        tests/wheel_settings_test.cpp
+        tests/wheel_page_test.cpp
+        tests/menu_test.cpp
+        tests/dev_tools_page_test.cpp
+        tests/quick_restart_test.cpp
         src/car_dirt.cpp
         src/audio_gain.cpp
+        src/custom_music.cpp
         src/dlc_licenses.cpp
         src/code_image_check.cpp
         src/shadow_map.cpp
         src/file_open_log.cpp
         src/mixer_options.cpp
+        src/narrator_mute.cpp
         src/quick_race_laps.cpp
+        src/quick_restart.cpp
         src/game_language.cpp
         src/string_log.cpp
+        src/built_in_defaults.cpp
+        src/tool_mode.cpp
+        src/wheel_settings.cpp
         src/config/host_config.cpp
         src/input/bc3_encoder.cpp
         src/input/controller_layout.cpp
@@ -142,6 +166,8 @@ if(FM4_BUILD_TESTS)
         src/ui/hostui/menu.cpp
         src/ui/controls_page.cpp
         src/ui/gameplay_page.cpp
+        src/ui/wheel_page.cpp
+        src/ui/dev_tools_page.cpp
         src/ui/graphics_page.cpp
     )
     # Away from the game's staged runtime, which is only as new as the last game build;

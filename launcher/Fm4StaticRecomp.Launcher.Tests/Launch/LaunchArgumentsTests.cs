@@ -292,6 +292,33 @@ public class LaunchArgumentsTests
         else Assert.Equal(new[] { expected }, options);
     }
 
+    [Theory]
+    [InlineData(false, "0.4.0", null)]
+    [InlineData(true, "0.3.3", null)]
+    [InlineData(true, "0.4.0", "--fm4_skip_title_screen=true")]
+    public void Start_on_the_main_menu_requires_opt_in_and_a_supported_version(bool skip, string version, string? expected)
+    {
+        var (layout, profile, settings, temp) = Setup();
+        using var _ = temp;
+        settings.SkipTitleScreen = skip;
+        var options = LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform())
+            .Where(a => a.StartsWith("--fm4_skip_title_screen")).ToArray();
+        if (expected is null) Assert.Empty(options);
+        else Assert.Equal(new[] { expected }, options);
+    }
+
+    [Fact]
+    public void An_explicit_title_screen_option_replaces_the_switch()
+    {
+        var (layout, profile, settings, temp) = Setup();
+        using var _ = temp;
+        settings.SkipTitleScreen = true;
+        Assert.Contains("--fm4_skip_title_screen=true", LaunchArguments.ForPlay(layout, "0.4.0", profile, settings, new WindowsPlatform()));
+        settings.CommandLineOptions = "--fm4_skip_title_screen=false";
+        Assert.Equal(["--fm4_skip_title_screen=false"], LaunchArguments.ForPlay(layout, "0.4.0", profile, settings, new WindowsPlatform())
+            .Where(a => a.StartsWith("--fm4_skip_title_screen")));
+    }
+
     [Fact]
     public void An_explicit_audio_compatibility_override_wins()
     {
@@ -496,5 +523,39 @@ public class LaunchArgumentsTests
         settings.PresentViaDxgi = true;
         var args = LaunchArguments.ForPlay(layout, "0.1.0", profile, settings, new LinuxPlatform());
         Assert.DoesNotContain(args, a => a.StartsWith("--vulkan_present_via_dxgi"));
+    }
+
+    [Fact]
+    public void The_wheel_tool_modes_log_beside_the_game_log()
+    {
+        var layout = new InstallLayout(TestPath.Combine("C:", "G", "data"));
+        Assert.Equal([$"--game_data_root={layout.Game}", $"--log_file={Path.Combine(layout.Logs, "wheel-probe.log")}",
+                "--fm4_skip_intro=true", "--fm4_wheel_probe=true"],
+            LaunchArguments.ForWheelProbe(layout));
+        Assert.Equal([$"--game_data_root={layout.Game}", $"--log_file={Path.Combine(layout.Logs, "wheel-schema.log")}",
+                "--fm4_skip_intro=true", "--fm4_write_wheel_schema=w.json"],
+            LaunchArguments.ForWheelSchema(layout, "w.json"));
+    }
+    [Theory]
+    [InlineData("0.3.3", false)]
+    [InlineData("0.4.0", true)]
+    public void Shared_title_changes_are_used_on_the_next_play_and_overrides_remain_temporary(string version, bool supported)
+    {
+        var (layout, profile, settings, temp) = Setup();
+        using var _ = temp;
+        settings.SkipTitleScreen = true;
+        settings.SaveSkipTitleScreen();
+        Assert.Equal(supported, LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform())
+            .Contains("--fm4_skip_title_screen=true"));
+        settings.CommandLineOptions = "--fm4_skip_title_screen=false";
+        Assert.Equal(["--fm4_skip_title_screen=false"], LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform())
+            .Where(a => a.StartsWith("--fm4_skip_title_screen")));
+        Assert.Equal("true", TomlFile.Load(Path.Combine(layout.Config, "gameplay.toml")).Get("fm4_skip_title_screen"));
+        settings.CommandLineOptions = "";
+        File.WriteAllText(Path.Combine(layout.Config, "gameplay.toml"), "fm4_skip_title_screen = false\n");
+        settings.SaveSkipTitleScreen();
+        Assert.False(settings.SkipTitleScreen);
+        Assert.DoesNotContain(LaunchArguments.ForPlay(layout, version, profile, settings, new WindowsPlatform()),
+            a => a.StartsWith("--fm4_skip_title_screen"));
     }
 }

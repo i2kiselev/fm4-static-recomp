@@ -1,9 +1,11 @@
+<!-- Portions copyright (c) 2026, Pinyon Shift contributors (BSD 3-Clause: see THIRD_PARTY_NOTICES.md). -->
+<!-- Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root). -->
 <!-- Adapted from Pinyon Shift's launcher (launcher/PinyonShift.Launcher.Desktop, BSD-3-Clause; see THIRD_PARTY_NOTICES.md). -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:Fm4StaticRecomp.Launcher.Controls"
         x:Class="Fm4StaticRecomp.Launcher.MainWindow"
-        Title="FM4 Static Recomp" Icon="/Assets/launcher.ico" Width="1180" Height="760" MinWidth="760" MinHeight="560"
+        Title="FM4 Static Recomp" Icon="/Assets/launcher.ico" Width="1180" Height="760" MinWidth="880" MinHeight="560"
         WindowStartupLocation="CenterScreen"
         DragDrop.AllowDrop="True">
     <Grid RowDefinitions="64,*,48">
@@ -173,6 +175,8 @@
                             ToolTip.Tip="Language, launch options and advanced options."/>
                     <Button x:Name="ControlsButton" Classes="quiet nav" Content="CONTROLS" Click="ControlsButton_Click"
                             ToolTip.Tip="The keyboard's keys and how fast they ramp."/>
+                    <Button x:Name="WheelButton" Classes="quiet nav" Content="WHEEL" Click="WheelButton_Click"
+                            ToolTip.Tip="A racing wheel: set-up, buttons and force feedback."/>
                 </WrapPanel>
 
                 <TextBlock x:Name="StatusText" Margin="0,12,0,0" FontSize="15" TextWrapping="Wrap"
@@ -236,6 +240,10 @@
 
                 <Border x:Name="ControlsPanel" Classes="strip" IsVisible="False">
                     <StackPanel x:Name="ControlsBody" Spacing="10"/>
+                </Border>
+
+                <Border x:Name="WheelPanel" Classes="strip" IsVisible="False">
+                    <StackPanel x:Name="WheelBody" Spacing="10"/>
                 </Border>
 
                 <!-- Progress and the log. -->

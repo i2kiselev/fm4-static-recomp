@@ -159,15 +159,46 @@ public class GraphicsSettingsTests
         Assert.False(settings.Shows(preset));
     }
 
-    private static GraphicsSettings UpscalerSettings(TempDir temp, string toml)
+    private static GraphicsSettings UpscalerSettings(TempDir temp, string toml, bool offerFsr4 = true)
     {
         var json = temp.File("schema.json", """
             {"schema_version":1,"blocks":[{"rows":[
              {"label":"RESOLUTION SCALE","key":"resolution_scale","string":false,"kind":"choice","choices":[{"label":"1X","value":"1"},{"label":"2X","value":"2"},{"label":"3X","value":"3"},{"label":"4X","value":"4"}],"default":"1","description":"d"},
-             {"label":"UPSCALER","key":"present_effect","string":true,"kind":"choice","choices":[{"label":"OFF","value":"bilinear"},{"label":"FSR 1","value":"fsr"},{"label":"FSR 2","value":"fsr2"},{"label":"DLSS","value":"dlss"}],"default":"bilinear","description":"d"}]}],
+             {"label":"UPSCALER","key":"present_effect","string":true,"kind":"choice","choices":[{"label":"OFF","value":"bilinear"},{"label":"FSR 1","value":"fsr"},{"label":"FSR 2","value":"fsr2"},{"label":"FSR 3","value":"fsr3"},{"label":"FSR 4","value":"fsr4"},{"label":"DLSS","value":"dlss"}],"default":"bilinear","description":"d"}]}],
              "presets":[]}
             """u8.ToArray());
-        return new GraphicsSettings(GraphicsSchema.Load(json), temp.File("g.toml", System.Text.Encoding.UTF8.GetBytes(toml)), temp.Path);
+        return new GraphicsSettings(GraphicsSchema.Load(json, offerFsr4), temp.File("g.toml", System.Text.Encoding.UTF8.GetBytes(toml)), temp.Path);
+    }
+
+    [Fact]
+    public void Unsupported_fsr4_is_hidden_and_does_not_limit_scales_or_take_over_aa()
+    {
+        using var temp = new TempDir();
+        const string saved = "present_effect = \"fsr4\"\n";
+        var settings = UpscalerSettings(temp, saved, offerFsr4: false);
+        var choices = settings.Schema.SettingRows.Single(r => r.Key == "present_effect").Choices!;
+        Assert.Equal(["bilinear", "fsr", "fsr2", "fsr3", "dlss"], choices.Select(c => c.Value));
+        Assert.Equal("bilinear", settings.Value("present_effect"));
+        Assert.False(settings.Changed);
+        Assert.Null(settings.TemporalUpscaler((2560, 1440)));
+        Assert.Equal(["1", "2", "3", "4"], Scales(settings, (2560, 1440)));
+        Assert.Throws<ArgumentException>(() => settings.Set("present_effect", "fsr4"));
+        settings.Set("resolution_scale", "3");
+        Assert.Null(settings.FitScaleToUpscaler((2560, 1440)));
+        settings.Save();
+        Assert.Contains(saved, File.ReadAllText(temp.File("g.toml")));
+        settings.Set("present_effect", "dlss");
+        Assert.Equal(2, settings.FitScaleToUpscaler((2560, 1440)));
+        Assert.Equal("DLSS", settings.TemporalUpscaler((2560, 1440)));
+    }
+
+    [Fact]
+    public void Offered_fsr4_still_works_from_a_saved_setting()
+    {
+        using var temp = new TempDir();
+        var settings = UpscalerSettings(temp, "present_effect = \"fsr4\"\n");
+        Assert.Equal("FSR 4", settings.TemporalUpscaler((2560, 1440)));
+        Assert.Equal(["1", "2"], Scales(settings, (2560, 1440)));
     }
 
     private static string[] Scales(GraphicsSettings settings, (int, int)? display) =>

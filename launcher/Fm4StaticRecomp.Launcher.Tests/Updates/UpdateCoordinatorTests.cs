@@ -29,9 +29,9 @@ public class UpdateCoordinatorTests
         return handler;
     }
 
-    private static UpdateCoordinator Make(FakeHandler handler, TempDir temp, string current) =>
+    private static UpdateCoordinator Make(FakeHandler handler, TempDir temp, string current, bool preview = false) =>
         new(new ReleaseClient(new HttpClient(handler), "o/r", "https://api.test"), new Downloader(new HttpClient(handler)),
-            new InstallLayout(temp.Path), Version.Parse(current));
+            new InstallLayout(temp.Path), Version.Parse(current), preview);
 
     [Fact]
     public async Task Offers_only_a_newer_release()
@@ -43,11 +43,49 @@ public class UpdateCoordinatorTests
     }
 
     [Fact]
-    public async Task Offers_a_newer_prerelease()
+    public async Task Ignores_a_newer_prerelease()
     {
         using var temp = new TempDir();
         var release = await Make(Server("0.3.0", prerelease: true), temp, "0.2.0").CheckAsync(CancellationToken.None);
-        Assert.Equal((new Version(0, 3, 0), true), (release!.Version, release.Prerelease));
+        Assert.Null(release);
+    }
+
+    [Fact]
+    public async Task Only_a_preview_offers_the_equal_stable_release()
+    {
+        using var temp = new TempDir();
+        Assert.NotNull(await Make(Server("0.4.0"), temp, "0.4.0", preview: true).CheckAsync(default));
+        Assert.Null(await Make(Server("0.4.0"), temp, "0.4.0").CheckAsync(default));
+        Assert.Null(await Make(Server("0.3.3"), temp, "0.4.0", preview: true).CheckAsync(default));
+    }
+
+    [Theory]
+    [InlineData(ReleaseClient.MacArchive)]
+    [InlineData(ReleaseClient.Flatpak)]
+    [InlineData(ReleaseClient.LinuxArchive)]
+    public async Task Downloads_only_the_platform_package_with_its_exact_checksum(string name)
+    {
+        using var temp = new TempDir();
+        var handler = Server("0.4.0");
+        var http = new HttpClient(handler);
+        var layout = new InstallLayout(temp.Path);
+        var coordinator = new UpdateCoordinator(new ReleaseClient(http, "o/r", "https://api.test", name),
+            new Downloader(http), layout, new Version(0, 4, 0), preview: true);
+        Assert.Null(await coordinator.CheckAsync(default));
+        handler.Routes["https://api.test/repos/o/r/releases?per_page=30"] = _ => FakeHandler.Json($$"""
+            [{"tag_name":"v0.4.0","assets":[
+              {"name":"{{name}}","browser_download_url":"https://dl.test/zip"},
+              {"name":"SHA256SUMS.txt","browser_download_url":"https://dl.test/sums"}]}]
+            """);
+        var release = (await coordinator.CheckAsync(default))!;
+        await Assert.ThrowsAsync<InvalidDataException>(() => coordinator.DownloadPackageAsync(release, null, default));
+        var target = Path.Combine(layout.Downloads, "0.4.0", name);
+        handler.Routes["https://dl.test/sums"] = _ => FakeHandler.Json($"BAD  {name}");
+        await Assert.ThrowsAsync<ChecksumMismatchException>(() => coordinator.DownloadPackageAsync(release, null, default));
+        Assert.False(File.Exists(target));
+        handler.Routes["https://dl.test/sums"] = _ => FakeHandler.Json($"{Convert.ToHexString(SHA256.HashData(Source))}  {name}");
+        Assert.Equal(target, await coordinator.DownloadPackageAsync(release, null, default));
+        Assert.Equal(Source, File.ReadAllBytes(target));
     }
 
     [Fact]

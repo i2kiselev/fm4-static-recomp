@@ -5,7 +5,86 @@
 The GAMEPLAY tab of the in-game PC OPTIONS page holds settings that change how the game plays.
 Open PC OPTIONS (**F6**, **BACK + START** held together on a controller, or Play Career → My
 Profile → Options → PC OPTIONS) and press **RB** (the menu's RB key on the keyboard, **E** by
-default) until **GAMEPLAY** is shown; **LB** goes back, and clicking a tab's name works too.
+default) until **GAMEPLAY** is shown. **LB** goes back. You can also click a tab's name.
+
+| I want to… | Go to |
+|---|---|
+| Get to my career faster | [Start on the main menu](#start-on-the-main-menu) |
+| Put COMMUNITY or MARKETPLACE back on the menu | [Online menu items](#online-menu-items) |
+| Turn off the voice before an event | [World Tour narrator](#world-tour-narrator) |
+| Try a race again without going through the pause menu | [Quick restart](#quick-restart) |
+| Start over as soon as I dirty a lap | [Auto restart on a dirty lap](#auto-restart-on-a-dirty-lap) |
+| Do more laps in Quick Race | [Quick Race laps](#quick-race-laps-experimental) |
+| Spend less time watching the globe and XP bars | [Fast post-race](#fast-post-race) |
+
+## Start on the main menu
+
+Turn **START ON THE MAIN MENU** on and select **SAVE & APPLY**. On the next start the
+game passes the title screen and loads your profile and career as if you had pressed A.
+Choose **OFF** (the default) to restore the title screen. Either way, Back on the main menu
+asks to [exit to the desktop](controls.md#the-main-menu).
+
+The studio videos have a separate switch, **SETTINGS → SKIP INTRO VIDEOS** in the launcher.
+
+The launcher's **SETTINGS → START ON THE MAIN MENU** and the in-game row share the same
+choice in `config\gameplay.toml`. A change in the game appears in the launcher after exit.
+An explicit `--fm4_skip_title_screen=true` or `--fm4_skip_title_screen=false` in COMMAND-LINE
+OPTIONS changes only that launch; the GAMEPLAY row still shows the saved choice for the next start.
+
+## Online menu items
+
+**ONLINE MENU ITEMS** defaults to **HIDDEN**. The game leaves out entries that need
+Xbox LIVE or the Forza servers. These include COMMUNITY and MARKETPLACE on the main menu,
+RIVALS under GO RACE, BUY TUNING SETUPS under UPGRADE and BUY DESIGNS under PAINT.
+With **ONLINE PLAY** on, COMMUNITY stays on the main menu with RACE ONLINE and MY PROFILE.
+
+To put the entries back, choose **SHOWN** and select **SAVE & APPLY**. Each menu updates
+the next time it opens. For the main menu, open PLAY CAREER and return. Showing an entry
+does not bring its service back.
+
+## World Tour narrator
+
+Set **WORLD TOUR NARRATOR** to **MUTED** to silence the voice that introduces each World Tour event
+and track in the career menus, in every language. Jeremy Clarkson's Autovista commentary is not
+affected. The narrator is **ON** by default. Choose **SAVE & APPLY** and the next line
+follows your choice. A line already playing finishes normally. The game remembers your choice.
+
+Both [Fast post-race](#fast-post-race) modes set this row to **MUTED** and grey it out.
+Set **FAST POST-RACE** to **OFF** and select **SAVE & APPLY** to restore your previous narrator choice.
+
+## Quick restart
+
+1. Turn **QUICK RESTART** from **OFF** to **ON**.
+2. Choose **D-PAD LEFT** (the default) or **D-PAD RIGHT** under **QUICK RESTART BUTTON**.
+3. Leave **QUICK RESTART TRIGGER** on **HOLD** and choose **SAVE & APPLY**.
+4. While driving, hold the button for **two seconds**. Let go during the fade to cancel.
+   With **TAP**, one press restarts the race immediately. You cannot cancel it.
+
+You can also map a spare paddle to the chosen D-pad direction in your controller's software.
+The race reloads and starts with a short countdown (3, 2, 1, GO in about three seconds).
+This works in Free Play races, World Tour events and Hot Lap. If the pause menu has no
+RESTART, it closes again and the race continues.
+
+It only works while driving: not in menus, replays or photo mode, and not during a start
+sequence until GO has left the screen. Races started from the menus, and restarts from the
+pause menu, keep the game's full intro. The keyboard has no quick restart key.
+
+### Auto restart on a dirty lap
+
+**AUTO RESTART ON DIRTY LAP**, under QUICK RESTART's rows, restarts as soon as the game marks
+your lap dirty: off the track, into a wall or contact, the moment the warning shows by the lap
+time. It restarts as QUICK RESTART does (loading screen, short start sequence), with no button
+pressed. Choose where:
+
+| Setting | Restarts |
+|---|---|
+| OFF (default) | Never |
+| HOT LAP | When you are alone on track: Hot Lap |
+| RACES | In races against AI cars, in Free Play and the career: the whole race restarts |
+| HOT LAP + RACES | Both |
+
+It needs QUICK RESTART on: with QUICK RESTART off the row is greyed out and nothing restarts.
+SAVE & APPLY switches it at once.
 
 ## Quick Race laps (experimental)
 
@@ -25,3 +104,17 @@ memory use; the AI races the whole distance. What to expect on a long race:
 - The replay does not cover the whole race: in a 55-lap race it ended at lap 27.
 - Rewinding more than about 25 laps back shows a loading screen instead of rewinding on
   screen; it still takes you back.
+
+## Fast post-race
+
+**FAST POST-RACE** speeds up the World Tour transitions. Both modes mute the
+[World Tour narrator](#world-tour-narrator) while the setting is active.
+
+- **GLOBE**: the World Tour globe, which spins to the next event and zooms down to its track,
+  takes about a second on opening World Tour (instead of about 9) and about two after a
+  finished event (instead of about 12).
+- **GLOBE + XP BARS**: the post-race XP and car affinity bars also fill in under a second
+  (instead of about 6).
+
+Level-up rewards, the championship result, gift cars and every other screen are unchanged.
+Off by default. After SAVE & APPLY it works from the next race, with no restart.

@@ -1,3 +1,5 @@
+# Copyright (c) 2026, i2kiselev
+# BSD 3-Clause License: see LICENSE in the repository root.
 import ctypes
 import json
 import os
@@ -79,6 +81,16 @@ class EnvironmentTest(unittest.TestCase):
             self.assertFalse((temp / "llvm.tar.xz").exists())
 
     def test_a_tar_xz_unpacks_in_a_folder_outside_the_ansi_code_page(self):
+        self.check_tar_xz_extraction("")
+
+    def test_a_tar_xz_unpacks_without_windows_tar_or_path(self):
+        self.check_tar_xz_extraction(
+            "$ErrorActionPreference = 'Stop'; $env:PATH = ''; "
+            "function Test-Path($LiteralPath, $PathType) { "
+            "if ($LiteralPath -eq (Join-Path ([Environment]::SystemDirectory) 'tar.exe')) { return $false }; "
+            "Microsoft.PowerShell.Management\\Test-Path @PSBoundParameters }; ")
+
+    def check_tar_xz_extraction(self, setup):
         # The pinned xz, found as setup finds it: Git's reads its arguments in the ANSI code page too.
         pinned = json.loads((TOOLS.parent / "config" / "release-toolchain.json").read_text(encoding="utf-8"))["xz"]
         xz = Path(ps(f"Join-Path (Resolve-Fm4ToolchainPath -RelativePath '{pinned['install_path']}') "
@@ -93,7 +105,8 @@ class EnvironmentTest(unittest.TestCase):
             with tarfile.open(temp / "llvm.tar.xz", "w:xz") as archive:
                 archive.add(temp / "src" / "llvm", arcname="llvm")
             (temp / "out").mkdir()
-            ps(f"Expand-Fm4TarXz -Archive '{temp / 'llvm.tar.xz'}' -Destination '{temp / 'out'}' -XzPath '{xz}'; 'done'")
+            ps(setup + f"Expand-Fm4TarXz -Archive '{temp / 'llvm.tar.xz'}' -Destination '{temp / 'out'}' "
+               f"-XzPath '{xz}'; 'done'")
             self.assertTrue((temp / "out" / "llvm" / "clang.exe").is_file())
             self.assertEqual(os.listdir(temp / "out"), ["llvm"])
             self.assertFalse((temp / "llvm.tar.xz").exists())

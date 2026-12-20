@@ -24,8 +24,9 @@ public partial class MainWindow
     private const string Custom = "CUSTOM";
 
     private GraphicsSettings? _graphics;
+    private bool _settingsLoaded, _settingsSaveFailed;
     private string? _graphicsProblem;
-    private bool _skipIntro, _audioPopFix = true, _audioCompatibility, _keepMusicOnCrash, _lightMusicFilter, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _diagnostic30Fps, _windowed;
+    private bool _skipIntro, _skipTitleScreen, _audioPopFix = true, _audioCompatibility, _keepMusicOnCrash, _lightMusicFilter, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _diagnostic30Fps, _windowed;
     private (int Width, int Height) _windowSize = WindowSizes.Default;
     private int _buildJobs, _vibrationStrength = LauncherSettings.GameVibrationStrength;
     private string _language = GameLanguages.Default.Code;
@@ -38,10 +39,17 @@ public partial class MainWindow
     private TextBlock? _settingsStatus, _unsavedMark;
     private int? _refreshHz;
     private (int Width, int Height)? _displaySize, _primarySize;
+    private double _primaryScaling;
     private string? _upscalerNote;
 
-    // What the game's picture ends up on, which decides whether an upscaler runs.
-    private (int Width, int Height)? OutputSize => _windowed ? _windowSize : _displaySize;
+    // ASPECT RATIO as drafted; auto for a game version without the row.
+    private string Ratio => _graphics is { } graphics && graphics.Schema.SettingRows.Any(r => r.Key == WindowSizes.RatioKey)
+        ? graphics.Value(WindowSizes.RatioKey)
+        : "auto";
+
+    // What the game's picture ends up on, which decides whether an upscaler runs: the window, or the
+    // screen with ASPECT RATIO's shape fitted into it.
+    private (int Width, int Height)? OutputSize => _windowed ? _windowSize : _displaySize is { } screen ? WindowSizes.Fitted(Ratio, screen) : null;
 
     private static readonly string[] AntiAliasingKeys = ["fm4_showroom_msaa", "fm4_race_msaa", "swap_post_effect"];
 
@@ -50,7 +58,9 @@ public partial class MainWindow
         if (_host is not { } host) return;
         _refreshHz = DisplayInfo.RefreshHz(this);
         _displaySize = DisplayInfo.Size(this);
-        _primarySize = DisplayInfo.PrimarySize();
+        var primary = Screens.Primary;
+        _primarySize = DisplayInfo.PrimarySize() ?? (primary is null ? null : (primary.Bounds.Width, primary.Bounds.Height));
+        _primaryScaling = primary?.Scaling ?? 1;
         try
         {
             _graphics = host.Graphics();
@@ -62,9 +72,14 @@ public partial class MainWindow
             _graphicsProblem = $"The graphics settings list could not be read: {error.Message}";
         }
         var settings = host.Settings;
+        settings.RefreshSkipTitleScreen();
         (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language) =
             (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs, settings.Language);
+        _skipTitleScreen = settings.SkipTitleScreen;
         (_windowed, _windowSize) = (settings.Windowed, settings.WindowSize);
+        // The row may have changed in the game since the size was saved: the panel offers the sizes of
+        // the shape the game uses now.
+        _windowSize = WindowSizes.Nearest(Ratio, _windowSize, _primarySize, _primaryScaling);
         _diagnostic30Fps = settings.Diagnostic30Fps;
         _audioPopFix = settings.AudioPopFix;
         _audioCompatibility = settings.AudioCompatibility;
@@ -74,6 +89,7 @@ public partial class MainWindow
         _commandLineOptions = settings.CommandLineOptions;
         (_savesFolder, _savesNote) = (settings.SavesFolder, null);
         (_pfp4Mode, _pfp4HarderAi) = (host.Setup.Pfp4Mode ?? DefaultMode, host.Setup.Pfp4HarderAi);
+        _settingsLoaded = true;
         BuildSettingsPanel("");
     }
 
@@ -94,7 +110,7 @@ public partial class MainWindow
             MinWidth = 120, HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), Classes = { "quiet" },
         };
         AutomationProperties.SetName(_saveSettingsButton, "SAVE");
-        _saveSettingsButton.Click += (_, _) => SaveSettings();
+        _saveSettingsButton.Click += async (_, _) => await SaveSettingsAsync();
         var actions = new WrapPanel { Children = { _saveSettingsButton } };
         _restoreSettingsButton = null;
         if (graphicsPage)
@@ -103,7 +119,7 @@ public partial class MainWindow
             reset.Click += (_, _) =>
             {
                 _graphics?.ResetToDefaults();
-                (_windowed, _windowSize) = (false, WindowSizes.Default);
+                (_windowed, _windowSize) = (false, WindowSizes.Nearest(Ratio, WindowSizes.Default, _primarySize, _primaryScaling));
                 BuildSettingsPanel("Defaults shown; SAVE writes them.");
             };
             _restoreSettingsButton = new Button { Content = "RESTORE BACKUP", Classes = { "link" }, VerticalAlignment = VerticalAlignment.Center };
@@ -142,12 +158,13 @@ public partial class MainWindow
 
     private bool SettingsUnsaved()
     {
-        if (_host is not { } host) return false;
+        if (!_settingsLoaded || _host is not { } host) return false;
         var settings = host.Settings;
-        return _graphics?.Changed == true
+        return _settingsSaveFailed || _graphics?.Changed == true
                || (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language, _commandLineOptions.Trim())
                != (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs,
                    settings.Language, settings.CommandLineOptions)
+               || _skipTitleScreen != settings.SkipTitleScreen
                || (_windowed, _windowSize) != (settings.Windowed, settings.WindowSize)
                || _diagnostic30Fps != settings.Diagnostic30Fps
                || _audioPopFix != settings.AudioPopFix
@@ -158,6 +175,13 @@ public partial class MainWindow
                || _vibrationStrength != settings.VibrationStrength
                || !string.Equals(_savesFolder, settings.SavesFolder, StringComparison.OrdinalIgnoreCase)
                || (Pfp4Install && (_pfp4Mode != (host.Setup.Pfp4Mode ?? DefaultMode) || _pfp4HarderAi != host.Setup.Pfp4HarderAi));
+    }
+
+    // Reserve the available width before focus reveals a longer setting description.
+    private sealed class GraphicsRows : StackPanel
+    {
+        protected override Size MeasureOverride(Size availableSize) =>
+            new(availableSize.Width, base.MeasureOverride(availableSize).Height);
     }
 
     private void AddGraphicsRows()
@@ -172,7 +196,7 @@ public partial class MainWindow
             SettingsBody.Children.Add(Help("The settings file could not be read; the defaults are shown. Saving backs the file up first."));
         foreach (var block in graphics.Schema.Blocks)
         {
-            var rows = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 10) };
+            var rows = new GraphicsRows { Spacing = 6, Margin = new Thickness(0, 4, 0, 10) };
             foreach (var row in block.Rows.Where(graphics.Shows)) rows.Children.Add(GraphicsRow(graphics, row));
             SettingsBody.Children.Add(rows);
         }
@@ -188,7 +212,7 @@ public partial class MainWindow
                 _windowed = v;
                 OutputSizeChanged();
             }));
-        var sizes = WindowSizes.Fitting(_primarySize, _windowSize);
+        var sizes = WindowSizes.Fitting(Ratio, _primarySize, _primaryScaling);
         var size = Combo(sizes.Select(WindowSizes.Label).ToList(), sizes.ToList().IndexOf(_windowSize));
         size.SelectionChanged += (_, _) =>
         {
@@ -196,7 +220,7 @@ public partial class MainWindow
             _windowSize = sizes[size.SelectedIndex];
             if (_windowed) OutputSizeChanged();
         };
-        rows.Children.Add(Labelled("WINDOW SIZE", size, "The size the window starts at, and the size Alt+Enter leaves fullscreen to.", alwaysHelp: true));
+        rows.Children.Add(Labelled("WINDOW SIZE", size, "The size the window starts at, and the size Alt+Enter leaves fullscreen to, in the shape ASPECT RATIO names below.", alwaysHelp: true));
         SettingsBody.Children.Add(rows);
     }
 
@@ -239,6 +263,10 @@ public partial class MainWindow
             "The game's text and voice-over. Korean, Chinese, Portuguese, Czech, Hungarian and Dutch keep the English voice-over.",
             alwaysHelp: true));
         SettingsBody.Children.Add(Option("SKIP INTRO VIDEOS", "The game starts at its title screen.", _skipIntro, v => _skipIntro = v));
+        SettingsBody.Children.Add(Option("START ON THE MAIN MENU",
+            "The game passes the title screen automatically. "
+            + "Shared with PC OPTIONS → GAMEPLAY; applies at the next start.", _skipTitleScreen,
+            v => _skipTitleScreen = v));
         SettingsBody.Children.Add(Option("CONTROLLER VIBRATION",
             "Controller rumble for impacts, road bumps and engine revs. Off turns all vibration off; VIBRATION STRENGTH "
             + "keeps its value for later.", _controllerVibration, v => _controllerVibration = v));
@@ -423,7 +451,7 @@ public partial class MainWindow
                 var slider = new Slider
                 {
                     Minimum = row.Low, Maximum = high, Value = current, SmallChange = 1, LargeChange = 10,
-                    IsSnapToTickEnabled = true, TickFrequency = 1, Width = 320,
+                    IsSnapToTickEnabled = true, TickFrequency = 1,
                 };
                 var value = new TextBlock { Text = current.ToString(CultureInfo.InvariantCulture), Width = 48,
                     VerticalAlignment = VerticalAlignment.Center, Foreground = Brush("ValueBrush") };
@@ -437,7 +465,14 @@ public partial class MainWindow
                     RefreshPresetCombo(graphics);
                 };
                 AutomationProperties.SetName(slider, row.Label);
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { slider, value, top } };
+                var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+                line.ColumnDefinitions[0].MaxWidth = 320;
+                value.Margin = top.Margin = new Thickness(10, 0, 0, 0);
+                Grid.SetColumn(value, 1);
+                Grid.SetColumn(top, 2);
+                line.Children.Add(slider);
+                line.Children.Add(value);
+                line.Children.Add(top);
                 return Labelled(row.Label, line, row.Description, focus: slider);
             }
             case "choice":
@@ -447,6 +482,7 @@ public partial class MainWindow
                 if (AntiAliasingKeys.Contains(row.Key) && graphics.TemporalUpscaler(OutputSize) is { } upscaler)
                     return Labelled(row.Label, Combo([$"OFF ({upscaler})"], 0, enabled: false), row.Description);
                 var upscalerRow = row.Key == "present_effect";
+                var aspectRow = row.Key == WindowSizes.RatioKey;
                 var choices = row.Key == "resolution_scale" ? graphics.ScaleChoices(OutputSize) : row.Choices!;
                 var index = choices.Select(c => c.Value).ToList().IndexOf(graphics.Value(row.Key!));
                 var combo = Combo(choices.Select(c => c.Label).ToList(), index);
@@ -454,10 +490,13 @@ public partial class MainWindow
                 {
                     if (combo.SelectedIndex < 0) return;
                     graphics.Set(row.Key!, choices[combo.SelectedIndex].Value);
-                    if (upscalerRow) NoteLoweredScale(graphics);
-                    // Rows shown only for some of this setting's values, and the rows the upscaler
-                    // and scale decide, follow it.
-                    if (upscalerRow || row.Key == "resolution_scale"
+                    // The upscaler decides the scale, and ASPECT RATIO the size of the picture the
+                    // scale has to fit: both may lower it. The window takes ASPECT RATIO's shape.
+                    if (aspectRow) _windowSize = WindowSizes.Nearest(Ratio, _windowSize, _primarySize, _primaryScaling);
+                    if (upscalerRow || aspectRow) NoteLoweredScale(graphics);
+                    // Rows shown only for some of this setting's values, the rows the upscaler
+                    // and scale decide, and WINDOW SIZE, follow it.
+                    if (upscalerRow || aspectRow || row.Key == "resolution_scale"
                         || graphics.Schema.SettingRows.Any(r => r.ShownWhen?.ContainsKey(row.Key!) == true))
                         BuildSettingsPanel("");
                     else
@@ -535,9 +574,9 @@ public partial class MainWindow
     private static TextBlock Help(string text, Thickness? margin = null) =>
         new() { Text = text, Classes = { "help" }, TextWrapping = TextWrapping.Wrap, Margin = margin ?? default };
 
-    private async void SaveSettings()
+    private async Task<bool> SaveSettingsAsync()
     {
-        if (_host is not { GameRunning: false } host || _busy) return;
+        if (_host is not { GameRunning: false } host || _busy) return false;
         try
         {
             string? leftover = null;
@@ -562,7 +601,7 @@ public partial class MainWindow
             }
             if (Pfp4Install && (_pfp4Mode != host.Setup.Pfp4Mode || _pfp4HarderAi != host.Setup.Pfp4HarderAi))
             {
-                Pfp4Modes.Switch(host.Layout, host.ModManifest(host.Settings.ActiveVersion ?? host.Payload.Version), host.Setup,
+                Pfp4Modes.Switch(host.Layout, host.ModManifest(host.Settings.ActiveVersion ?? host.BuildKey), host.Setup,
                     _pfp4Mode, _pfp4HarderAi);
                 AppendLog($"Project Forza Plus 4: {ModeText(_pfp4Mode, _pfp4HarderAi)}.");
             }
@@ -570,6 +609,7 @@ public partial class MainWindow
             var settings = host.Settings;
             (settings.SkipIntro, settings.AsyncReadbacks, settings.PresentViaDxgi, settings.Compat, settings.ShowFps, settings.ControllerVibration, settings.BuildJobs, settings.Language) =
                 (_skipIntro, _asyncReadbacks, _presentViaDxgi, _compat, _showFps, _controllerVibration, _buildJobs, _language);
+            settings.SkipTitleScreen = _skipTitleScreen;
             (settings.Windowed, settings.WindowSize) = (_windowed, _windowSize);
             settings.Diagnostic30Fps = _diagnostic30Fps;
             settings.AudioPopFix = _audioPopFix;
@@ -580,14 +620,20 @@ public partial class MainWindow
             settings.VibrationStrength = _vibrationStrength;
             settings.CommandLineOptions = _commandLineOptions.Trim();
             settings.Save();
+            _settingsSaveFailed = false;
             if (_settingsStatus is not null) _settingsStatus.Text = leftover ?? "Saved. Applies at the next start.";
             RefreshUnsavedMark();
             UpdateSummary();
             AppendLog("Settings saved.");
+            return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            // LauncherSettings may already contain the new values even if writing them failed.
+            _settingsSaveFailed = true;
             if (_settingsStatus is not null) _settingsStatus.Text = $"Not saved: {error.Message}";
+            RefreshUnsavedMark();
+            return false;
         }
     }
 

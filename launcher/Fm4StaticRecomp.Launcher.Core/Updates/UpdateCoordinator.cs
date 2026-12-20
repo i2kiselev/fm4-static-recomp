@@ -6,10 +6,20 @@ namespace Fm4StaticRecomp.Launcher.Core.Updates;
 
 public sealed record StagedUpdate(Version Version, string LauncherExe, string SourceZip);
 
-public sealed class UpdateCoordinator(ReleaseClient releases, Downloader downloader, InstallLayout layout, Version current)
+public sealed class UpdateCoordinator(ReleaseClient releases, Downloader downloader, InstallLayout layout, Version current, bool preview = false)
 {
     public async Task<ReleaseInfo?> CheckAsync(CancellationToken cancellation) =>
-        await releases.NewestAsync(cancellation) is { } newest && newest.Version > current ? newest : null;
+        await releases.NewestAsync(cancellation) is { } newest &&
+        (newest.Version > current || preview && newest.Version == current) ? newest : null;
+
+    public async Task<string> DownloadPackageAsync(ReleaseInfo release, IProgress<double>? progress, CancellationToken cancellation)
+    {
+        var name = releases.PackageAsset ?? throw new InvalidOperationException("Windows uses the launcher and source pair.");
+        var sums = await releases.SumsAsync(release, cancellation);
+        var destination = Path.Combine(DownloadFolder(layout, release.Version), name);
+        await downloader.DownloadAsync(release.Assets[name], destination, Sum(sums, name), progress, cancellation);
+        return destination;
+    }
 
     public async Task<StagedUpdate> DownloadAsync(ReleaseInfo release, IProgress<double>? progress, CancellationToken cancellation)
     {

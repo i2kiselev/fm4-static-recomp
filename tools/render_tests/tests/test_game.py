@@ -1,3 +1,5 @@
+# Copyright (c) 2026, i2kiselev
+# BSD 3-Clause License: see LICENSE in the repository root.
 import tempfile
 import unittest
 from pathlib import Path
@@ -71,6 +73,22 @@ class SessionTest(unittest.TestCase):
                 session.press_until("A", Log("never"), timeout=10, step="leave the title")
         self.assertIn("leave the title", str(caught.exception))
         self.assertLessEqual(host.clock, 12)
+
+    def test_set_option_retries_a_missed_step_until_the_game_logs_it(self):
+        host = FakeHost(self.log, signal_after_presses=2,
+                        signal_line="Scripted input: set window_width=1024")
+        with Session(self.run, [], host=host) as session:
+            session.set_option("window_width", 1024)
+        self.assertEqual([line.split()[-1] for line in host.inputs], ["SET:window_width=1024"] * 2)
+
+    def test_set_option_rejects_stale_or_partial_matches(self):
+        host = FakeHost(self.log, signal_after_presses=1,
+                        signal_line="Scripted input: set window_height=5760")
+        self.log.write_text("[2026-10-24 01:00:00.000] [info] [core] [t1] "
+                            "Scripted input: set window_height=576\n", encoding="utf-8")
+        with Session(self.run, [], host=host) as session:
+            with self.assertRaisesRegex(RunBroken, "window_height=576"):
+                session.set_option("window_height", 576)
 
     def test_wait_fails_fast_when_process_exits(self):
         host = FakeHost(self.log, dies_at=2.0)

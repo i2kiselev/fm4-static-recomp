@@ -21,6 +21,7 @@ public class PayloadInfoTests
         WritePayload(temp, "0.2.0");
         var payload = PayloadInfo.Read(temp.Path, "0.2.0");
         Assert.Equal("0.2.0", payload.Version);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(payload.ZipPath))), payload.Hash);
         Assert.Equal("someone/fm4-static-recomp", payload.OwnerRepo);
     }
 

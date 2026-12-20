@@ -7,6 +7,10 @@ instead, see the [manual install](manual-install.md).
 
 ## First setup
 
+On Linux and Steam Deck, start with the [Flatpak instructions](linux.md#installing-the-flatpak).
+On an Apple Silicon Mac, follow the [Mac instructions](macos.md#installing).
+The steps below are for Windows.
+
 1. Download `FM4StaticRecomp-Launcher.zip` from the
    [releases](https://github.com/i2kiselev/fm4-static-recomp/releases) and extract it into a
    short folder you own, for example `D:\FM4`.
@@ -41,8 +45,18 @@ instead, see the [manual install](manual-install.md).
 | **PROFILE** | Adds, renames, imports and deletes [profiles](saves.md) (separate saves). |
 | **CONTENT** | Installs Disc 2 and DLC. Install them only here: the game's own Disc 2 install waits for a disc change that never comes. Also [unlocks the unicorn cars](#unicorn-cars). |
 | **GRAPHICS** | [Playing in a window](windowed.md) and the [GRAPHICS page's settings](graphics.md). **SAVE** on top writes this page and SETTINGS together. |
-| **SETTINGS** | The game's language, launch options (among them CONTROLLER VIBRATION, and VIBRATION STRENGTH, 0–200 %, for a controller that vibrates too weakly), [CUSTOM SOUNDTRACK](launch-options.md#custom-soundtrack) for your own music, advanced options (among them AUDIO POP FIX, on by default, which smooths the pops in the engine sounds, [AUDIO FOR OLDER CPUS](troubleshooting.md#sound-is-slow-late-or-crackles-on-an-older-cpu), off by default, MUSIC ON CRASH and MUSIC FILTER for the race music, SHOW FPS, the [saves folder](saves.md#the-saves-folder), [PRESENT THROUGH DXGI](launch-options.md#frame-generation) and [30 FPS (DIAGNOSTIC)](high-frame-rate.md#testing-a-slow-processor)) and [command-line options](launch-options.md#with-the-launcher-command-line-options) for debugging. On a Project Forza Plus 4 install also its [career mode](project-forza-plus.md#career-modes-and-harder-ai). |
+| **SETTINGS** | The game's language, launch options (among them [START ON THE MAIN MENU](controls.md#the-main-menu), off by default, CONTROLLER VIBRATION, and VIBRATION STRENGTH, 0–200 %, for a controller that vibrates too weakly), [CUSTOM SOUNDTRACK](launch-options.md#custom-soundtrack) for your own music, advanced options (among them AUDIO POP FIX, on by default, which smooths the pops in the engine sounds, [AUDIO FOR OLDER CPUS](troubleshooting.md#sound-is-slow-late-or-crackles-on-an-older-cpu), off by default, MUSIC ON CRASH and MUSIC FILTER for the race music, SHOW FPS, the [saves folder](saves.md#the-saves-folder), [PRESENT THROUGH DXGI](launch-options.md#frame-generation) and [30 FPS (DIAGNOSTIC)](high-frame-rate.md#testing-a-slow-processor)) and [command-line options](launch-options.md#with-the-launcher-command-line-options) for debugging. On a Project Forza Plus 4 install also its [career mode](project-forza-plus.md#career-modes-and-harder-ai). |
 | **CONTROLS** | The keyboard's keys and how fast steering and pedals ramp: [Rebinding keys](controls.md#rebinding-keys). Its **MOUSE** tab turns [looking around with the mouse](controls.md#looking-around-with-the-mouse) on or off and sets its speed. Has its own **SAVE**. |
+| **WHEEL** | A racing wheel and its pedals: the guided set-up, the buttons and the force feedback. See [Racing wheels](wheels.md). Has its own **SAVE**. |
+
+If you click **PLAY** with unsaved edits, the launcher lists the affected pages. Choose
+**SAVE AND PLAY** to save those changes and start the game, or **CANCEL** to keep editing.
+Finish or cancel guided wheel setup before playing.
+
+**START ON THE MAIN MENU** shares its saved choice with PC OPTIONS → GAMEPLAY. SAVE applies
+it to the next start, and a change saved in the game appears in the launcher after exit.
+Your existing launcher choice is kept when you update. An explicit title-screen option in
+COMMAND-LINE OPTIONS affects only that launch.
 
 Installed DLC is treated as fully unlocked. The game automatically repairs incomplete license
 information on startup. Existing installs do not need the original packages again for this
@@ -50,9 +64,11 @@ repair; car files and saves stay unchanged.
 
 ## Playing in a window
 
-**WINDOWED** and **WINDOW SIZE**, at the top of GRAPHICS, start the game in a window, and
-**Alt+Enter** switches between a window and fullscreen while you play. Resizing, black bars and
-upscalers in a window: [Playing in a window](windowed.md).
+Leave **ASPECT RATIO** on **Auto** for fullscreen on an
+[ultrawide or 16:10 screen](aspect-ratio.md). For a window, turn on **WINDOWED** in
+**GRAPHICS**. Choose the shape first, then **WINDOW SIZE**. Auto gives you a 16:9 window.
+Click **SAVE**. While playing, **Alt+Enter** switches between a window and fullscreen.
+See [Playing in a window](windowed.md) for resizing and how the size affects upscaling.
 
 ## Profiles and saves
 
@@ -89,7 +105,7 @@ an unknown profile name, when the game does not start, and after a crash (REPORT
 
 ## The `data` folder
 
-Everything lives in `data\` beside the launcher: the extracted disc, the build tools, the
+On Windows everything lives in `data\` beside the launcher, including the extracted disc, the build tools, the
 builds, your saves and settings. Move or back up the folder as a whole, or keep the saves in a
 [folder of your own](saves.md#the-saves-folder).
 
@@ -108,14 +124,32 @@ builds, your saves and settings. Move or back up the folder as a whole, or keep 
 
 ## Updates
 
-The launcher checks GitHub when it starts (and from CHECK FOR UPDATES).
+The launcher checks GitHub for stable releases when it starts and when you click
+**CHECK FOR UPDATES**. Previews are manual downloads. A preview with this updater can
+offer the stable release even when both display the same version number.
 
-1. **UPDATE TO** downloads the new release and restarts.
-2. The new version then builds beside the current one, which you can keep playing.
-3. **GO BACK TO** switches back.
+**Updating from a Linux preview?** Check [Moving from the old Flatpak](linux.md#moving-from-the-old-flatpak)
+before opening the new launcher. The new Flatpak looks for your saves in a different folder.
 
-Saves, content and settings are kept; each profile's save is zipped to `backups\` in the saves
-folder (`data\backups\` by default) before a new version first runs it.
+1. On Windows, click **UPDATE TO**, then **DOWNLOAD AND RESTART**. For other platforms,
+   follow the [Linux and Steam Deck](linux.md#updating) or [Mac](macos.md#updating) instructions.
+2. If the source package changed, the launcher builds the game beside the current build.
+   You can keep playing while it builds. If it fails, choose **RETRY**.
+3. **GO BACK TO** switches versions. **SWITCH BUILDS** switches between two builds of the
+   same version. The launcher remembers your choice.
+
+For a Windows preview, close the game and launcher. Extract the new
+`FM4StaticRecomp-Launcher.zip` into your existing launcher folder. Replace the matching files,
+including the launcher and its source ZIP together. Keep the `data` folder. Open the launcher.
+Earlier previews such as `0.4.0-linux-test.3` need this manual update first.
+
+Saves, content and settings are kept. Before a profile first runs a new build, the launcher
+backs up its save in the saves folder under `backups\` (normally `data\backups\`).
+
+## On Linux and Steam Deck
+
+See the [Linux guide](linux.md) for installing the Flatpak, updating a preview, finding
+your game data and setting up the launcher without Flatpak.
 
 ## On a Mac
 

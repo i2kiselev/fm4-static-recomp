@@ -37,11 +37,12 @@ public static class LaunchArguments
             ["user_name"] = profile.Gamertag,
             ["fm4_language"] = settings.Language,
         };
-        if (OperatingSystem.IsMacOS()) options["gpu_backend"] = "vulkan";
+        if (!OperatingSystem.IsWindows()) options["gpu_backend"] = "vulkan";
         if (profile.Xuid is { } xuid) options["user_xuid"] = xuid;
         // The mod's AI is tuned on Xenia, about six physics substeps a tick at its 62 fps.
         if (installGame == ProfileStore.Pfp4) options["fm4_car_min_substeps"] = "6";
         if (settings.SkipIntro) options["fm4_skip_intro"] = "true";
+        if (settings.SkipTitleScreen && !Predates(version, new Version(0, 4, 0))) options["fm4_skip_title_screen"] = "true";
         if (settings.ShowFps && !Predates(version, new Version(0, 3, 2))) options["fm4_show_fps"] = "true";
         if (!settings.ControllerVibration && !Predates(version, new Version(0, 3, 2)))
         {
@@ -136,4 +137,13 @@ public static class LaunchArguments
         if (dlcFolder is not null) args.Add($"--fm4_dlc_packages={dlcFolder}");
         return args;
     }
+
+    // Tool modes of 0.4.0 and later; each keeps its own log so runtime.log stays the last game's.
+    public static IReadOnlyList<string> ForWheelProbe(InstallLayout layout) =>
+        [$"--game_data_root={layout.Game}", $"--log_file={Path.Combine(layout.Logs, "wheel-probe.log")}",
+         "--fm4_skip_intro=true", "--fm4_wheel_probe=true"];
+
+    public static IReadOnlyList<string> ForWheelSchema(InstallLayout layout, string schemaPath) =>
+        [$"--game_data_root={layout.Game}", $"--log_file={Path.Combine(layout.Logs, "wheel-schema.log")}",
+         "--fm4_skip_intro=true", $"--fm4_write_wheel_schema={schemaPath}"];
 }

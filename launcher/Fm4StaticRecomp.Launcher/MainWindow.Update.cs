@@ -2,10 +2,12 @@
 // Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root).
 // Adapted from Pinyon Shift's launcher (launcher/PinyonShift.Launcher.Desktop, BSD-3-Clause; see THIRD_PARTY_NOTICES.md).
 using System.Diagnostics;
+using System.Reflection;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Fm4StaticRecomp.Launcher.Controls;
 using Fm4StaticRecomp.Launcher.Core.Discs;
+using Fm4StaticRecomp.Launcher.Core.Install;
 using Fm4StaticRecomp.Launcher.Core.Profiles;
 using Fm4StaticRecomp.Launcher.Core.Setup;
 using Fm4StaticRecomp.Launcher.Core.Updates;
@@ -33,20 +35,27 @@ public partial class MainWindow
     private string? UpdateBlockedNote() =>
         _host is { GameRunning: true } ? BlockedNotes[0] : _versionBuilding ? BlockedNotes[1] : _busy ? BlockedNotes[2] : null;
 
+    private static readonly bool Preview = typeof(MainWindow).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Any(m => m.Key == "Preview" && m.Value == "true");
+
+    private static readonly string? Package = OperatingSystem.IsWindows() ? null
+        : OperatingSystem.IsMacOS() ? ReleaseClient.MacArchive
+        : Environment.GetEnvironmentVariable("FLATPAK_ID") is not null ? ReleaseClient.Flatpak : ReleaseClient.LinuxArchive;
+
+    private static string BuildNumber(string key) =>
+        System.Version.TryParse(key, out var number) && number.Build >= 0 ? number.ToString(3) : key;
+
+    private static string ReleaseLabel(Version version) => $"{version.ToString(3)}{(Preview ? " STABLE" : "")}";
+
     private static UpdateCoordinator Coordinator(LauncherHost host) =>
-        new(new ReleaseClient(host.Http, host.Payload.OwnerRepo, ReleaseClient.ApiBase()), new Downloader(host.Http), host.Layout,
-            System.Version.Parse(host.Payload.Version));
+        new(new ReleaseClient(host.Http, host.Payload.OwnerRepo, ReleaseClient.ApiBase(), Package), new Downloader(host.Http), host.Layout,
+            System.Version.Parse(host.Payload.Version), Preview);
 
     private async Task StartUpdateCheckAsync(bool clicked = false)
     {
         if (_host is not { } host) return;
-        // Windows releases contain an .exe and use Windows self replacement.
-        // Until Mac bundles are published, keep updates manual.
-        if (OperatingSystem.IsMacOS())
-        {
-            UpdateNote.Text = "macOS preview: download updates manually and keep the data folder.";
-            return;
-        }
+        UpdateButton.IsVisible = false;
+        _update = null;
         UpdateNote.Text = "";
         try
         {
@@ -64,11 +73,11 @@ public partial class MainWindow
             return;
         }
         _updateConfirming = false;
-        UpdateButton.Content = $"UPDATE TO {update.Version.ToString(3)}";
+        UpdateButton.Content = $"UPDATE TO {ReleaseLabel(update.Version)}";
         UpdateButton.IsVisible = true;
         var notes = update.Notes.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
-        StatusText.Text = $"{Branding.ProductName} {update.Version.ToString(3)}{(update.Prerelease ? " (pre-release)" : "")} is available. {notes}".Trim();
-        AppendLog($"Update available: {update.Tag}{(update.Prerelease ? " (pre-release)" : "")}.");
+        StatusText.Text = $"{Branding.ProductName} {ReleaseLabel(update.Version)} is available. {notes}".Trim();
+        AppendLog($"Update available: {update.Tag}.");
         UpdateActions();
     }
 
@@ -81,7 +90,12 @@ public partial class MainWindow
         else if (BlockedNotes.Contains(UpdateNote.Text)) UpdateNote.Text = "";
         GoBackButton.IsVisible = _host is { } host && host.Versions.CanGoBack && !_versionBuilding && _mode == Mode.Ready;
         GoBackButton.IsEnabled = !blocked;
-        if (_host?.Settings.PreviousVersion is { } previous) GoBackButton.Content = $"GO BACK TO {previous}";
+        if (_host?.Settings.PreviousVersion is { } previous)
+        {
+            var number = BuildNumber(previous);
+            GoBackButton.Content = _host.Settings.ActiveVersion is { } active && BuildNumber(active) == number
+                ? "SWITCH BUILDS" : $"GO BACK TO {number}";
+        }
         CheckUpdatesButton.IsEnabled = !_busy;
     }
 
@@ -95,24 +109,32 @@ public partial class MainWindow
             StatusText.Text = blocked;
             return;
         }
-        var version = update.Version.ToString(3);
+        var version = ReleaseLabel(update.Version);
         if (!_updateConfirming)
         {
             _updateConfirming = true;
+            if (Package is not null)
+            {
+                StatusText.Text = $"Download and verify {Package} for {version}. You install it after the download. Your data stays in place.";
+                UpdateButton.Content = "DOWNLOAD AND VERIFY";
+                return;
+            }
             StatusText.Text = $"{version} downloads from GitHub and the launcher restarts. Your saves, content and settings stay; " +
                               "the new version then builds beside the current one, which stays playable.";
             UpdateButton.Content = "DOWNLOAD AND RESTART";
             return;
         }
+        string? download = null;
         StagedUpdate? staged = null;
         await RunWorkAsync(async cancellation =>
         {
             try
             {
                 var progress = new Progress<double>(p => StatusText.Text = $"Downloading {version}: {p:P0}");
-                staged = await Coordinator(host).DownloadAsync(update, progress, cancellation);
+                if (Package is null) staged = await Coordinator(host).DownloadAsync(update, progress, cancellation);
+                else download = await Coordinator(host).DownloadPackageAsync(update, progress, cancellation);
             }
-            catch (Exception error) when (error is InvalidDataException or HttpRequestException or IOException or OperationCanceledException)
+            catch (Exception error) when (error is InvalidDataException or HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException)
             {
                 AppendLog($"Update failed: {error.Message}");
                 StatusText.Text = error is ChecksumMismatchException
@@ -122,7 +144,25 @@ public partial class MainWindow
                 _updateConfirming = false;
             }
         });
-        if (staged is null || _closing) return;
+        if (_closing) return;
+        if (download is not null)
+        {
+            _updateConfirming = false;
+            UpdateButton.Content = $"UPDATE TO {version}";
+            var steps = Package switch
+            {
+                ReleaseClient.Flatpak => "In Desktop Mode, open the folder above in your file manager. Open a terminal there and run flatpak install --user ./FM4StaticRecomp.flatpak. Keep the existing app data.",
+                ReleaseClient.MacArchive => "Double-click the ZIP and replace FM4 Static Recomp.app in Applications. Keep your game data folder.",
+                _ => "Extract the archive. Copy the contents of the extracted folder into your current launcher folder, replacing matching files. Keep the data folder.",
+            };
+            StatusText.Text = $"Verified {download}";
+            if (await Dialog.AskAsync(this, "DOWNLOAD VERIFIED",
+                $"Saved to {download}\n\nClose the game and launcher. {steps} Then reopen the launcher.",
+                "SHOW IN FOLDER", "CLOSE") == "SHOW IN FOLDER")
+                LauncherHost.Reveal(download);
+            return;
+        }
+        if (staged is null) return;
         try
         {
             StatusText.Text = "Installing the new launcher.";
@@ -156,7 +196,7 @@ public partial class MainWindow
     private async Task BuildPayloadVersionAsync()
     {
         if (_host is not { } host || host.Settings.ActiveVersion is not { } active || host.Setup.Disc1Release is not { } release) return;
-        var version = host.Payload.Version;
+        var version = host.BuildKey;
         _versionOffer = null;
         if (_mode == Mode.Ready) AltButton.IsVisible = false;
         _versionBuilding = true;
@@ -179,9 +219,11 @@ public partial class MainWindow
 
     private async Task BuildSideBySideAsync(LauncherHost host, string active, string release, string version, CancellationToken cancellation)
     {
+        var number = host.Payload.Version;
+        var current = BuildNumber(active);
         try
         {
-            SetProgress(-1, $"Building {version}: preparing the source.");
+            SetProgress(-1, $"Building {number}: preparing the source.");
             await host.PrepareSourceAsync(cancellation);
             var next = await Task.Run(host.Manifest, cancellation);
             var installed = await Task.Run(() => DiscManifest.Load(host.Layout.DiscManifestOf(active)), cancellation);
@@ -193,37 +235,47 @@ public partial class MainWindow
                 // Spec 13: the active version stays playable until the player chooses the disc.
                 ProgressPanel.IsVisible = false;
                 Offer("CHOOSE DISC 1",
-                    $"{version} needs files your installed Disc 1 lacks. You can keep playing {active}; CHOOSE DISC 1 extracts the disc again.",
+                    $"{number} needs files your installed Disc 1 lacks. You can keep playing {current}; CHOOSE DISC 1 extracts the disc again.",
                     ChooseDisc1Again);
+                return;
+            }
+            if (OperatingSystem.IsLinux() &&
+                SpaceCheck.Problem(host.Layout.Source(version), SpaceCheck.LinuxUpdate, FreeBytes, linux: true) is { } space)
+            {
+                ProgressPanel.IsVisible = false;
+                Offer("RETRY", $"{space} You can keep playing {current}.", BuildPayloadVersionAsync);
                 return;
             }
             // The new version's pinned files may come under new licences: asked again then (spec 5).
             if (await AskLicenceAsync(host, cancellation) is not { } licenceAccepted)
             {
                 ProgressPanel.IsVisible = false;
-                Offer("RETRY", $"Building {version} needs Microsoft's licence or their installer. You can keep playing {active}.",
+                Offer("RETRY", $"Building {number} needs Microsoft's licence or their installer. You can keep playing {current}.",
                     BuildPayloadVersionAsync);
                 return;
             }
-            var request = new SetupRequest(version, host.Settings.BuildJobs, licenceAccepted, host.Settings.UseVisualStudioInstaller);
+            var request = new SetupRequest(version, host.Settings.BuildJobs, licenceAccepted, host.Settings.UseVisualStudioInstaller)
+            {
+                CompatibleUpdate = true,
+            };
             var progress = new Progress<SetupEvent>(e =>
             {
                 var overall = SetupProgress.Overall(e);
-                SetProgress(overall, $"Building {version}: {e.Message}");
+                SetProgress(overall, $"Building {number}: {e.Message}");
                 AppendLog($"[{e.Stage} {e.Percent}%] {e.Message}");
             });
             var failure = await new VersionBuilder(host.Layout, host.Versions, host.Setup, host.Runner)
-                .BuildVersionAsync(request, host.Payload.ZipPath, progress, AppendLog, cancellation);
+                .BuildVersionAsync(request, host.Payload.ZipPath, progress, AppendLog, cancellation, host.Payload.Hash);
             ProgressPanel.IsVisible = _mode != Mode.Ready;
             if (failure is not null)
             {
                 AppendLog(FailureText(failure));
-                Offer("RETRY", $"Building {version} failed: {failure.Message} You can keep playing {active}.", BuildPayloadVersionAsync);
+                Offer("RETRY", $"Building {number} failed: {failure.Message} You can keep playing {current}.", BuildPayloadVersionAsync);
                 return;
             }
             host.ReloadFonts();
             VectorHeading.Fonts = host.Fonts;
-            StatusText.Text = $"Updated to {version}.";
+            StatusText.Text = $"Updated to {number}.";
             if (_mode == Mode.Ready)
             {
                 AltButton.IsVisible = false;
@@ -233,11 +285,12 @@ public partial class MainWindow
         catch (OperationCanceledException)
         {
             ProgressPanel.IsVisible = false;
+            if (!_closing) Offer("RETRY", $"Build cancelled. You can keep playing {current}.", BuildPayloadVersionAsync);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
             ProgressPanel.IsVisible = false;
-            StatusText.Text = $"Building {version} failed: {error.Message} You can keep playing {active}.";
+            Offer("RETRY", $"Building {number} failed: {error.Message} You can keep playing {current}.", BuildPayloadVersionAsync);
         }
     }
 
@@ -272,7 +325,7 @@ public partial class MainWindow
         host.ReloadFonts();
         VectorHeading.Fonts = host.Fonts;
         AppendLog($"Went back to {host.Settings.ActiveVersion}.");
-        StatusText.Text = $"Playing {host.Settings.ActiveVersion} again.";
+        StatusText.Text = $"Switched to {BuildNumber(host.Settings.ActiveVersion!)}.";
         ShowMode(Mode.Ready);
     }
 }

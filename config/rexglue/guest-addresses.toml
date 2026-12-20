@@ -10,6 +10,14 @@ kMakeLocString = 0x822B1AE8
 kMakeMenuLabel = 0x82971220
 # Adds an item to a menu (menu, label, action, 1, 0).
 kMenuAddItem = 0x8266FF00
+# Takes a prompt out of a prompt bar's data source (source, index).
+kPromptSourceRemove = 0x8266FB20
+# Puts a prompt into a prompt bar's data source (source, index, button, label, icon path, button, gap f1, 1).
+kPromptSourceInsert = 0x82673AD8
+# Shows the game's YES / NO box over a screen (screen, message, title, on YES, on NO, sound, 0).
+kShowYesNo = 0x824EF660
+# Makes a screen callback for a box's button (holder, {screen, id}): it copies the pair.
+kMakeScreenCallback = 0x824EDDE8
 # The string lookup Fm4GraphicsOptionText hooks (its entry), called for the original text.
 kStringLookup = 0x823A4780
 # Assigns a text element's wide string (string, text, length), as its SetText does.
@@ -17,10 +25,126 @@ kTextAssign = 0x82360E98
 # Where a scene text element's setup resumes after its string's GetText (the string lookup's
 # caller's return address); the element is the caller's r31.
 kTextSetupGetTextReturn = 0x8234FDA4
+# The aspect helper's return addresses in the race camera's slot publication (Rev 1 822CA758):
+# the camera's aspect, then the CPU visibility record's.
+kRaceCameraAspectReturn = 0x822CAC2C
+kRaceVisibilityAspectReturn = 0x822CAE8C
+
+# QUICK RESTART: the pause menu's "restart confirmed" handler (this = the pause menu), what
+# its RESTART box's YES button calls back.
+kPauseMenuRestartConfirmed = 0x825A9C40
+# QUICK RESTART: the pre-race screen's START RACE (this = the screen), its press handler's
+# item 7: sets the race going and asks the screen manager for the race.
+kPreRaceStartRace = 0x825C1630
+# Plays a UI sound (manager, scene key, sound id). The vtable slot differs across images.
+kUiManagerPlaySound = 0x8297B618
 
 # Guest data the hooks read.
 [data]
+kCareerMainMenuVtable = 0x8203E384
+kMyProfileSceneVtable = 0x8203E4C4
+kProfileControllerVtable = 0x82027724
+kProfileHudVtable = 0x8202507C
+kProfileAudioVtable = 0x82024A6C
+kProfileVideoVtable = 0x820264D4
+kProfileMultiscreenVtable = 0x82039AEC
+kProfileHeadTrackingVtable = 0x82035234
+kTeamCreditsVtable = 0x8202C4DC
+kSplashSceneVtable = 0x8204649C
+kCareerEventSelectVtable = 0x82031FC4
+kCareerRaceSelectVtable = 0x820309E4
+kRaceInfoVtable = 0x82043FE4
+kLoadingCareerVtable = 0x8202EC3C
+kLoadingFreeplayVtable = 0x8202E8DC
+kRegisterCarVtable = 0x820440EC
+kCalendarCarCheckVtable = 0x82033B6C
+kWorldTourVtable = 0x8204CBDC
+kWorldTourStartPopupVtable = 0x8202BE8C
+# ForzaUI::CCarSelect, shared by Free Play and other front-end flows.
+kCarPickerSceneVtable = 0x82034114
+# ForzaUI::CManufacturerSelect.
+kManufacturerPickerSceneVtable = 0x8202C3CC
+# ForzaUI::CTrackSelect (not the Kinect or scoreboard scene).
+kTrackPickerSceneVtable = 0x82026FBC
+# ForzaUI::CEnvironmentSelect, the circuit-logo carousel before the layout picker.
+kEnvironmentPickerSceneVtable = 0x820269B4
+kSplitLobbyVtable = 0x8204659C
+kSplitOptionsVtable = 0x820458C4
+kLobbyCarSelectVtable = 0x8203953C
+kMyCarsSceneVtable = 0x8203AA4C
+kPopupMenuSceneVtable = 0x82027A24
+kPopupFilterVtable = 0x82042F14
+kHomespaceSelectSceneVtable = 0x82026AB4
+kPaintMenuVtable = 0x82026DBC
+kLiveryColorSelectVtable = 0x82027184
+kLiveryLayerSelectVtable = 0x8202728C
+kLiveryVinylSelectVtable = 0x8202738C
+kBenchmarkVtable = 0x8202751C
+kLiveryCatalogVtable = 0x82027824
+kLiveryLayerPositionVtable = 0x82027924
+kTintAmountVtable = 0x82027F4C
+kQuickUpgradeVtable = 0x8202A524
+kTuneMenuVtable = 0x8202ADDC
+kUpgradeShopVtable = 0x8204736C
+kUpgradeConfirmVtable = 0x82045D7C
+kLoadSaveTuneVtable = 0x8202CC44
+kLoadSaveLiveryVtable = 0x8202CDDC
+kLoadSaveLiveryGroupVtable = 0x8203779C
+# Holds the front-end flow object (mode at +0x10).
+kFrontendFlowPointer = 0x82DC36E8
+# The hash of READY_FOR_TROPHY, set by the game at start (a World Tour scene event).
+kWorldTourReadyForTrophy = 0x82DDEEDC
+# CSplash's vtable (the title screen and main menu).
+kSplashVtable = 0x8204649C
+# The gap between a prompt bar's prompts (float).
+kPromptGap = 0x82000F28
+# The prompt icon paths: 11 per prompt style.
+kPromptIcons = 0x82D6EDC0
+# The help buttons' string table (the prompts' labels).
+kHelpButtonsTable = 0x8200A364
+# IDS_Back's string key, set by the game at start.
+kBackStringKey = 0x82DE05C4
+# The YES / NO box's sound.
+kYesNoSound = 0x82E025D4
 # Holds the render scenario manager.
 kScenarioManagerPointer = 0x82DC3750
 # Each scenario control's offset, indexed by control id.
 kControlOffsetTable = 0x82D59FF0
+# Holds the UI object manager. The play-sound method uses the scene key for sound overrides.
+# A UI element passes its root's key. PC OPTIONS passes 0 for the default sounds.
+kUiManagerPointer = 0x82DC36CC
+# The ids of ui4audio.xml's UI sound events, each made from its name by a static initializer:
+# NewObjectFocus, Spinner, SpinnerEnd, SliderStep_Increment, SliderStep_Decrement, SliderEnd,
+# TabLeft, TabRight, Accept, Cancel and PopupError.
+kUiSoundMove = 0x82E022A8
+kUiSoundSpinner = 0x82E025C0
+kUiSoundSpinnerEnd = 0x82E024F4
+kUiSoundSliderUp = 0x82E02148
+kUiSoundSliderDown = 0x82E02334
+kUiSoundSliderEnd = 0x82E024D0
+kUiSoundTabLeft = 0x82E025B4
+kUiSoundTabRight = 0x82E023B4
+kUiSoundAccept = 0x82E024A0
+kUiSoundCancel = 0x82E023A8
+kUiSoundError = 0x82E024F8
+# QUICK RESTART's short start, the parsed 321Tuning.xml and 321Cams.xml (read as the first race
+# loads): OverrideRevsDuration (a float), and before it the slot of the start sequence's
+# controller, which keeps the duration plus one second at +8.
+kStartDuration = 0x82DDB130
+kStartControllerSlot = 0x82DDB12C
+# PreRaceCamsFadeOut's Duration (a float).
+kPreRaceCamsFade = 0x82DDB1D0
+# The AI's and the player's rev keyframes: vectors (begin pointer first) of
+# {average, deviation, throttle, target, timeout} floats.
+kAiRevKeyframes = 0x82DDB1A4
+kHumanRevKeyframes = 0x82DDB24C
+# The start cameras (321Cams.xml): a pointer to them, 0x1B0 bytes each, with each camera's
+# fade in {duration, hold} at +0x10 and fade out duration at +0x30.
+kStartCams = 0x82DDF344
+# AUTO RESTART ON DIRTY LAP: holds the race's owner, with the race's drivers at +0x310 (a vector
+# of driver pointers: begin, end, in race order). A driver's lap state is at its +0x10; the lap is
+# dirty while +0x392E, +0x3931 or +0x3932 is set, as the driver's IsLapClean (its vtable's slot 6,
+# 0x824A5BD8) tests. The lap timer's warning icon shows the same.
+kRaceDriversOwner = 0x82DC3704
+# The vtable of a player's controller (a driver's +0x20); an AI driver's is 0x8200254C.
+kPlayerControllerVtable = 0x8200265C

@@ -376,17 +376,17 @@ void HostUi::PacePaint() {
   next_paint_ = std::max(next_paint_ + period, now);
 }
 
-void HostUi::SwitchTab(size_t tab) {
+std::optional<bool> HostUi::SwitchTab(size_t tab) {
   if (tab == tab_ || tab >= tabs_.size() || screen_->capturing()) {
-    return;
+    return std::nullopt;
   }
   if (!screen_->MayLeave()) {
     RequestPaint();
-    return;
+    return false;
   }
   std::unique_ptr<MenuScreen> screen = tabs_[tab].create();
   if (!screen) {
-    return;
+    return std::nullopt;
   }
   screen_->Update(true);
   screen_ = std::move(screen);
@@ -395,6 +395,44 @@ void HostUi::SwitchTab(size_t tab) {
   pointer_first_.reset();
   REXLOG_INFO("Host UI: tab {}", screen_->title());
   RequestPaint();
+  return true;
+}
+
+void HostUi::SwitchTabWithSound(size_t tab, MenuSound sound) {
+  if (const auto switched = SwitchTab(tab)) {
+    PlaySound(*switched ? sound : MenuSound::kError);
+  }
+}
+
+void HostUi::PlaySound(std::optional<MenuSound> sound) {
+  if (sound && sound_) {
+    sound_(*sound);
+  }
+}
+
+HostUi::RowState HostUi::FocusedState() const {
+  RowState state;
+  state.focus = screen_->focus();
+  state.slot = screen_->slot();
+  if (state.focus < screen_->rows().size()) {
+    const MenuRow& row = screen_->rows()[state.focus];
+    if (row.value) {
+      state.value = row.value();
+    }
+    if (row.slider) {
+      state.slider = row.slider->get();
+    }
+  }
+  return state;
+}
+
+void HostUi::PlaySlideSound(int direction, bool changed) {
+  if (changed) {
+    slide_at_end_ = false;
+    PlaySound(direction < 0 ? MenuSound::kSlideDown : MenuSound::kSlideUp);
+  } else if (!std::exchange(slide_at_end_, true)) {
+    PlaySound(MenuSound::kSlideEnd);
+  }
 }
 
 void HostUi::Apply(NavCommand command) {
@@ -404,14 +442,32 @@ void HostUi::Apply(NavCommand command) {
   pointer_first_.reset();
   if (command == NavCommand::kPreviousTab || command == NavCommand::kNextTab) {
     if (tabs_.size() > 1) {
-      SwitchTab((tab_ + (command == NavCommand::kNextTab ? 1 : tabs_.size() - 1)) %
-                tabs_.size());
+      SwitchTabWithSound(
+          (tab_ + (command == NavCommand::kNextTab ? 1 : tabs_.size() - 1)) % tabs_.size(),
+          command == NavCommand::kNextTab ? MenuSound::kTabRight : MenuSound::kTabLeft);
     }
     return;
   }
+  NavOutcome outcome{.command = command, .capturing = screen_->capturing()};
+  if (screen_->focus() < screen_->rows().size()) {
+    const MenuRow& row = screen_->rows()[screen_->focus()];
+    outcome.slider = row.slider.has_value();
+    outcome.slots = bool(row.slots);
+    outcome.inert = !row.is_enabled() || screen_->status().busy || (!row.adjust && !row.slider && !row.slots);
+  }
+  const RowState before = FocusedState();
   applying_ = true;
   const MenuScreen::Result result = screen_->Handle(command);
   applying_ = false;
+  outcome.handled = result == MenuScreen::Result::kChanged;
+  outcome.left_screen = result == MenuScreen::Result::kBack;
+  if (!outcome.left_screen) {
+    const RowState after = FocusedState();
+    outcome.focus_moved = after.focus != before.focus;
+    outcome.value_changed = !outcome.focus_moved && after != before;
+    if (outcome.focus_moved) slide_at_end_ = false;  // another slider: its end sounds again
+  }
+  PlaySound(NavSound(outcome));
   if (std::exchange(close_pending_, false) || result == MenuScreen::Result::kBack) {
     Close();
     return;
@@ -443,6 +499,9 @@ void HostUi::PollPad() {
   if (!on_slider) {
     slide_owed_ = 0.0f;
   }
+  if (std::abs(int(state.gamepad.thumb_lx)) < 7849) {  // the stick let go: the next push into an end sounds again
+    slide_at_end_ = false;
+  }
   if (commands.empty() && !slide_steps) {
     return;
   }
@@ -453,8 +512,12 @@ void HostUi::PollPad() {
         if (alive.expired()) {
           return;
         }
-        if (slide_steps && is_open() && screen_->Slide(slide_steps) != MenuScreen::Result::kNone) {
-          RequestPaint();
+        if (slide_steps && is_open()) {
+          const bool changed = screen_->Slide(slide_steps) != MenuScreen::Result::kNone;
+          PlaySlideSound(slide_steps, changed);
+          if (changed) {
+            RequestPaint();
+          }
         }
         for (NavCommand command : commands) {
           Apply(command);
@@ -497,6 +560,9 @@ HostUi::Canvas HostUi::ComputeCanvas(rex::ui::UIDrawContext& context) const {
   canvas.scale = std::min(width / kTitleWidth, height / kTitleHeight);
   canvas.x = x + (width - kTitleWidth * canvas.scale) * 0.5f;
   canvas.y = y + (height - kTitleHeight * canvas.scale) * 0.5f;
+  if (canvas.scale > 0.0f) {
+    canvas.wing = (canvas.x - x) / canvas.scale;
+  }
   return canvas;
 }
 
@@ -856,6 +922,7 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
 
   // The title strip.
   fade_ = strip_fade;
+  canvas_.x -= canvas_.wing * canvas_.scale;
   DrawRect(0.0f, 0.0f, kStripWidth, kTitleHeight, kBlack);
   DrawRect(kStripWidth, 0.0f, kStripEdgeWidth, kTitleHeight, kStripEdge);
   DrawRect(0.0f, kAccentY, kStripWidth, 2.0f, kRed);
@@ -873,16 +940,18 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
   const size_t visible_rows = slider_section ? kVisibleRows - kSliderSectionRows : kVisibleRows;
 
   // Frame lines and column headers.
-  DrawRect(kContentLeft, kRowsTop - 1.0f, kTitleWidth - kContentLeft, 1.0f, kLine);
+  const float content_left = kContentLeft - canvas_.wing;
+  DrawRect(content_left, kRowsTop - 1.0f, kTitleWidth - content_left, 1.0f, kLine);
   DrawRect(kColumnX, kRowsTop - 45.0f, 1.0f, 45.0f, kLine);
   if (slider_section) {
-    DrawRect(kContentLeft, kRowsTop + list_shift - 1.0f, kRowsRight - kContentLeft, 1.0f, kLine);
+    DrawRect(content_left, kRowsTop + list_shift - 1.0f, kRowsRight - content_left, 1.0f, kLine);
     DrawRect(kColumnX, kRowsTop + list_shift - 45.0f, 1.0f, 45.0f, kLine);
   }
   DrawRect(kPanelX, 0.0f, 1.0f, kHelpLineY, kLine);
-  DrawRect(kContentLeft, kHelpLineY, kHelpRight - kContentLeft, 1.0f, kLine);
+  DrawRect(content_left, kHelpLineY, kHelpRight + canvas_.wing - content_left, 1.0f, kLine);
   DrawRect(kHelpRight, kHelpLineY, 1.0f, 33.0f, kLine);
-  DrawRect(kHelpRight + 5.0f, kHelpLineY - 1.0f, kTitleWidth - kHelpRight - 5.0f, 2.0f, kRed);
+  DrawRect(kHelpRight + canvas_.wing + 5.0f, kHelpLineY - 1.0f, kTitleWidth - kHelpRight - 5.0f,
+           2.0f, kRed);
   const std::vector<std::string>& headers = screen.headers();
   DrawText(Face::kMedium, kTextSize, headers.empty() ? "CATEGORY" : headers[0], kLabelRight,
            kHeaderBaseline + list_shift, kHeader, 1.0f);
@@ -902,7 +971,7 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
   row_rects_.assign(rows.size(), RowRect{0, 0, -1, -1});
   if (slider_section) {
     DrawSliderSection(rows[0], screen.focus() == 0 && rows[0].is_enabled());
-    row_rects_[0] = RowRect{canvas_.x + kContentLeft * canvas_.scale,
+    row_rects_[0] = RowRect{canvas_.x + content_left * canvas_.scale,
                             canvas_.y + kRowsTop * canvas_.scale,
                             canvas_.x + kRowsRight * canvas_.scale,
                             canvas_.y + (kRowsTop + kRowPitch) * canvas_.scale};
@@ -915,10 +984,10 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
     const float baseline = top + kRowBaseline;
     // In the gap between the rows; the list's own top line marks the first.
     if (row.divider_above && i > first) {
-      DrawRect(kContentLeft, top - 1.5f, kRowsRight - kContentLeft, 1.0f, kLine);
+      DrawRect(content_left, top - 1.5f, kRowsRight - content_left, 1.0f, kLine);
     }
     if (row.heading) {
-      DrawText(Face::kCondensed, kTextSize + 3.0f, row.label, kContentLeft + 4.0f, baseline,
+      DrawText(Face::kCondensed, kTextSize + 3.0f, row.label, content_left + 4.0f, baseline,
                kHeader);
       continue;
     }
@@ -961,7 +1030,7 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
       DrawRect(kColumnX + 5.0f, top + (kBarHeight - kUnappliedMark) * 0.5f, kUnappliedMark,
                kUnappliedMark, kRed);
     }
-    row_rects_[i] = RowRect{canvas_.x + kContentLeft * canvas_.scale,
+    row_rects_[i] = RowRect{canvas_.x + content_left * canvas_.scale,
                             canvas_.y + top * canvas_.scale,
                             canvas_.x + kRowsRight * canvas_.scale,
                             canvas_.y + (top + kRowPitch) * canvas_.scale};
@@ -1047,11 +1116,11 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
                           std::chrono::steady_clock::now() - start_time_)
                           .count() /
                       80;
-    DrawRotated(kContentLeft + 22.0f, kHelpBaseline - 5.0f, 26.0f, float(step % 10) / 10.0f,
+    DrawRotated(content_left + 22.0f, kHelpBaseline - 5.0f, 26.0f, float(step % 10) / 10.0f,
                 kWhite, spinner_.get());
   }
   if (!status.text.empty()) {
-    DrawText(Face::kMedium, kHelpSize, status.text, kContentLeft + 44.0f, kHelpBaseline,
+    DrawText(Face::kMedium, kHelpSize, status.text, content_left + 44.0f, kHelpBaseline,
              status.warning ? kRed : kLabel);
   }
 
@@ -1077,7 +1146,7 @@ void HostUi::DrawTabs() {
   const float icon_width = keyboard_prompts_ ? kHelpIconSize : kTabIconWidth;
   const float icon_height = keyboard_prompts_ ? kHelpIconSize : kTabIconHeight;
   const float icon_top = kTabBaseline - 6.0f - icon_height * 0.5f;
-  float x = kContentLeft;
+  float x = kContentLeft - canvas_.wing;
   if (previous) {
     DrawRect(x, icon_top, icon_width, icon_height, kWhite, previous);
   }
@@ -1165,7 +1234,7 @@ void HostUi::OnKeyDown(rex::ui::KeyEvent& e) {
   if (screen_->capturing()) {
     if (const std::string name = input::BindKeyName(key); !e.prev_state() && !name.empty()) {
       captured_key_ = int(key);
-      screen_->CaptureKey(name);
+      if (screen_->CaptureKey(name) == MenuScreen::Result::kChanged) PlaySound(MenuSound::kAccept);
       RequestPaint();
     }
     return;
@@ -1236,7 +1305,7 @@ void HostUi::OnMouseDown(rex::ui::MouseEvent& e) {
   };
   for (size_t i = 0; i < tab_rects_.size(); ++i) {
     if (inside(tab_rects_[i])) {
-      SwitchTab(i);
+      SwitchTabWithSound(i, i < tab_ ? MenuSound::kTabLeft : MenuSound::kTabRight);
       return;
     }
   }
@@ -1259,19 +1328,30 @@ void HostUi::OnMouseDown(rex::ui::MouseEvent& e) {
     const float bar_x0 = canvas_.x + (kSliderBarLeft + 2.0f) * canvas_.scale;
     const float bar_x1 = canvas_.x + (kSliderBarRight - 2.0f) * canvas_.scale;
     const float slack = 6.0f * canvas_.scale;
-    if (float(e.x()) >= bar_x0 - slack && float(e.x()) < bar_x1 + slack &&
-        screen_->SlideTo((float(e.x()) - bar_x0) / (bar_x1 - bar_x0)) !=
-            MenuScreen::Result::kNone) {
-      RequestPaint();
+    if (float(e.x()) >= bar_x0 - slack && float(e.x()) < bar_x1 + slack) {
+      const int value = screen_->rows()[focus].slider->get();
+      if (screen_->SlideTo((float(e.x()) - bar_x0) / (bar_x1 - bar_x0)) !=
+          MenuScreen::Result::kNone) {
+        slide_at_end_ = false;
+        PlaySound(screen_->rows()[focus].slider->get() < value ? MenuSound::kSlideDown
+                                                                : MenuSound::kSlideUp);
+        RequestPaint();
+      }
     }
     return;
   }
-  // Clicking a row steps it: on the left arrow backwards, anywhere else
-  // forwards.
+  // Clicking a row's arrows steps it back or on, stopping at the ends as left and right do;
+  // clicking anywhere else steps it forward, rolling over as accept does.
   const float arrow_x0 = canvas_.x + (kRowsRight - kArrowBoxWidth) * canvas_.scale;
   const float arrow_split = canvas_.x + (kRowsRight - kArrowBoxWidth * 0.5f) * canvas_.scale;
-  const bool back = float(e.x()) >= arrow_x0 && float(e.x()) < arrow_split;
-  Apply(back ? NavCommand::kLeft : NavCommand::kRight);
+  const float arrow_x1 = canvas_.x + kRowsRight * canvas_.scale;
+  if (float(e.x()) >= arrow_x0 && float(e.x()) < arrow_split) {
+    Apply(NavCommand::kLeft);
+  } else if (float(e.x()) >= arrow_split && float(e.x()) < arrow_x1) {
+    Apply(NavCommand::kRight);
+  } else {
+    Apply(NavCommand::kAccept);
+  }
 }
 
 void HostUi::OnMouseWheel(rex::ui::MouseEvent& e) {

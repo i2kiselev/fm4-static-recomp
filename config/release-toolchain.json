@@ -96,15 +96,15 @@
   "sdk": {
     "repository": "https://github.com/i2kiselev/shiftglue-sdk",
     "branch": "fm4-static-recomp",
-    "revision": "d16189ff0488352f26b66a8fc3cbb723533fb3b6",
+    "revision": "910f900ca7fb86f5f8f75fb31723677302b88b21",
     "fallback_path": ".local/shiftglue-sdk",
     "bundle": {
-      "url": "https://github.com/i2kiselev/shiftglue-sdk/releases/download/fm4-sdk-d16189ff0488/shiftglue-sdk-d16189ff0488-windows-x64.tar.xz",
-      "sha256": "7E676998D6E60A5A29276508B2805BC29E0DEB34BAEE1520D4E75C93850D9403",
+      "url": "https://github.com/i2kiselev/shiftglue-sdk/releases/download/fm4-sdk-910f900ca7fb/shiftglue-sdk-910f900ca7fb-windows-x64.tar.xz",
+      "sha256": "D2E938C537E3EE261FF843FD3CE1055F46D9225D41A0E9E09289EA03F189A1B4",
       "install_path": ".local/shiftglue-sdk-prebuilt",
       "sources": {
-        "url": "https://github.com/i2kiselev/shiftglue-sdk/releases/download/fm4-sdk-d16189ff0488/shiftglue-sdk-d16189ff0488-sources.tar.xz",
-        "sha256": "F290741CC627FA596C87DE5013957F536BDA2D176A48C173118C8B0BD2BE3F80"
+        "url": "https://github.com/i2kiselev/shiftglue-sdk/releases/download/fm4-sdk-910f900ca7fb/shiftglue-sdk-910f900ca7fb-sources.tar.xz",
+        "sha256": "7DA0EF2B9A76235670C4A5F326C490C25354A79679E054986D9B99031EF40AC6"
       }
     }
   }

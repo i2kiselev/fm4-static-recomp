@@ -50,6 +50,128 @@ address = 0x824360D8
 name = "Fm4DepthOfFieldOption"
 registers = ["r4"]
 
+# The head of the render-fence wait loop (calls 826E8358, a delay-hint spin, until the
+# GPU completes the fence): Fm4GuestFenceWait sleeps there once a wait lasts.
+[[midasm_hook]]
+address = 0x822B0818
+name = "Fm4GuestFenceWait"
+
+# The viewport aspect helper's return (r3 = viewport: width +8, height +12; f1 = width / height).
+# ASPECT RATIO widens the race camera's 1280x720 view there, for its projection and for the CPU
+# visibility record alike; the caller's return address tells them from mirrors and menus.
+[[midasm_hook]]
+address = 0x822B63AC
+name = "Fm4ViewportAspect"
+context = true
+registers = ["r3", "f1"]
+
+# The race camera's slot publication (r31 = slot: viewport width +10, height +14) has its vertical
+# field of view in radians in f1, before converting it to degrees for the camera, and again for
+# the CPU visibility record: ASPECT RATIO widens the 1280x720 view's for Vert+ (16:10).
+[[midasm_hook]]
+address = 0x822CABF8
+name = "Fm4RaceCameraFov"
+registers = ["r31", "f1"]
+
+[[midasm_hook]]
+address = 0x822CAE7C
+name = "Fm4RaceCameraFov"
+registers = ["r31", "f1"]
+
+[[midasm_hook]]
+address = 0x82A6FFE8
+name = "Fm4BrandAssetAllocation"
+registers = ["r31", "r30", "r3"]
+
+[[midasm_hook]]
+address = 0x82A70020
+name = "Fm4BrandAssetRead"
+registers = ["r31", "r30"]
+
+# Scene-list visitor: its last non-removing scene identifies the active car picker.
+[[midasm_hook]]
+address = 0x8297F948
+name = "Fm4CarPickerScene"
+registers = ["r3"]
+
+# CBackgroundMain selects the backdrop mode; only Free Play's color showroom selects its view.
+[[midasm_hook]]
+address = 0x824FB6F0
+name = "Fm4ShowroomBackgroundMode"
+registers = ["r3", "r4"]
+
+# CUI4PresentationRenderer forwards f31 to the camera's aspect setter after setting its FOV
+# and before building its projection. r31 is the enabled view slot, r30 its camera.
+[[midasm_hook]]
+address = 0x824B81BC
+name = "Fm4ShowroomViewAspect"
+registers = ["r30", "r31", "f31"]
+
+# Motion blur's reprojection has just loaded its fixed 9/16 into f28 (its projection's X scale is
+# the Y scale times f28): ASPECT RATIO divides it by the race camera's widening.
+[[midasm_hook]]
+address = 0x8287B488
+name = "Fm4MotionBlurAspect"
+registers = ["f28"]
+
+# Each Anark UI node after its inherited matrix is pushed (r30 traversal, r31 node):
+# ASPECT RATIO places race UI at the wide window's edges and stretches full-width quads.
+[[midasm_hook]]
+address = 0x8233D594
+name = "Fm4UltrawideUi"
+registers = ["r30", "r31"]
+
+# The UI geometry submit (r4 = renderer element), before its prologue: in wide race frames it
+# skips quads lying wholly off the canvas that no traversal placed (scenes the game keeps drawing
+# without re-traversing them), which the squeeze would otherwise bring into view.
+[[midasm_hook]]
+address = 0x8233E688
+name = "Fm4UltrawideUiDraw"
+registers = ["r4"]
+return_on_true = true
+
+# Before Anark copies the texture-stage descriptor into its by-value stack arguments.
+# r27 is the element; r31 is the texture.
+[[midasm_hook]]
+address = 0x8233E898
+name = "Fm4CarPickerWarehouseTexture"
+registers = ["r1", "r27", "r31"]
+
+# Quad world matrix by value, after loading its rows and before the renderer consumes them.
+[[midasm_hook]]
+address = 0x8233EBD4
+name = "Fm4SplashRailDraw"
+registers = ["r27", "r4", "r6", "r8", "r10"]
+
+# The UI text draw (r4 = renderer element), before its prologue: the same for text placed off
+# the canvas (the loading screen's FORZA MOTORSPORT).
+[[midasm_hook]]
+address = 0x822FA650
+name = "Fm4UltrawideUiText"
+registers = ["r4"]
+return_on_true = true
+
+# After the measured text descriptor and world matrix are copied into the draw packet.
+[[midasm_hook]]
+address = 0x822FA7DC
+name = "Fm4BadgeCaptionDraw"
+registers = ["r1", "r11"]
+
+# A UI control's viewport query, before the element (r31) is projected through its matrix copy at
+# r1+90 into the base viewport: ASPECT RATIO undoes the element's placement in that copy, as the
+# projection clamps at the 16:9 edge.
+[[midasm_hook]]
+address = 0x822A2DB0
+name = "Fm4UltrawideUiViewportQuery"
+registers = ["r1", "r31"]
+
+# After it (r3 = the integer viewport, r28 = the query engine): ASPECT RATIO places and squeezes
+# the viewport's x span (the race minimap draws its map into it).
+[[midasm_hook]]
+address = 0x822A2DC4
+name = "Fm4UltrawideUiViewport"
+registers = ["r3", "r28", "r31"]
+
 # The render thread's present interval setter (thread, interval): 1 in races, 2
 # in the showroom, pre-race and other scenes the game draws at half the frame
 # rate. Besides the swap's vblank interval, 2 makes the render thread draw only
@@ -64,6 +186,14 @@ registers = ["r4"]
 [[midasm_hook]]
 address = 0x824C7308
 name = "Fm4AutovistaCameraUpdate"
+
+# The scene camera's update (camera, dt), game thread: after its controller's
+# Update (photo mode, chase, replay...) and 82389CD8, which copies the controller's
+# pose into it; the scene's views are built from it next.
+[[midasm_hook]]
+address = 0x8268425C
+name = "Fm4SceneCameraUpdated"
+registers = ["r30"]
 
 # The car shadow map's setup (renderer, variance map size, grey map size): 512
 # and 256 or 512 from every caller (256 and 256 with UseSmallShadowMap). Above
@@ -159,6 +289,17 @@ address = 0x8243136C
 name = "Fm4ControllerLayoutApplied"
 registers = ["r4", "r5", "r31"]
 
+# 0x82406C78 binds the layout's buttons (r26 = index into the 0x8200EB98 name table:
+# 8 DPadUp, 9 DPadDown, 10 DPadLeft, 11 DPadRight). Here only with the profile's D-PAD
+# STEERING on (flag byte 0): it skips all four D-pad entries, then steers with the D-pad's
+# horizontal axis (input 0x1F). Every layout binds up/down to Telemetry and leaves
+# left/right empty, so up/down are free.
+[[midasm_hook]]
+address = 0x82406D74
+name = "Fm4DpadSteeringTelemetry"
+registers = ["r26"]
+jump_address_on_true = 0x82406D84
+
 # CCarThumbnailRenderStateMachine (vtable 0x8200DA0C, state table 0x8200D9C8)
 # renders a car's garage thumbnail in states 1 to 3 (load the uithumbnail
 # backdrop, draw, read back and save), twice per new car or paint: uithumbig,
@@ -243,6 +384,90 @@ name = "Fm4TextElementUpdate"
 context = true
 registers = ["r1", "r30"]
 
+# Menu items that need Xbox LIVE or the Forza servers, skipped while fm4_hide_online_items is
+# set: their menu's AddItem (menu, label, action, 1, poster) call is jumped over, and the hook
+# releases the label AddItem would have kept. On the main menu (builder 0x825E3FC8) the
+# COMMUNITY and MARKETPLACE tiles; in the career menu (builder 0x825833F8) RIVALS, BUY TUNING
+# SETUPS and BUY DESIGNS.
+[[midasm_hook]]
+address = 0x825E409C
+name = "Fm4MainMenuCommunityItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x825E40A0
+
+# With online play on, COMMUNITY stays and these items of its menu (builder 0x8250F320) are skipped instead: MY CLUB,
+# RIVALS, LEADERBOARDS, AUCTION HOUSE, STOREFRONT and MESSAGE CENTER. RACE ONLINE and MY PROFILE stay.
+[[midasm_hook]]
+address = 0x8250F510
+name = "Fm4CommunityClubItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x8250F514
+
+[[midasm_hook]]
+address = 0x8250F568
+name = "Fm4CommunityRivalsItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x8250F56C
+
+[[midasm_hook]]
+address = 0x8250F5BC
+name = "Fm4CommunityLeaderboardsItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x8250F5C0
+
+[[midasm_hook]]
+address = 0x8250F610
+name = "Fm4CommunityAuctionHouseItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x8250F614
+
+[[midasm_hook]]
+address = 0x8250F664
+name = "Fm4CommunityStorefrontItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x8250F668
+
+[[midasm_hook]]
+address = 0x8250F70C
+name = "Fm4CommunityMessageCenterItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x8250F710
+
+[[midasm_hook]]
+address = 0x825E41A4
+name = "Fm4MainMenuMarketplaceItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x825E41A8
+
+[[midasm_hook]]
+address = 0x825838C0
+name = "Fm4CareerRivalsItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x825838C4
+
+[[midasm_hook]]
+address = 0x82583B1C
+name = "Fm4CareerBuyTuningItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x82583B20
+
+[[midasm_hook]]
+address = 0x82583DCC
+name = "Fm4CareerBuyDesignsItem"
+context = true
+registers = ["r1"]
+jump_address_on_true = 0x82583DD0
+
 # The Options dispatcher (this, action): action 23 opens the host page. The
 # game ignores actions it has no scene for, so nothing else changes.
 [[midasm_hook]]
@@ -260,6 +485,53 @@ return_on_true = true
 address = 0x824B9D84
 name = "Fm4ShowroomCameraStep"
 registers = ["f1"]
+
+# FAST POST-RACE (src/game_hooks.cpp). The World Tour screen (200_WORLD_TOUR, vtable
+# 0x8204CBDC) starts its globe's intro through 0x826564F0 (map, quick: the scene's QUICK_INTRO
+# or INTRO), on entering World Tour from a menu and on coming back to it from a race; the hooks
+# run just before each call. The screen's scene event handler (vtable slot 28, 0x826351C8)
+# receives r4 = the hash of the event's name (READY_FOR_EVENT_SELECT once the intro is over).
+[[midasm_hook]]
+address = 0x8261D8A8
+name = "Fm4WorldTourIntroEnter"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x826355BC
+name = "Fm4WorldTourIntroPostRace"
+registers = ["r31"]
+
+# Back from a finished race (0x82635398, the race's result not yet shown: +0x315 of the career
+# state clear), the screen sends its scene POST_RACE_ANIMATE (the zoom out from the track, the
+# spin and the zoom to the next event) instead of an intro; the hook runs just before.
+[[midasm_hook]]
+address = 0x8263544C
+name = "Fm4WorldTourPostRaceAnimate"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x826351D4
+name = "Fm4WorldTourSceneEvent"
+registers = ["r3", "r4"]
+
+# The post-race XP screen (909_LEVEL_PROGRESS, vtable 0x8202C2D4): its factory (0x824D8D38)
+# has constructed it (r3); its update (slot 2, 0x82538A58) moves its bars by its stopwatch
+# (+0x350, 4 s then 2 s for the bonuses) through phases (+0x3A8); both ways to the last phase
+# (3, which adds CONTINUE) meet here, r31 the screen; its deleting destructor (slot 1).
+[[midasm_hook]]
+address = 0x824D8D70
+name = "Fm4XpScreenCreated"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x82537E8C
+name = "Fm4XpBarsDone"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x824D88C8
+name = "Fm4XpScreenDestroyed"
+registers = ["r3"]
 
 # The in-game UI's loading screen opens (this+0x2c, the "LoadingScreen" scene of
 # UIInGame/UI): once per race load, right after GO RACE. A race load advances
@@ -288,6 +560,45 @@ registers = ["f31"]
 address = 0x8259A1A8
 name = "Fm4RaceMenuSceneCreated"
 registers = ["r3"]
+
+# The title screen and the main menu, one screen (CSplash, "120_P_PRE_SPLASH"; main_menu.h): as its factory
+# (0x824B4EB0, from the screen table) has constructed it (0x825DF8F8, used by nothing else), and its deleting
+# destructor (vtable 0x8204649C slot 1).
+[[midasm_hook]]
+address = 0x824B4EE8
+name = "Fm4TitleSceneCreated"
+registers = ["r3"]
+
+[[midasm_hook]]
+address = 0x825E3EEC
+name = "Fm4TitleSceneDestroyed"
+registers = ["r3"]
+
+# The screen's button handler (vtable slot 9, 0x82611218): Back that its menu does not take itself (FREE PLAY's
+# menu takes it, back to the main menu) signs the profile out and goes back to "Press A" (0x82601E28). The main
+# menu asks EXIT TO DESKTOP instead: the call is skipped.
+[[midasm_hook]]
+address = 0x826114D0
+name = "Fm4MainMenuBack"
+registers = ["r30"]
+jump_address_on_true = 0x826114F0
+
+# The UI's frame (the cursor's update, once a UI frame on the game thread; r1 its caller's stack): on the main menu,
+# BACK's label and the EXIT TO DESKTOP box. Here, before the UI lays out and animates, the bar takes a new label's
+# width as its own.
+[[midasm_hook]]
+address = 0x8238DE90
+name = "Fm4MainMenuFrame"
+context = true
+registers = ["r1"]
+
+# The screens' answer to a button (0x824E48B8(screen, id): popup buttons call it): the main menu's EXIT TO
+# DESKTOP box answers with ids of its own, which the screen never sees.
+[[midasm_hook]]
+address = 0x824E48B8
+name = "Fm4ScreenAnswer"
+registers = ["r3", "r4"]
+return_on_true = true
 
 # CAudioOptionsBasic constructor
 [[midasm_hook]]
@@ -384,6 +695,15 @@ address = 0x825BFAC0
 name = "Fm4RaceMenuSceneDestroyed"
 registers = ["r3"]
 
+# UI audio playback (manager, scene key, play ID in r5, optional position): skip narrator
+# requests before resolving or starting a cue. The normal epilogue keeps stops, duration
+# queries and already-playing clips unchanged; the stack and v31 have been saved here.
+[[midasm_hook]]
+address = 0x82991000
+name = "Fm4NarratorEvent"
+registers = ["r5"]
+jump_address_on_true = 0x82991088
+
 # The audio render thread hands each mixed block (r4: 6 channels of 256 big-endian floats) to
 # this function before submitting it: AUDIO POP FIX smooths the steps at the block's start.
 [[midasm_hook]]
@@ -452,3 +772,10 @@ registers = ["r3", "r29"]
 address = 0x825E7BB0
 name = "Fm4QuickRaceTrackQuery"
 registers = ["r4"]
+
+# The controller poll's wheel force update (r3 = the wheel force state, its byte 5 set while
+# driving): outside driving the wheel driver holds the title's forces.
+[[midasm_hook]]
+address = 0x823A42A0
+name = "Fm4WheelUpdate"
+registers = ["r3"]

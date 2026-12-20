@@ -1,0 +1,107 @@
+diff --git a/include/rex/graphics/vulkan/command_processor.h b/include/rex/graphics/vulkan/command_processor.h
+--- a/include/rex/graphics/vulkan/command_processor.h
++++ b/include/rex/graphics/vulkan/command_processor.h
+@@ -8,6 +8,8 @@
+  ******************************************************************************
+  *
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
++ * Portions copyright (c) 2026, Pinyon Shift contributors (BSD 3-Clause: see LICENSE).
++ * Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root).
+  */
+
+ #include <rex/graphics/shader_storage_initialization.h>
+@@ -945,6 +947,7 @@ class VulkanCommandProcessor : public CommandProcessor {
+
+   static constexpr uint32_t kMaxFramesInFlight = 3;
+   bool frame_open_ = false;
++  double frame_source_aspect_ = 0.0;
+   // Tracks whether any draw in the current frame used an async placeholder
+   // graphics pipeline and may have produced incomplete output.
+   bool frame_used_async_placeholder_pipeline_ = false;
+diff --git a/include/rex/ui/presenter.h b/include/rex/ui/presenter.h
+--- a/include/rex/ui/presenter.h
++++ b/include/rex/ui/presenter.h
+@@ -8,6 +8,8 @@
+  ******************************************************************************
+  *
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
++ * Portions copyright (c) 2026, Pinyon Shift contributors (BSD 3-Clause: see LICENSE).
++ * Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root).
+  */
+
+ #include <algorithm>
+@@ -395,7 +397,8 @@ class Presenter {
+   // primitives required by the GuestOutputRefreshContext implementation.
+   bool RefreshGuestOutput(uint32_t frontbuffer_width, uint32_t frontbuffer_height,
+                           uint32_t display_aspect_ratio_x, uint32_t display_aspect_ratio_y,
+-                          std::function<bool(GuestOutputRefreshContext& context)> refresher);
++                          std::function<bool(GuestOutputRefreshContext& context)> refresher,
++                          double source_aspect = REXCVAR_GET(present_source_aspect));
+   // For a refresher whose GPU work is submitted later on another thread: when
+   // set, the step of a refresh that follows the refresher (making the image
+   // the next to present, and painting it) is handed to the deferrer instead
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -7,6 +7,8 @@
+  ******************************************************************************
+  *
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
++ * Portions copyright (c) 2026, Pinyon Shift contributors (BSD 3-Clause: see LICENSE).
++ * Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root).
+  */
+
+ #include <algorithm>
+@@ -5287,7 +5289,8 @@ void VulkanCommandProcessor::IssueSwapImpl(uint32_t frontbuffer_ptr, uint32_t fr
+         }
+         ++presented_output_frames_;
+         return true;
+-      });
++      },
++      frame_open_ ? frame_source_aspect_ : REXCVAR_GET(present_source_aspect));
+
+   // End the frame even if did not present for any reason (the image refresher
+   // was not called), to prevent leaking per-frame resources.
+@@ -9189,6 +9192,8 @@ bool VulkanCommandProcessor::BeginSubmission(bool is_guest_command) {
+     BeginFrameGpuTiming();
+     if (fh1_native_executor_) fh1_native_executor_->GpuFrameOpened();
+
++    // A menu change can set the next aspect while the outgoing frame waits for its swap.
++    frame_source_aspect_ = REXCVAR_GET(present_source_aspect);
+     frame_open_ = true;
+     frame_used_async_placeholder_pipeline_ = false;
+
+diff --git a/src/ui/presenter.cpp b/src/ui/presenter.cpp
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -532,7 +532,7 @@ void Presenter::PaintFromUIThread(bool force_paint) {
+ bool Presenter::RefreshGuestOutput(
+     uint32_t frontbuffer_width, uint32_t frontbuffer_height, uint32_t display_aspect_ratio_x,
+     uint32_t display_aspect_ratio_y,
+-    std::function<bool(GuestOutputRefreshContext& context)> refresher) {
++    std::function<bool(GuestOutputRefreshContext& context)> refresher, double source_aspect) {
+   GuestOutputProperties& writable_properties =
+       guest_output_properties_[guest_output_mailbox_writable_];
+   writable_properties.frontbuffer_width = frontbuffer_width;
+@@ -543,6 +543,9 @@ bool Presenter::RefreshGuestOutput(
+   bool is_active = writable_properties.IsActive();
+   const uint32_t mailbox_index = guest_output_mailbox_writable_;
+   if (is_active) {
++    ResolvePresentAspect(display_aspect_ratio_x, display_aspect_ratio_y, source_aspect,
++                         writable_properties.display_aspect_ratio_x,
++                         writable_properties.display_aspect_ratio_y);
+     if (!RefreshGuestOutputImpl(mailbox_index, frontbuffer_width, frontbuffer_height, refresher,
+                                 writable_properties.is_8bpc)) {
+       // If failed to refresh, don't send the currently writable image to the
+@@ -923,9 +926,8 @@ Presenter::GuestOutputPaintFlow Presenter::GetGuestOutputPaintFlow(
+   // Final output location and dimensions.
+   // All host location calculations are DPI-independent, conceptually depending
+   // only on the aspect ratios, not the absolute values.
+-  uint32_t aspect_x, aspect_y;
+-  ResolvePresentAspect(properties.display_aspect_ratio_x, properties.display_aspect_ratio_y,
+-                       REXCVAR_GET(present_source_aspect), aspect_x, aspect_y);
++  const uint32_t aspect_x = properties.display_aspect_ratio_x;
++  const uint32_t aspect_y = properties.display_aspect_ratio_y;
+   uint32_t output_width, output_height;
+   if (uint64_t(surface_width_in_paint_connection_) * aspect_y >
+       uint64_t(surface_height_in_paint_connection_) * aspect_x) {

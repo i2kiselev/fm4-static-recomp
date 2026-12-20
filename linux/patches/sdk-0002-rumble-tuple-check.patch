@@ -1,0 +1,10 @@
+diff --git a/tests/unit/input/rumble_sender_test.cpp b/tests/unit/input/rumble_sender_test.cpp
+--- a/tests/unit/input/rumble_sender_test.cpp
++++ b/tests/unit/input/rumble_sender_test.cpp
+@@ -87,4 +87,5 @@
+   sender.Stop();
+   REQUIRE(pad.sent.size() == 2);
+-  CHECK(pad.sent[1] == std::make_tuple(uint32_t(1), uint16_t(300), uint16_t(301)));
++  // Keep Catch's decomposer out of libstdc++ 14's tuple comparison overloads.
++  CHECK((pad.sent[1] == std::make_tuple(uint32_t(1), uint16_t(300), uint16_t(301))));
+ }

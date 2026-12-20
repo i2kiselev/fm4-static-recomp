@@ -3,7 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
-#include "music_state.h"
+#include "custom_music.h"
 
 TEST_CASE("Native music pause gates title and countdown without changing tracks", "[music]") {
   fm4_static_recomp::MusicState state;
@@ -72,6 +72,18 @@ TEST_CASE("Native movie lifetimes suppress music through overlapping playback", 
   CHECK(state.Generation(0) == generation);
 }
 
+TEST_CASE("Movie presentation follows native playback without a custom soundtrack", "[music][ultrawide]") {
+  fm4_static_recomp::MusicState state;
+  CHECK_FALSE(state.MoviePlaying());
+  state.SetMoviePlaying(100, true);
+  state.SetMoviePlaying(101, true);
+  state.SetMoviePlaying(100, false);
+  state.SetMoviePlaying(100, false);
+  CHECK(state.MoviePlaying());
+  state.SetMoviePlaying(101, false);
+  CHECK_FALSE(state.MoviePlaying());
+}
+
 TEST_CASE("Race loading silences menu streams before countdown playback", "[music]") {
   fm4_static_recomp::MusicState state;
   state.SetStreams({{{10, 20, 0.4f, false}, {11, 21, 0.7f, true}, {}, {12, 22, 0.2f, false}}});
@@ -85,4 +97,30 @@ TEST_CASE("Race loading silences menu streams before countdown playback", "[musi
   state.SetRaceSession(false);
   state.SetStreams({{{13, 23, 0.4f, false}, {}, {}, {}}});
   CHECK_FALSE(state.Paused(0));
+}
+
+TEST_CASE("Movies mute native menu music without custom tracks", "[music][attract_music]") {
+  using namespace fm4_static_recomp;
+  REQUIRE_FALSE(CustomMusicEnabled());
+  for (size_t slot = 0; slot < 4; ++slot) CHECK_FALSE(NativeMusicSlotMuted(slot));
+
+  SetNativeMoviePlaying(100, true);
+  CHECK(NativeMusicSlotMuted(0));
+  CHECK(NativeMusicSlotMuted(3));
+  CHECK_FALSE(NativeMusicSlotMuted(1));
+  CHECK_FALSE(NativeMusicSlotMuted(2));
+
+  SetNativeMoviePlaying(100, true);
+  SetNativeMoviePlaying(101, true);
+  SetNativeMoviePlaying(100, false);
+  SetNativeMoviePlaying(100, false);
+  CHECK(NativeMusicSlotMuted(0));
+  CHECK(NativeMusicSlotMuted(3));
+  SetNativeMoviePlaying(101, false);
+  for (size_t slot = 0; slot < 4; ++slot) CHECK_FALSE(NativeMusicSlotMuted(slot));
+
+  SetNativeMoviePlaying(102, true);
+  CHECK(NativeMusicSlotMuted(0));
+  SetNativeMoviePlaying(102, false);
+  CHECK_FALSE(NativeMusicSlotMuted(0));
 }

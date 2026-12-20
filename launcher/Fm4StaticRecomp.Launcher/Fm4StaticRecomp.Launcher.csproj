@@ -4,13 +4,14 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>FM4StaticRecompLauncher</AssemblyName>
     <RootNamespace>Fm4StaticRecomp.Launcher</RootNamespace>
-    <Version>0.3.3</Version>
+    <Version>0.4.0</Version>
     <Product>FM4 Static Recomp Launcher</Product>
     <Description>Builds FM4 Static Recomp locally from the player's own verified game discs.</Description>
     <Authors>FM4 Static Recomp contributors</Authors>
     <Copyright>Copyright © 2026 FM4 Static Recomp contributors</Copyright>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</RuntimeIdentifier>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</RuntimeIdentifier>
     <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows'))">app.manifest</ApplicationManifest>
     <!-- The game's icon with a play badge (tools/make-icon.ps1 -Launcher). -->
     <ApplicationIcon>Assets\launcher.ico</ApplicationIcon>
@@ -34,5 +35,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Fm4StaticRecomp.Launcher.Core\Fm4StaticRecomp.Launcher.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GITHUB_REF_TYPE)' == 'tag' and $(GITHUB_REF_NAME.StartsWith('v$(Version)-'))">
+    <AssemblyMetadata Include="Preview" Value="true" />
   </ItemGroup>
 </Project>

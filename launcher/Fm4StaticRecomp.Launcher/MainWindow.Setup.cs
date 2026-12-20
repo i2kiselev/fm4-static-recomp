@@ -63,7 +63,6 @@ public partial class MainWindow
     {
         if (_host is not { } host) return;
         var setup = host.Setup;
-        var version = host.Payload.Version;
         _profileCount = host.Profiles.List().Count;
         var pfp4 = Pfp4Chosen;
 
@@ -108,16 +107,16 @@ public partial class MainWindow
         SetStep(Step.Disc2, disc2State, disc2Text);
         Disc2Buttons.IsVisible = !setup.Disc2Installed;
 
-        LicenceRow.IsVisible = !OperatingSystem.IsMacOS();
+        LicenceRow.IsVisible = OperatingSystem.IsWindows();
         var settings = host.Settings;
         SetStep(Step.Licence, settings.UseVisualStudioInstaller || settings.AcceptedMicrosoftLicence is not null ? StepState.Done : StepState.Waiting,
             settings.UseVisualStudioInstaller ? "Microsoft's installer: it asks for administrator permission once."
             : settings.AcceptedMicrosoftLicence is not null ? "Accepted. Asked again only when Microsoft's licences change."
             : "Asked before the build: the build downloads Microsoft's C++ runtime and Windows SDK files.");
 
-        var built = setup.BuiltVersions.Contains(version);
+        var built = host.PayloadBuilt;
         SetStep(Step.Build, built ? StepState.Done : StepState.Waiting,
-            built ? $"Version {version} built."
+            built ? $"Version {host.Payload.Version} built."
             : "Downloads the build tools, then translates and compiles the game on this computer.");
 
         var profiles = host.Profiles.List();
@@ -132,10 +131,23 @@ public partial class MainWindow
 
         foreach (var (step, (state, detail)) in _stepOverrides) SetStep(step, state, detail);
 
-        var needed = SpaceCheck.Needed(!setup.Disc1Installed, DiscTwoPending(host), !Directory.Exists(host.Layout.Toolchain), !built,
-            pfp4 && !setup.Pfp4Applied);
-        InstallText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"Installs to {host.Layout.Root}. About {needed / 1e9:0} GB are needed and {FreeBytes(host.Layout.Root) / 1e9:0} GB are free.");
+        var needed = SetupSpace(host);
+        var free = FreeBytes(host.Layout.Root);
+        InstallText.Text = OperatingSystem.IsLinux()
+            ? $"Installs to {host.Layout.Root}. {SpaceCheck.LinuxFigures(needed, free)}"
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Installs to {host.Layout.Root}. About {needed / 1e9:0} GB are needed and {free / 1e9:0} GB are free.");
+    }
+
+    private long SetupSpace(LauncherHost host)
+    {
+        var disc1 = !host.Setup.Disc1Installed;
+        var disc2 = DiscTwoPending(host);
+        var version = !host.PayloadBuilt;
+        var mod = Pfp4Chosen && !host.Setup.Pfp4Applied;
+        return OperatingSystem.IsLinux()
+            ? SpaceCheck.LinuxNeeded(disc1, disc2, version, mod)
+            : SpaceCheck.Needed(disc1, disc2, !Directory.Exists(host.Layout.Toolchain), version, mod);
     }
 
     private bool DiscTwoPending(LauncherHost host) =>
@@ -166,8 +178,15 @@ public partial class MainWindow
         UpdateActions();
     }
 
-    private static long FreeBytes(string root) =>
-        new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root))!).AvailableFreeSpace;
+    private static long FreeBytes(string root)
+    {
+        var path = Path.GetFullPath(root);
+        if (OperatingSystem.IsWindows()) return new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace;
+        // Linux/macOS: measure the filesystem the folder is on, not "/" (in a Flatpak "/" is a small tmpfs).
+        // The folder may not exist yet, so use its nearest existing parent.
+        while (!Directory.Exists(path)) path = Path.GetDirectoryName(path) ?? "/";
+        return new DriveInfo(path).AvailableFreeSpace;
+    }
 
     private static string DisplayName(string path) => Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
 
@@ -354,9 +373,7 @@ public partial class MainWindow
         {
             await host.PrepareSourceAsync(cancellation);
             var manifest = await Task.Run(host.Manifest, cancellation);
-            var needed = SpaceCheck.Needed(!host.Setup.Disc1Installed, DiscTwoPending(host), !Directory.Exists(host.Layout.Toolchain),
-                !host.Setup.BuiltVersions.Contains(host.Payload.Version), Pfp4Chosen && !host.Setup.Pfp4Applied);
-            if (SpaceCheck.Problem(host.Layout.Root, needed, FreeBytes) is { } space)
+            if (SpaceCheck.Problem(host.Layout.Root, SetupSpace(host), FreeBytes, OperatingSystem.IsLinux()) is { } space)
             {
                 ProgressPanel.IsVisible = false;
                 await Dialog.AskAsync(this, "NOT ENOUGH SPACE", space, "OK");
@@ -365,7 +382,7 @@ public partial class MainWindow
             if (!await InstallDisc1Async(host, manifest, cancellation)) return;
             if (!await ApplyModAsync(host, cancellation)) return;
             if (!await VerifyDisc2Async(host, manifest, cancellation)) return;
-            if (!host.Setup.BuiltVersions.Contains(host.Payload.Version))
+            if (!host.PayloadBuilt)
             {
                 if (await AskLicenceAsync(host, cancellation) is not { } accepted) return;
                 if (!await BuildAsync(host, accepted, cancellation)) return;
@@ -444,7 +461,7 @@ public partial class MainWindow
         MarkStep(Step.Mod, StepState.Active, $"Verifying and copying {DisplayName(path)}.");
         SetProgress(0, "Project Forza Plus 4: reading the mod.");
         var progress = new Progress<double>(p => SetProgress(p * 100, $"Project Forza Plus 4: verifying and copying ({p:P0})."));
-        var manifest = await Task.Run(() => host.ModManifest(host.Payload.Version), cancellation);
+        var manifest = await Task.Run(() => host.ModManifest(host.BuildKey), cancellation);
         var problems = await Task.Run(async () =>
         {
             using var mod = ModSource.Open(path);
@@ -539,7 +556,7 @@ public partial class MainWindow
     // Visual Studio installer route).
     private async Task<bool?> AskLicenceAsync(LauncherHost host, CancellationToken cancellation)
     {
-        if (OperatingSystem.IsMacOS()) return true;
+        if (!OperatingSystem.IsWindows()) return true;
         var settings = host.Settings;
         if (settings.UseVisualStudioInstaller) return false;
         MarkStep(Step.Licence, StepState.Active, "Reading Microsoft's licences.");
@@ -549,7 +566,7 @@ public partial class MainWindow
         {
             try
             {
-                licences = await MicrosoftLicences.ReadAsync(host.Layout.LicencesScript(host.Payload.Version), host.Platform.ConsoleEncoding, cancellation);
+                licences = await MicrosoftLicences.ReadAsync(host.Layout.LicencesScript(host.BuildKey), host.Platform.ConsoleEncoding, cancellation);
             }
             catch (InvalidOperationException error)
             {
@@ -596,9 +613,9 @@ public partial class MainWindow
 
     private async Task<bool> BuildAsync(LauncherHost host, bool licenceAccepted, CancellationToken cancellation)
     {
-        var version = host.Payload.Version;
+        var version = host.BuildKey;
         ShowMode(Mode.Building);
-        MarkStep(Step.Build, StepState.Active, $"Building version {version}.");
+        MarkStep(Step.Build, StepState.Active, $"Building version {host.Payload.Version}.");
         SetProgress(0, "Starting the build.");
         var progress = new Progress<SetupEvent>(e =>
         {
@@ -609,7 +626,7 @@ public partial class MainWindow
         });
         var request = new SetupRequest(version, host.Settings.BuildJobs, licenceAccepted, host.Settings.UseVisualStudioInstaller);
         var failure = await new VersionBuilder(host.Layout, host.Versions, host.Setup, host.Runner)
-            .BuildVersionAsync(request, host.Payload.ZipPath, progress, AppendLog, cancellation);
+            .BuildVersionAsync(request, host.Payload.ZipPath, progress, AppendLog, cancellation, host.Payload.Hash);
         if (failure is not null)
         {
             _stepOverrides[Step.Build] = (StepState.Failed, failure.Step is { } step ? $"Stopped at {step}." : "Stopped.");
@@ -627,7 +644,7 @@ public partial class MainWindow
         _stepOverrides.Remove(Step.Build);
         host.ReloadFonts();
         VectorHeading.Fonts = host.Fonts;
-        AppendLog($"Version {version} built.");
+        AppendLog($"Version {host.Payload.Version} built.");
         UpdateSetupRows();
         return true;
     }
@@ -699,7 +716,7 @@ public partial class MainWindow
                 SetProgress(-1, $"Disc 2: {text}");
                 AppendLog($"Disc 2: {text}");
             });
-            var finished = await host.Content.InstallAsync(host.Payload.Version, staging, null, progress, cancellation);
+            var finished = await host.Content.InstallAsync(host.BuildKey, staging, null, progress, cancellation);
             if (staged.Complete && finished.Failed == 0)
             {
                 setup.Disc2Installed = true;
@@ -772,7 +789,7 @@ public partial class MainWindow
             string? save = null;
             if (_setupSaveSource is null && host.Setup.Game == ProfileStore.Pfp4 && StartCombo.SelectedIndex == 1)
             {
-                var (chosen, folder) = await AskStartAsync(host, host.Payload.Version, offerNewCareer: false);
+                var (chosen, folder) = await AskStartAsync(host, host.BuildKey, offerNewCareer: false);
                 if (!chosen)
                 {
                     MarkStep(Step.Profile, StepState.Waiting, "No Skip Intro save chosen.");

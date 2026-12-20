@@ -1,3 +1,5 @@
+# Copyright (c) 2026, i2kiselev
+# BSD 3-Clause License: see LICENSE in the repository root.
 """Driving the game: launch on a run folder, scripted presses, waits on what the game logs,
 captures, stop.
 
@@ -321,9 +323,9 @@ class Session:
         self._write(seconds, controls)
 
     def set_option(self, name, value):
-        self._act(f"set {name}")
-        self._write(0.1, f"SET:{name}={value}")
-        self.host.sleep(0.1 + PRESS_LEAD_SECONDS)
+        setting = f"{name}={value}"
+        applied = Log(rf"^Scripted input: set {re.escape(setting)}$")
+        self.press_until(f"SET:{setting}", applied, step=f"set {setting}")
 
     def _until(self, signal, deadline, step, mark):
         while True:

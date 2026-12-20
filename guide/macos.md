@@ -45,9 +45,10 @@ game program is distributed.
 
    Setup verifies the disc, downloads the SDK and builds the game; the originals you chose stay
    where they are.
-6. Press **PLAY**. Unlike on Windows, the first start reaches the title in seconds: on a Mac,
-   shaders compile while you play, so the first races can stutter briefly. The game saves the
-   shaders it compiled, and later starts prepare them before the title with a progress bar.
+6. Press **PLAY**. Setup builds the shader cache from your disc, so the first start prepares
+   shaders for your GPU before the title screen, with a progress bar, as on Windows. Should
+   that step fail, the game compiles shaders while you play and the first races can stutter
+   briefly.
 
 Start with vanilla FM4 and a 60 FPS limit. Project Forza Plus 4 can be chosen at setup, but it
 has not been tested on a Mac yet.
@@ -70,14 +71,14 @@ The game's logs are in the data folder's `logs` folder.
 
 ## Updating
 
-The launcher does not update itself on a Mac. To update:
-
-1. Close the game and the launcher.
-2. Download the new `FM4StaticRecomp-Launcher-macos-arm64.zip` from the
-   [latest release](https://github.com/i2kiselev/fm4-static-recomp/releases/latest) and
-   double-click it.
-3. Replace `FM4 Static Recomp.app` in Applications with the new one and open it. It keeps your
-   data folder and builds the new version.
+1. For a stable release, click **CHECK FOR UPDATES**, **UPDATE TO**, then **DOWNLOAD AND VERIFY**.
+   Choose **SHOW IN FOLDER** to reveal the verified ZIP in Finder. For a preview or an older
+   launcher without this option, download `FM4StaticRecomp-Launcher-macos-arm64.zip` from
+   [Releases](https://github.com/i2kiselev/fm4-static-recomp/releases) instead.
+2. Close the game and launcher. Double-click the ZIP in Finder.
+3. Replace `FM4 Static Recomp.app` in Applications with the new one and open it. Keep the
+   existing game data folder. If the source package changed, the launcher builds the game
+   automatically, even when the version number stayed the same.
 
 ## Settings and keys
 
@@ -87,8 +88,8 @@ VIBRATION off turns all vibration off and keeps the strength for later. SETTINGS
 SHOW FPS (F3 shows and hides it while you play) and AUDIO POP FIX, as on Windows.
 
 The keys are in [Keyboard](controls.md). On a Mac keyboard, **Option+Enter** works like
-Alt+Enter and switches between a window and fullscreen. F6 opens the in-game GRAPHICS and
-KEYBOARD pages. [Mac upscaling](macos-upscaling.md) says which upscalers work; MetalFX and frame
+Alt+Enter and switches between a window and fullscreen. F6 opens PC OPTIONS, including [Graphics](graphics.md),
+[Gameplay](gameplay.md) and [Keyboard](controls.md). [Mac upscaling](macos-upscaling.md) says which upscalers work; MetalFX and frame
 generation are not part of this preview.
 
 ## Existing saves
@@ -121,7 +122,7 @@ memory ranges are requested still run. A more precise memory-tracking fix is pla
 ```sh
 git clone https://github.com/i2kiselev/fm4-static-recomp.git
 cd fm4-static-recomp
-git checkout v0.3.3
+git checkout v0.4.0
 # Put your extracted Disc 1 at game/disc1, then:
 ./tools/build-mac.sh
 out/build/mac-arm64-release/fm4_static_recomp \
@@ -190,14 +191,17 @@ Without `--output-dir` the app is written to `out/launcher-macos`; start it with
 Packaging runs unattended, includes only allowlisted source/launcher files and
 notices, verifies the app signature, and writes the ZIP and SHA-256 sidecar.
 It does not include development SDK hints, disc data, generated guest code, saves
-or caches. The `macos-ci` pull-request label enables automated launcher, Python,
-native and SDK checks on an Apple Silicon macOS 15 runner, targeting macOS 14.
-Tagged builds run the same checks and retain the ZIP and checksum as Actions
-artifacts; they do not publish a GitHub release. The tag must match the release
-version and use the shared SDK pin. The game
-is still built on each player's Mac.
+or caches. Manual workflow runs and version tag pushes run launcher, Python,
+native and SDK checks on all three platforms. The Mac build runs on Apple
+Silicon with macOS 15 and targets macOS 14. Manual runs only retain artifacts.
+Pushing a tag matching the configured release version prepares a draft for
+manual publication. A suffix such as `-rc.1` publishes a prerelease automatically.
+Tagged builds require the shared SDK pin. The game is still built on each player's Mac.
 
 ## Testing status
+
+The checks below were on earlier previews. The 0.4.0 changes, including shader preparation
+before the title screen and [ultrawide and 16:10](aspect-ratio.md), still need testing on a Mac.
 
 Contributors tested the preview on Apple M1 Max and M3 Macs: setup from the app and Free Play
 races in vanilla FM4 at a 60 FPS limit, and a run with Vulkan validation that logged no errors.

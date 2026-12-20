@@ -2,6 +2,10 @@
 // Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root).
 #include "ui/graphics_page.h"
 
+#include "built_in_defaults.h"
+#include "game_hooks.h"
+#include "ultrawide.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -29,6 +33,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#elif defined(__linux__)
+#include <SDL3/SDL_video.h>
 #endif
 
 namespace fm4_static_recomp::ui {
@@ -51,6 +57,13 @@ struct Setting {
 };
 
 const Setting kFrameRate = {"fm4_frame_rate", false, {}, 60, 240};
+const Setting kAspectRatio = {"fm4_aspect_ratio",
+                              true,
+                              {{"AUTO", "auto"},
+                               {"16:9", "16:9"},
+                               {"16:10", "16:10"},
+                               {"21:9", "21:9"},
+                               {"32:9", "32:9"}}};
 const Setting kVsync = {"vulkan_present_mode", true, {{"OFF", "immediate"}, {"ON", "fifo"}}};
 const Setting kDetail = {"fm4_level_of_detail",
                          true,
@@ -115,7 +128,7 @@ const Setting* const kPresetSettings[] = {
 constexpr size_t kPresetSettingCount = std::size(kPresetSettings);
 
 const Setting* const kSettings[] = {
-    &kFrameRate, &kVsync, &kScale, &kUpscaler, &kDlssPreset, &kSharpness, &kPostAa,
+    &kFrameRate, &kAspectRatio, &kVsync, &kScale, &kUpscaler, &kDlssPreset, &kSharpness, &kPostAa,
     &kShowroomMsaa, &kRaceMsaa, &kAnisotropy,
     &kSceneryShadows, &kReflectionUpdates, &kDetail, &kMirror, &kBloom, &kSoftParticles, &kCrowds,
     &kMotionBlur, &kDepthOfField, &kCarDirt};
@@ -160,6 +173,11 @@ const RowText kRows[] = {
      "Frames per second in races, menus and the showroom, from the console's 60 up to your "
      "display's refresh rate. A rate the GPU cannot hold stutters: lower it or the resolution "
      "scale."},
+    {"ASPECT RATIO", &kAspectRatio,
+     "The shape races and the other wide views are drawn in. Auto fills a wider or taller "
+     "screen: 21:9 and 32:9 show more to the sides, 16:10 more above and below. Another shape "
+     "draws them that wide or tall, with black bars where your screen differs, and gives a "
+     "window that shape. Menus that are 16:9 only fill the screen."},
     {"VSYNC", &kVsync,
      "On stops tearing on a display without G-Sync or FreeSync. With either, leave it off: "
      "on, an Nvidia GPU shows frames through the desktop, without variable refresh and at a "
@@ -340,8 +358,26 @@ int Find(const Setting& setting, std::string_view value) {
 }
 
 int Step(const Setting& setting, int current, int direction) {
+  return hostui::StepIndex(current, int(setting.choices.size()), direction);
+}
+
+// Steps over the choices `usable` refuses; where none is left that way (left and right stop at
+// the ends), the current one stays.
+template <typename Usable>
+int StepUsable(const Setting& setting, int current, int direction, Usable usable) {
   const int count = int(setting.choices.size());
-  return current < 0 ? 0 : (current + direction + count) % count;
+  int index = current;
+  for (int tries = 0; tries < count; ++tries) {
+    const int next = Step(setting, index, direction);
+    if (next == index) {
+      break;
+    }
+    index = next;
+    if (usable(index)) {
+      return index;
+    }
+  }
+  return current >= 0 ? current : index;
 }
 
 std::string Label(const Setting& setting, int index) {
@@ -386,6 +422,7 @@ struct Draft {
   }
 
   void Change(const Setting& setting, std::string value) {
+    if (value == Value(setting)) return;  // a press at a row's end: nothing changed, the page's state stands
     if (value == Live(setting.name)) {
       values.erase(&setting);
     } else {
@@ -552,12 +589,27 @@ void SetFsr1Sharpness() {
   rex::cvar::SetFlagByName(kReduction, std::to_string(stops));
 }
 
+// A forced ratio shapes the window too, through the SDK's window_aspect_ratio; auto and 16:9
+// leave it the built-in 16:9. A shape given as a launch option stays the player's.
+void ApplyAspectRatioToWindow() {
+  if (rex::cvar::GetFlagSource("window_aspect_ratio") == rex::cvar::Source::kCommandLine) {
+    return;
+  }
+  const std::string setting = Live(kAspectRatio.name);
+  rex::cvar::SetFlagByName(
+      "window_aspect_ratio",
+      ForcedAspectRatio(setting) ? setting : std::string(*BuiltInDefault("window_aspect_ratio")));
+}
+
 void SetLive(const Setting& setting, const std::string& value) {
   if (!rex::cvar::SetFlagByName(setting.name, value)) {
     REXLOG_ERROR("Graphics page: {} refused {}", setting.name, value);
     return;
   }
   REXLOG_INFO("Graphics page: {} = {}", setting.name, value);
+  if (&setting == &kAspectRatio) {
+    ApplyAspectRatioToWindow();
+  }
   if (&setting == &kSharpness) {
     SetFsr1Sharpness();
   }
@@ -698,10 +750,11 @@ MenuRow AntiAliasingRow(const char* label, const Setting& setting,
 MenuRow UpscalerRow(const std::shared_ptr<Draft>& draft, const GraphicsPageServices& services) {
   MenuRow row = Row("UPSCALER", kUpscaler, draft);
   row.adjust = [draft, services](int direction) {
-    int index = Find(kUpscaler, draft->Value(kUpscaler));
-    do {
-      index = Step(kUpscaler, index, direction);
-    } while (UpscalerProblem(services, kUpscaler.choices[size_t(index)].value));
+    const int current = Find(kUpscaler, draft->Value(kUpscaler));
+    const int index = StepUsable(kUpscaler, current, direction, [&](int i) {
+      return !UpscalerProblem(services, kUpscaler.choices[size_t(i)].value);
+    });
+    if (index == current) return;
     draft->Change(kUpscaler, kUpscaler.choices[size_t(index)].value);
     // An upscaler only upscales: a scale rendering larger than the screen
     // comes down to the largest that fits, drafted like any change.
@@ -788,6 +841,7 @@ void ApplySavedGraphicsSettings(const config::HostConfig& config) {
       REXLOG_INFO("Graphics settings: {} = {}", setting->name, *value);
     }
   }
+  ApplyAspectRatioToWindow();
   SetFsr1Sharpness();
 }
 
@@ -803,6 +857,18 @@ uint32_t DisplayRefreshHz(void* native_window) {
       EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
       mode.dmDisplayFrequency > 1) {
     return mode.dmDisplayFrequency;
+  }
+#elif defined(__linux__)
+  // Linux: the SDL window has no native handle here, so ask SDL for the display under the game's
+  // window (its only one), or the primary display before the window exists.
+  (void)native_window;
+  int count = 0;
+  SDL_Window** windows = SDL_GetWindows(&count);
+  SDL_DisplayID display = count > 0 ? SDL_GetDisplayForWindow(windows[0]) : SDL_GetPrimaryDisplay();
+  SDL_free(windows);
+  if (const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
+      mode && mode->refresh_rate > 1.0f) {
+    return uint32_t(mode->refresh_rate + 0.5f);
   }
 #endif
   return 0;
@@ -852,12 +918,19 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   fullscreen.value = [services] {
     return services.is_fullscreen && services.is_fullscreen() ? "ON" : "OFF";
   };
-  fullscreen.adjust = [services](int) {
+  // OFF, ON in that order, as VSYNC's choices.
+  fullscreen.adjust = [services](int direction) {
     if (services.set_fullscreen && services.is_fullscreen) {
-      services.set_fullscreen(!services.is_fullscreen());
+      const bool on = services.is_fullscreen();
+      const bool next = direction == hostui::kAdjustCycle ? !on : direction > 0;
+      if (next != on) {
+        services.set_fullscreen(next);
+      }
     }
   };
   rows.push_back(std::move(fullscreen));
+
+  rows.push_back(Row("ASPECT RATIO", kAspectRatio, draft));
 
   MenuRow vsync = Row("VSYNC", kVsync, draft);
   rows.push_back(std::move(vsync));
@@ -867,10 +940,9 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   scale.adjust = [draft, services](int direction) {
     const auto largest = LargestFittingScale(services);
     const bool limited = UpscalerChosen(*draft, services) && largest && *largest;
-    int index = Find(kScale, draft->Value(kScale));
-    do {
-      index = Step(kScale, index, direction);
-    } while (limited && uint32_t(std::atoi(kScale.choices[size_t(index)].value)) > *largest);
+    const int index = StepUsable(kScale, Find(kScale, draft->Value(kScale)), direction, [&](int i) {
+      return !limited || uint32_t(std::atoi(kScale.choices[size_t(i)].value)) <= *largest;
+    });
     draft->Change(kScale, kScale.choices[size_t(index)].value);
   };
   scale.note = [draft, services] {
@@ -893,8 +965,7 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   };
   preset.adjust = [draft](int direction) {
     const int current = DraftedPreset(*draft);
-    const int next = current < 0 ? (direction > 0 ? 0 : kPresetCount - 1)
-                                 : (current + direction + kPresetCount) % kPresetCount;
+    const int next = hostui::StepIndex(current, kPresetCount, direction);
     for (size_t j = 0; j < kPresetSettingCount; ++j) {
       draft->Change(*kPresetSettings[j], kPresets[next].values[j]);
     }

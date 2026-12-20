@@ -53,6 +53,23 @@ public class SetupRunnerTests
     }
 
     [Fact]
+    public void Only_compatible_Linux_updates_select_the_update_build()
+    {
+        var layout = new InstallLayout("data");
+        var setup = new SetupRequest("0.4.0", 6, false, false);
+        var update = setup with { CompatibleUpdate = true };
+        var full = SetupRunner.PythonArguments(layout, setup, linux: true);
+        Assert.DoesNotContain("--stage", full);
+        var linuxUpdate = SetupRunner.PythonArguments(layout, update, linux: true);
+        Assert.Equal([.. full, "--stage", "launcher-update"], linuxUpdate);
+        Assert.Equal(full, SetupRunner.PythonArguments(layout, update, linux: false));
+        if (OperatingSystem.IsLinux())
+            Assert.Equal(linuxUpdate, SetupRunner.Arguments(layout, update));
+        else
+            Assert.Equal(SetupRunner.Arguments(layout, setup), SetupRunner.Arguments(layout, update));
+    }
+
+    [Fact]
     public async Task Runs_the_version_s_setup_script_and_reports_failure()
     {
         if (!OperatingSystem.IsWindows()) return;

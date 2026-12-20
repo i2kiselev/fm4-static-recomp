@@ -15,10 +15,8 @@ public sealed class SetupRunner(InstallLayout layout, IPlatform platform) : IBui
 
     public static IReadOnlyList<string> Arguments(InstallLayout layout, SetupRequest request)
     {
-        if (OperatingSystem.IsMacOS())
-            return [layout.SetupScript(request.Version), "--game-root", layout.Game,
-                "--cache-root", layout.Cache(request.Version),
-                "--jobs", request.BuildJobs.ToString(CultureInfo.InvariantCulture)];
+        if (!OperatingSystem.IsWindows())
+            return PythonArguments(layout, request, OperatingSystem.IsLinux());
         // A trailing backslash breaks the schema run's quoting inside setup.
         var arguments = new List<string>(PowerShell.FileArguments(layout.SetupScript(request.Version)))
         {
@@ -32,16 +30,26 @@ public sealed class SetupRunner(InstallLayout layout, IPlatform platform) : IBui
         return arguments;
     }
 
+    internal static IReadOnlyList<string> PythonArguments(InstallLayout layout, SetupRequest request, bool linux)
+    {
+        List<string> arguments = [layout.SetupScript(request.Version), "--game-root", layout.Game,
+            "--cache-root", layout.Cache(request.Version),
+            "--jobs", request.BuildJobs.ToString(CultureInfo.InvariantCulture)];
+        if (linux && request.CompatibleUpdate) arguments.AddRange(["--stage", "launcher-update"]);
+        return arguments;
+    }
+
     public async Task<SetupFailure?> BuildAsync(SetupRequest request, IProgress<SetupEvent> progress, Action<string> logLine,
         CancellationToken cancellation)
     {
-        var start = OperatingSystem.IsMacOS() ? new ProcessStartInfo("/usr/bin/env") { UseShellExecute = false }
+        var start = !OperatingSystem.IsWindows() ? new ProcessStartInfo("/usr/bin/env") { UseShellExecute = false }
             : PowerShell.StartInfo(Arguments(layout, request));
-        if (OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsWindows())
         {
             start.ArgumentList.Add("python3");
             foreach (var argument in Arguments(layout, request)) start.ArgumentList.Add(argument);
-            start.Environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + Environment.GetEnvironmentVariable("PATH");
+            if (OperatingSystem.IsMacOS())
+                start.Environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + Environment.GetEnvironmentVariable("PATH");
         }
         start.WorkingDirectory = layout.Source(request.Version);
         start.RedirectStandardOutput = true;

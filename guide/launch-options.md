@@ -17,23 +17,37 @@ or in the launcher's SETTINGS.
 | `--fm4_disc2_packages=<folder>` | Install the Disc 2 packages from this folder |
 | `--fm4_dlc_packages=<folder>` | Install every DLC package under this folder |
 | `--fm4_skip_intro=true` | Skip the startup disclaimer and studio videos |
+| `--fm4_skip_title_screen=true` | Passes the title screen automatically. Off by default, so the game waits for A. Back on the main menu always opens [EXIT TO DESKTOP](controls.md#the-main-menu). In the game: PC OPTIONS → GAMEPLAY → START ON THE MAIN MENU; in the launcher: SETTINGS → START ON THE MAIN MENU. Both save the same choice for the next start; an explicit launch option applies only to this launch |
 | `--fm4_show_fps=true` | Show the [frame rate overlay](../DEBUG_OPTIONS.md#reading-the-fps-overlay) from the start (F3 shows and hides it). In the launcher: SETTINGS → ADVANCED → SHOW FPS |
 | `--controller_vibration=false` | Turns all controller vibration off (VIBRATION STRENGTH keeps its value). In the launcher: SETTINGS → CONTROLLER VIBRATION |
 | `--fm4_audio_compatibility=true` | Opt-in audio mixer path for repeated or slowed race audio, most of all on processors without FMA instructions (most made before 2013, and some Celeron and Pentium models). Off by default. In the launcher: SETTINGS → ADVANCED → AUDIO FOR OLDER CPUS. Restart the game after changing it |
 | `--fm4_audio_pop_fix=false` | AUDIO POP FIX off: the engine sounds pop where their loops start over and click when revving and shifting, as on a console. In the launcher: SETTINGS → ADVANCED → AUDIO POP FIX |
 | `--fm4_keep_music_on_crash=true` | The race music, your own music folder too, keeps playing when you crash hard; by default it stops for a few seconds, as on a console. In the launcher: SETTINGS → ADVANCED → MUSIC ON CRASH. Restart the game after changing it |
 | `--fm4_music_filter=light` | On some parts of each track the game thins out the bass of its own soundtrack (`default`); `light` keeps more of it. Your own music folders are not filtered. In the launcher: SETTINGS → ADVANCED → MUSIC FILTER. Restart the game after changing it |
+| `--fm4_hide_online_items=false` | Shows menu items that need Xbox LIVE or the Forza servers for this session. These entries are hidden by default. In the game, go to PC OPTIONS → GAMEPLAY → [ONLINE MENU ITEMS](gameplay.md#online-menu-items) to save your preference. |
+| `--fm4_mute_narrator=true` | Silences World Tour event and track introductions in every language. Autovista commentary stays on. Off by default. Both fast post-race modes mute the narrator even when this option is false. In PC OPTIONS → GAMEPLAY → [WORLD TOUR NARRATOR](gameplay.md#world-tour-narrator), SAVE & APPLY takes effect from the next line. |
 | `--fm4_quick_race_laps=<1-99>` | Experimental: the number of laps of every Quick Race; `0` (default) keeps each track's own count. In the game: PC OPTIONS → GAMEPLAY → QUICK RACE LAPS ([Quick Race laps](gameplay.md#quick-race-laps-experimental)) |
+| `--fm4_fast_post_race=globe` | Speeds up the World Tour globe. `all` also speeds up the post-race XP bars. Both modes mute the World Tour narrator. The default is `off`. See PC OPTIONS → GAMEPLAY → [FAST POST-RACE](gameplay.md#fast-post-race). |
+| `--fm4_quick_restart=<button>` | QUICK RESTART: `dpad_left` or `dpad_right` restarts the race while driving, without the pause menu; `off` (default) leaves the D-pad alone. In the game: PC OPTIONS → GAMEPLAY → QUICK RESTART ([Quick restart](gameplay.md#quick-restart)) |
+| `--fm4_auto_restart_dirty_lap=hot_lap` | With QUICK RESTART on, a lap the game marks dirty restarts at once: `hot_lap` alone on track, `races` in races against AI cars, `all` both, `off` never. In the game: PC OPTIONS → GAMEPLAY → AUTO RESTART ON DIRTY LAP ([Auto restart on a dirty lap](gameplay.md#auto-restart-on-a-dirty-lap)) |
+| `--fm4_quick_restart_trigger=tap` | QUICK RESTART on one press; `hold` (default) restarts after two seconds. Let go early to cancel. In the game: PC OPTIONS → GAMEPLAY → QUICK RESTART TRIGGER |
 | `--fm4_menu_music_folder=<folder>` | Shuffled menu MP3/WAV playlist; empty uses original music. See [Custom soundtrack](#custom-soundtrack) |
 | `--fm4_race_music_folder=<folder>` | Shuffled race MP3/WAV playlist; empty uses original music |
 | `--fm4_language=<code>` | The game's language (see [Languages](#languages)) |
-| `--fm4_config_root=<folder>` | Where `graphics.toml` and `controls.toml` live (default: the state folder's `config`) |
+| `--fm4_config_root=<folder>` | Where `graphics.toml`, `controls.toml`, `gameplay.toml` and `wheel.toml` live (default: the state folder's `config`) |
 | `--fh1_async_readbacks=false` | Turn off asynchronous readbacks, if you ever see a corrupted texture |
 | `--fullscreen=false` | Start in a window; **Alt+Enter** switches while you play. In the launcher: [WINDOWED](windowed.md) |
+| `--fm4_aspect_ratio=auto` | Auto follows the screen in fullscreen and the window when windowed. Choose `16:9`, `16:10`, `21:9` or `32:9` to fit that shape inside the screen or start a window of that shape. See [Ultrawide and 16:10](aspect-ratio.md). |
 | `--window_width=<n>`, `--window_height=<n>` | The window's size, multiplied by Windows' display scale (at 150 %, 1600 opens 2400 pixels wide). In the launcher, WINDOW SIZE is in real pixels |
-| `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` leaves it free, with black bars around the 16:9 picture |
-| `--vulkan_present_via_dxgi=true` | Present through DXGI, for [frame generation tools](#frame-generation) |
+| `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` lets you resize it freely. It overrides the shape ASPECT RATIO gives the window |
+| `--vulkan_present_via_dxgi=true` | Present through DXGI, for [frame generation tools](#frame-generation); Windows only |
 | `--pad_rumble_strength=0..200` | Controller vibration in percent of the game's own (`100`); above 100 each motor tops out at full speed, `0` turns it off. In the launcher: SETTINGS → VIBRATION STRENGTH |
+| `--wheel_enabled=true` | Play with a racing wheel. In the launcher: WHEEL → Use a racing wheel ([Racing wheels](wheels.md)) |
+| `--wheel_ffb_strength=0..100` | Force feedback strength in percent (`85`). In the game: PC OPTIONS → WHEEL → STRENGTH |
+| `--wheel_ffb_constant=0..200` | The steering force in percent (`100`). In the game: PC OPTIONS → WHEEL → STEERING WEIGHT |
+| `--wheel_ffb_centre=0..100` | Makes small steering forces stronger, so the wheel does not feel empty around the centre (`0` off). In the game: PC OPTIONS → WHEEL → CENTRE FEEL |
+| `--wheel_ffb_jolt=0..100` | Softens sudden jumps of the steering force, such as gear changes (`0` off). In the game: PC OPTIONS → WHEEL → SMOOTH JOLTS |
+| `--wheel_handbrake=axisN` | The handbrake's axis, as the launcher's WHEEL set-up stores it (`[device\|][+\|-]axisN`); empty for none |
 | `--pad_chord_game_menu=BACK+START` | Controller buttons held together that open PC OPTIONS (`A`, `B`, `X`, `Y`, `LB`, `RB`, `LS`, `RS`, `BACK`, `START`, `UP`, `DOWN`, `LEFT`, `RIGHT` joined by `+`); empty turns it off |
 
 ## Custom soundtrack
@@ -72,7 +86,8 @@ looks the same there, it is most likely the game's own look.
 Lossless Scaling and NVIDIA Smooth Motion do not see frames presented through the Vulkan
 swapchain. `--vulkan_present_via_dxgi=true` presents through DXGI instead, and both tools then
 work; in the launcher it is SETTINGS → ADVANCED → **PRESENT THROUGH DXGI**. It is off by default
-because Smooth Motion's frame pacing does not look right with it yet.
+because Smooth Motion's frame pacing does not look right with it yet. Windows only: the macOS
+and Linux launchers do not offer **PRESENT THROUGH DXGI**.
 
 **Debug and A/B options**: switches of individual rendering fixes, debug views of the
 upscaler's inputs and renderer diagnostics are listed in [DEBUG_OPTIONS.md](../DEBUG_OPTIONS.md).
@@ -164,7 +179,7 @@ the command line. Two exceptions:
   variables: the paths, `user_name`, `fm4_language`, `fm4_skip_intro`, `fh1_async_readbacks`,
   `vulkan_present_via_dxgi`, `fm4_frame_rate` (30 FPS (DIAGNOSTIC)), `fm4_show_fps`,
   `controller_vibration`, `pad_rumble_strength`,
-  `fm4_audio_compatibility`, `fm4_audio_pop_fix`, `fm4_keep_music_on_crash`, `fm4_music_filter`, the two music folders, `fullscreen`, `window_width`,
+  `fm4_audio_compatibility`, `fm4_audio_pop_fix`, `fm4_keep_music_on_crash`, `fm4_skip_title_screen`, `fm4_music_filter`, the two music folders, `fullscreen`, `window_width`,
   `window_height`, `fm4_car_min_substeps` on Project Forza Plus 4, and COMPAT MODE's list. Set those in its SETTINGS, or replace one in COMMAND-LINE OPTIONS.
 
 ### Checking that an option took effect
@@ -190,7 +205,7 @@ shows some:
 
 `run.ps1` starts `runtime.log` afresh at each launch; the launcher appends to it, so the
 newest launch is at its end. Past 5 MB the older lines move to `runtime.1.log`,
-`runtime.2.log` and so on beside it. When the game stops abnormally, the launcher offers
+`runtime.2.log` and so on beside it. On Windows, when the game stops abnormally, the launcher offers
 REPORT CRASH: it packs the end of that launch's log, with folder paths, your Windows user name
 and gamertag removed, into a ZIP in `data\reports` (REPORT FOLDER opens it) and opens a
 prefilled GitHub issue to attach it to (see [Reporting issues](reporting-issues.md)).

@@ -116,7 +116,8 @@ class MacPayloadTest(unittest.TestCase):
             archive = Path(directory) / 'source.zip'
             module.source_payload(archive)
             with zipfile.ZipFile(archive) as source:
-                for name in ('tools/mac_sdk.py', 'tools/setup-macos.py', 'guide/macos.md', 'src/ui/guest_frame_stats.h'):
+                for name in ('tools/mac_sdk.py', 'tools/setup-macos.py', 'tools/shader_cache.py', 'guide/macos.md',
+                             'src/ui/guest_frame_stats.h'):
                     self.assertIn(name, source.namelist())
                 self.assertEqual(json.loads(source.read('config/release.json')),
                                  json.loads((module.ROOT / 'config/release.json').read_text()))

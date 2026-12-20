@@ -6,12 +6,14 @@ using Fm4StaticRecomp.Launcher.Core.Content;
 using Fm4StaticRecomp.Launcher.Core.Discs;
 using Fm4StaticRecomp.Launcher.Core.Fonts;
 using Fm4StaticRecomp.Launcher.Core.Install;
+using Fm4StaticRecomp.Launcher.Core.Launch;
 using Fm4StaticRecomp.Launcher.Core.Pfp4;
 using Fm4StaticRecomp.Launcher.Core.Platform;
 using Fm4StaticRecomp.Launcher.Core.Profiles;
 using Fm4StaticRecomp.Launcher.Core.Settings;
 using Fm4StaticRecomp.Launcher.Core.Setup;
 using Fm4StaticRecomp.Launcher.Core.Updates;
+using Fm4StaticRecomp.Launcher.Core.Wheel;
 
 namespace Fm4StaticRecomp.Launcher;
 
@@ -40,6 +42,7 @@ public sealed class LauncherHost
         Setup = SetupState.Load(layout.SetupState);
         Profiles = new ProfileStore(layout, Platform, Setup.Game ?? "vanilla");
         Versions = new VersionStore(layout, Settings);
+        BuildKey = Versions.ResolveBuild(payload.Version, payload.Hash, Setup);
         Content = new ContentInstaller(layout, Platform);
         Runner = new SetupRunner(layout, Platform);
         ReloadFonts();
@@ -49,6 +52,8 @@ public sealed class LauncherHost
     public string LauncherExecutable => Environment.ProcessPath ?? Path.Combine(LauncherDirectory, ReleaseClient.LauncherAsset);
     public InstallLayout Layout { get; private set; }
     public IPlatform Platform { get; }
+    public string BuildKey { get; }
+    public bool PayloadBuilt => Versions.IsBuilt(BuildKey, Payload.Hash, Setup);
     public PayloadInfo Payload { get; }
     public LauncherSettings Settings { get; }
     public SetupState Setup { get; }
@@ -109,9 +114,9 @@ public sealed class LauncherHost
         Fonts = Settings.ActiveVersion is { } version ? UiFonts.Load(Layout.UiFonts(version)) : null;
 
     public Task PrepareSourceAsync(CancellationToken cancellation) =>
-        Versions.ExtractPayloadAsync(Payload.ZipPath, Payload.Version, cancellation);
+        Versions.ExtractPayloadAsync(Payload.ZipPath, BuildKey, cancellation, Payload.Hash);
 
-    public DiscManifest Manifest() => DiscManifest.Load(Layout.DiscManifestOf(Payload.Version));
+    public DiscManifest Manifest() => DiscManifest.Load(Layout.DiscManifestOf(BuildKey));
 
     public Pfp4Manifest ModManifest(string version) => Pfp4Manifest.Load(Layout.Pfp4ManifestOf(version));
 
@@ -169,12 +174,45 @@ public sealed class LauncherHost
     public GraphicsSettings? Graphics()
     {
         if (Settings.ActiveVersion is not { } version || !File.Exists(Layout.GraphicsSchema(version))) return null;
-        return new GraphicsSettings(GraphicsSchema.Load(Layout.GraphicsSchema(version)), Layout.GraphicsToml, Layout.ConfigBackups);
+        var schema = GraphicsSchema.Load(Layout.GraphicsSchema(version), offerFsr4: DisplayInfo.HasAmdAdapter());
+        return new GraphicsSettings(schema, Layout.GraphicsToml, Layout.ConfigBackups);
     }
 
     // Null while no version is active or the active one predates controls.toml.
     public ControlsSettings? Controls() =>
         Settings.ActiveVersion is { } version && ControlsSettings.Supports(version) ? new ControlsSettings(Layout.ControlsToml) : null;
+
+    // Null while no version is built or the active one predates wheel.toml. The game exe writes the
+    // schema the first time per version; null too when it cannot.
+    public async Task<WheelSettings?> WheelAsync()
+    {
+        if (Settings.ActiveVersion is not { } version || !WheelSettings.Supports(version)
+            || !File.Exists(Layout.GameExecutable(version))) return null;
+        var schema = Layout.WheelSchema(version);
+        if (!File.Exists(schema))
+        {
+            Directory.CreateDirectory(Layout.Logs);
+            var start = new ProcessStartInfo(Layout.GameExecutable(version))
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Layout.BuildFolder(version),
+            };
+            foreach (var argument in LaunchArguments.ForWheelSchema(Layout, schema)) start.ArgumentList.Add(argument);
+            using var process = Process.Start(start);
+            if (process is null) return null;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException)
+            {
+                process.Kill(entireProcessTree: true);
+                return null;
+            }
+            if (!File.Exists(schema)) return null;
+        }
+        return new WheelSettings(Layout.WheelToml, WheelSchema.Load(schema), Layout.ConfigBackups);
+    }
+
+    public WheelProbe NewWheelProbe(string version) =>
+        new(() => Process.Start(WheelProbe.StartInfo(Layout.GameExecutable(version), LaunchArguments.ForWheelProbe(Layout))));
 
     public static void Open(string target)
     {
@@ -189,7 +227,9 @@ public sealed class LauncherHost
         {
             var start = OperatingSystem.IsMacOS()
                 ? new ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-R", file } }
-                : new ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true };
+                : OperatingSystem.IsLinux()
+                    ? new ProcessStartInfo("xdg-open") { ArgumentList = { Path.GetDirectoryName(file)! } }
+                    : new ProcessStartInfo("explorer.exe", $"/select,\"{file}\"") { UseShellExecute = true };
             Process.Start(start);
         }
         catch (Exception) { }

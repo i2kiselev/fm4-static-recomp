@@ -35,8 +35,8 @@ The saved shaders are then usually out of date or damaged. To start again:
 
 1. Close the game window.
 2. Open the folder you extracted the launcher into, then `data` → `cache` → the folder named
-   after the game version, for example `0.3.3`. On a Mac, start from your data folder instead
-   ([Where the game data goes](macos.md#where-the-game-data-goes)).
+   after the game version, for example `0.4.0`. On [Mac](macos.md#where-the-game-data-goes) or
+   [Linux](linux.md#where-the-game-data-goes), open `cache` in your game data folder instead.
 3. Delete the `shaders` folder there. Leave the other folders alone.
 4. Start the game again from the launcher. It now starts without prepared shaders, so the first
    races may stutter briefly while the game compiles them.
@@ -91,8 +91,9 @@ it is still ticked.
 
 ## DLSS or FSR does not turn on (`DLSS (OFF AT 3X)`)
 
-The upscalers only upscale: the render must not be larger than the game's window or screen.
-Pick a **RESOLUTION SCALE** up to your screen's size (e.g. 1x or 2x on a 1440p display). A desktop
+The render has to fit inside the picture. For a 2560×1440 fullscreen picture, choose
+**RESOLUTION SCALE** 1x or 2x. If you have [black bars](aspect-ratio.md#choosing-a-shape),
+try 1x because the picture uses only part of the screen. A desktop
 resolution raised with NVIDIA DSR counts as the screen's size. See
 [Graphics settings](graphics.md) and [Upscalers](upscalers.md).
 
@@ -137,7 +138,33 @@ A PlayStation controller works without DS4Windows: the game reads it directly. W
 a similar app (x360ce) is running, the game leaves PlayStation and Switch controllers out and uses
 the app's Xbox controller instead. If one of them then does nothing, close that app.
 
+## The racing wheel has no force feedback
+
+1. Close your wheel's own control panel (Pit House, G HUB, the Thrustmaster Control Panel)
+   and start the game again.
+2. If the forces still stop, or stop in the middle of a race, unplug the wheel and plug it in
+   again. The game picks it up again on its own.
+
+The wheel has no force in menus and in the pause menu; that is normal.
+
+## A pedal or wheel button does nothing
+
+Close the game. In the launcher, open **WHEEL**. For a pedal, click **SET** on the
+**SETUP** tab and press the pedal. For a button, click **SET** on **BUTTONS** and press
+the button. Check that the bar moves or the button lights up, click **SAVE** and start
+the game again. You can [bind each D-pad direction](wheels.md#d-pad-and-h-shifter) separately.
+
+If a button lights up but does something different in a race, check the
+[wheel layout in that save](wheels.md#buttons-and-different-saves).
+
 ## Linux, Steam Deck or Proton
 
-Not supported yet: the setup fails there (for example "licences could not be read"). A native
-Linux build is on the [roadmap](../README.md#roadmap).
+Use the [native Linux version](linux.md#installing-the-flatpak) on Linux x86-64 and Steam
+Deck. The Windows launcher's setup can fail under Proton with “The licences could not be read”.
+Download **FM4StaticRecomp.flatpak** and install it in Desktop Mode.
+
+## My saves are missing after updating the Linux Flatpak
+
+The 0.4.0 Flatpak uses a different folder from the old previews. Keep the old Flatpak
+and its data. Close both launchers and follow [Moving from the old Flatpak](linux.md#moving-from-the-old-flatpak)
+to copy your installation and check your career.
