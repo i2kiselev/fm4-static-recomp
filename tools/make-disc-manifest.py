@@ -22,6 +22,8 @@ HDR_EXECUTION_INFO = 0x00040006
 # The dashboard update the console installs from the disc; the game never reads it, and some
 # dumps leave it out.
 OPTIONAL_PREFIX = "$systemupdate/"
+ESSENTIALS_MEDIA_ID = "667CF577"
+ESSENTIALS_MARKER = "media/1.sku"
 
 
 def digest(path: pathlib.Path) -> str:
@@ -83,9 +85,15 @@ def main() -> None:
         for key, entry in files.items():
             spelling.setdefault(key, entry["path"])
     keys = sorted(spelling, key=spelling.get)
-    # Releases of one code image are the same pressing's data; another image may add files.
-    for name, _, image, files in releases:
+    for name, media, image, files in releases:
         image_keys = set().union(*(f for _, _, i, f in releases if i == image))
+        # Essentials shares Rev 1 code but selects its Disc 2 offers by this file's presence.
+        if media == ESSENTIALS_MEDIA_ID:
+            image_keys.add(ESSENTIALS_MARKER)
+        elif ESSENTIALS_MARKER in files:
+            raise SystemExit(f"{name} unexpectedly contains {files[ESSENTIALS_MARKER]['path']}")
+        else:
+            image_keys.discard(ESSENTIALS_MARKER)
         absent = sorted(k for k in image_keys if k not in files and not k.startswith(OPTIONAL_PREFIX))
         if absent:
             raise SystemExit(f"{name} lacks {len(absent)} files, first {absent[0]}")

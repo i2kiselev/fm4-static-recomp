@@ -139,13 +139,14 @@ More than twice Xenia's frame rate at every scale on the same PC
 | Disc 1, 1.0 Asia | Asia, media ID `633772A0` |
 | Disc 1, Rev 1 Europe | The 1.1 re-release, Europe, media ID `42C67824` |
 | Disc 1, Rev 1 USA | The 1.1 re-release, USA, media ID `33E7B39F` |
+| Essentials Edition | World, media ID `667CF577`. Use this disc for the Disc 1 step. |
 | Disc 2 | Optional: the install disc's four content packages (more cars) |
 | DLC | Optional: Marketplace packages for title `4D530910` |
 | Mod | Optional: [Project Forza Plus 4](guide/project-forza-plus.md) 1.3 over any Disc 1 above, only in a new install of its own: a vanilla install cannot be switched to it |
 
-The three 1.0 releases share one code image, and the two Rev 1 releases share another.
-Setup recognises the release from `default.xex` and translates that release's code. If you swap
-in a game folder with the other code image (1.0 or Rev 1), the game asks you to run setup again. Any
+The three 1.0 releases share one code image. Essentials Edition shares its code with Rev 1 Europe
+and Rev 1 USA. Setup recognises the release from `default.xex` and translates that release's code.
+If you switch between 1.0 and Rev 1 game folders, the game asks you to run setup again. Any
 other version of `default.xex` will not work (except Project Forza Plus 4 1.3's, which is the 1.0
 code), because the translation is made for exact code; title updates are not applied. Other
 releases are untested. `config/supported-discs.json` lists every Disc 1
@@ -181,7 +182,7 @@ Known problems are tracked as
 
 1. **Upscaler polish**: the remaining shimmer (see
    [Known limitations](guide/upscalers.md#known-limitations)).
-2. **Other disc releases**, such as the Essentials Edition.
+2. **Other disc releases**.
 3. More tests on niche or legacy hardware.
 
 ## Repository layout

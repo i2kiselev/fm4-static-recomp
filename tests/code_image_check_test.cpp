@@ -1,3 +1,5 @@
+// Copyright (c) 2026, i2kiselev
+// BSD 3-Clause License: see LICENSE in the repository root.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdlib>
@@ -69,6 +71,8 @@ TEST_CASE("The test disc's default.xex is a supported release") {
       {"1.0 Asia", "1.0", "763636FE8CC9D2FF822ADE4C972EFEF907E193F31175DEF127863575BF3C4AD5"},
       {"Rev 1 Europe", "rev1", "B34DFB88978819CCCDA6DAFD755E7139970A58FBF6707DFBCBA06846857F52BD"},
       {"Rev 1 USA", "rev1", "E0A93EE8A3E16DBB5C327B940EFB38E9D125809A4281AB75CBFA9CD987285D4C"},
+      {"Essentials Edition (World)", "rev1",
+       "7A216B00C048C8DC11AAAF1519972CDEA3ED3D669B8CFF7D4BCC6F2E82CD186A"},
   };
   const char* root = std::getenv("FM4_TEST_GAME_ROOT");
   const std::filesystem::path game = root ? root : FM4_TEST_GAME_ROOT;

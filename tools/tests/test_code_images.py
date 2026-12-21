@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import code_images as ci  # noqa: E402
@@ -65,6 +66,13 @@ class ResolvedAnalysisTest(unittest.TestCase):
             release_analysis.rewrite_addresses("longjmp_address = 0x82762A90\n", {})
 
 
+class EssentialsTest(unittest.TestCase):
+    def test_essentials_uses_rev1_code(self):
+        sha = "7A216B00C048C8DC11AAAF1519972CDEA3ED3D669B8CFF7D4BCC6F2E82CD186A"
+        self.assertIn(sha, ci.executable_hashes("rev1"))
+        self.assertNotIn(sha, ci.executable_hashes("1.0"))
+
+
 class ModReleaseTest(unittest.TestCase):
     def test_the_mod_xex_is_a_1_0_code_source(self):
         mods = [r for r in ci.releases() if r.get("mod")]
@@ -75,7 +83,9 @@ class ModReleaseTest(unittest.TestCase):
         self.assertEqual(mods[0]["files"], [{"path": "default.xex", "size": 16068608, "sha256": sha}])
         self.assertIn(sha, ci.executable_hashes("1.0"))
 
-    def test_regenerating_the_disc_manifest_carries_the_mod_release(self):
+
+class DiscManifestTest(unittest.TestCase):
+    def regenerate(self, base):
         spec = importlib.util.spec_from_file_location("make_disc_manifest", ci.ROOT / "tools/make-disc-manifest.py")
         tool = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tool)
@@ -83,14 +93,35 @@ class ModReleaseTest(unittest.TestCase):
             temp = Path(temp)
             (temp / "disc2").mkdir()
             out = temp / "out.json"
-            argv = sys.argv
-            sys.argv = ["make-disc-manifest.py", "--base", str(ci.DISCS), str(temp / "disc2"), str(out)]
-            try:
+            source = temp / "base.json"
+            source.write_text(json.dumps(base), encoding="utf-8")
+            args = ["make-disc-manifest.py", "--base", str(source), str(temp / "disc2"), str(out)]
+            with mock.patch.object(sys, "argv", args):
                 tool.main()
-            finally:
-                sys.argv = argv
-            written = json.loads(out.read_text(encoding="utf-8"))["disc1"]
-        self.assertEqual(written["releases"], json.loads(ci.DISCS.read_text(encoding="utf-8"))["disc1"]["releases"])
+            return json.loads(out.read_text(encoding="utf-8"))["disc1"]
+
+    def test_regeneration_preserves_every_release_including_the_mod(self):
+        base = json.loads(ci.DISCS.read_text(encoding="utf-8"))
+        self.assertEqual(self.regenerate(base), base["disc1"])
+
+    def test_retail_disc_with_an_essentials_marker_is_rejected(self):
+        base = json.loads(ci.DISCS.read_text(encoding="utf-8"))
+        releases = base["disc1"]["releases"]
+        retail = next(r for r in releases if r["media_id"] == "42C67824")
+        essentials = next(r for r in releases if r["media_id"] == "667CF577")
+        marker = next(f for f in essentials["files"] if f["path"] == "Media/1.sku")
+        retail["files"].append(marker | {"path": "MEDIA/1.Sku"})
+        with self.assertRaisesRegex(SystemExit, "Rev 1 Europe unexpectedly contains MEDIA/1[.]Sku"):
+            self.regenerate(base)
+
+    def test_essentials_requires_its_marker_and_the_usual_rev1_files(self):
+        for path in ("Media/1.sku", "Media/tracks/LeMans/patch_bin.zip"):
+            with self.subTest(path=path):
+                base = json.loads(ci.DISCS.read_text(encoding="utf-8"))
+                disc = next(r for r in base["disc1"]["releases"] if r["media_id"] == "667CF577")
+                disc["files"] = [f for f in disc["files"] if f["path"] != path]
+                with self.assertRaisesRegex(SystemExit, "Essentials Edition .* lacks 1 files"):
+                    self.regenerate(base)
 
 
 if __name__ == "__main__":

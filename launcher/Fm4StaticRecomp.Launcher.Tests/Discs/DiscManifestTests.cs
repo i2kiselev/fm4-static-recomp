@@ -34,7 +34,7 @@ public class DiscManifestTests
     {
         var real = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../config/supported-discs.json"));
         var manifest = DiscManifest.Load(real);
-        Assert.Equal(["61D62D9F", "26FF1101", "42C67824", "33E7B39F", "633772A0"], manifest.DiscReleases.Select(r => r.MediaId));
+        Assert.Equal(["61D62D9F", "26FF1101", "42C67824", "33E7B39F", "633772A0", "667CF577"], manifest.DiscReleases.Select(r => r.MediaId));
         Assert.Equal(4001, manifest.Disc1.Files.Count);
         Assert.Equal(4, manifest.Disc2.Packages.Count);
         foreach (var release in manifest.DiscReleases)
@@ -45,6 +45,15 @@ public class DiscManifestTests
             Assert.Single(files, f => f.Path == "default.xex");
         }
         var rev1 = manifest.Release("42C67824")!;
+        var essentials = manifest.Release("667CF577")!;
+        Assert.Equal("Essentials Edition (World)", essentials.Name);
+        Assert.Equal("7A216B00C048C8DC11AAAF1519972CDEA3ED3D669B8CFF7D4BCC6F2E82CD186A",
+            essentials.Files.Single(f => f.Path == "default.xex").Sha256);
+        Assert.Equal(4066, manifest.Disc1Files(essentials).Count);
+        var marker = Assert.Single(essentials.Files, f => f.Path == "Media/1.sku");
+        Assert.Equal(0, marker.Size);
+        Assert.False(marker.Optional);
+        Assert.DoesNotContain(manifest.Disc1Files(rev1), f => f.Path == marker.Path);
         Assert.Contains(manifest.Disc1Files(rev1), f => f.Path == "Media/tracks/LeMans/patch_bin.zip");
         Assert.DoesNotContain(manifest.Disc1Files(manifest.Release("61D62D9F")!), f => f.Path == "Media/tracks/LeMans/patch_bin.zip");
     }

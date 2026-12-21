@@ -9,6 +9,8 @@
 - The garage (upgrades, tuning presets, paint and decals), replays and saving.
 - Disc 1 releases 1.0 PAL and USA and Rev 1 Europe and USA, plus
   [Project Forza Plus 4](project-forza-plus-internals.md#testing) on 1.0 and Rev 1 discs.
+- Essentials Edition (World) on Windows. Quick Race with the single disc, Quick Race and
+  Autovista with a retail Disc 2, and a DLC car in the showroom without Disc 2.
 - 1.0 Asia: built and tested in a career race on macOS ([PR #103](https://github.com/i2kiselev/fm4-static-recomp/pull/103)).
 - Careers imported from Xenia Canary, liveries made in Xenia included.
 - Playing in a window: every upscaler in a window, and window sizes from 200x113 to fullscreen.

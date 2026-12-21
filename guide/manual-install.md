@@ -33,6 +33,10 @@ It must be one of:
 | 1.0 Asia | `763636FE8CC9D2FF822ADE4C972EFEF907E193F31175DEF127863575BF3C4AD5` |
 | Rev 1 Europe | `B34DFB88978819CCCDA6DAFD755E7139970A58FBF6707DFBCBA06846857F52BD` |
 | Rev 1 USA | `E0A93EE8A3E16DBB5C327B940EFB38E9D125809A4281AB75CBFA9CD987285D4C` |
+| Essentials Edition (World) | `7A216B00C048C8DC11AAAF1519972CDEA3ED3D669B8CFF7D4BCC6F2E82CD186A` |
+
+For Essentials Edition, keep the empty `Media\1.sku` file from your disc. You can play with
+just this disc or add your own retail Disc 2 and DLC in step 5.
 
 The build is made for the release in that folder. If you later replace the folder with a disc
 of the other code (1.0 or Rev 1), the game refuses to start ("This build of FM4 Static
