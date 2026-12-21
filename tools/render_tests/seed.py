@@ -1,3 +1,5 @@
+# Copyright (c) 2026, i2kiselev
+# BSD 3-Clause License: see LICENSE in the repository root.
 """Seeds: a pinned copy of the player's save with a shader cache built from the disc, and the
 per-run copies the game plays on.
 
@@ -5,6 +7,8 @@ The content packages (Disc 2, DLC: gigabytes) are read-only in the seed and hard
 each run, so a run costs no copy of them and a game that tried to write one would fail rather
 than change the seed. Everything else is copied.
 """
+import ctypes
+from ctypes import wintypes
 import hashlib
 import json
 import os
@@ -21,7 +25,7 @@ LOCAL = PROJECT / ".local"
 SEEDS = LOCAL / "render-tests" / "seeds"
 BUILD = PROJECT / "out" / "build" / "win-amd64-release"
 GAME_ROOT = PROJECT.parent / "extracted" / "fm4"
-CONTENT = Path("user") / "0000000000000000"
+CONTENT = Path("user/0000000000000000/4D530910/00000002")
 PIPELINE_LIST = PROJECT / "config" / "shaders" / "4D530910.fbo.vk.xpso"
 
 
@@ -35,18 +39,6 @@ def sdk_root():
     return (PROJECT.parent / "pinyon-shift" / "thirdparty" / "shiftglue-sdk").resolve()
 
 
-def _is_content(relative):
-    return relative.parts[:2] == CONTENT.parts
-
-
-def _read_only(path):
-    os.chmod(path, stat.S_IREAD)
-
-
-def _writable(path):
-    os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
-
-
 def copy_player_state(player_state, seed_dir):
     """Copies the save (user) into <seed>\\state; no graphics.toml, so runs play at the built-in
     defaults the reference counters were measured with. Returns the seed's state folder."""
@@ -58,39 +50,112 @@ def copy_player_state(player_state, seed_dir):
     (state / "config").mkdir()
     for path in (state / CONTENT).rglob("*"):
         if path.is_file():
-            _read_only(path)
+            path.chmod(stat.S_IREAD)
     return state
 
 
-def prepare_run(seed_dir, run_dir):
-    """Copies the seed's state into <run>\\state, content packages hard-linked."""
-    source = Path(seed_dir) / "state"
-    target = Path(run_dir) / "state"
-    if target.exists():
-        raise FileExistsError(f"run state {target} exists")
-    for directory, _, files in os.walk(source):
-        relative = Path(directory).relative_to(source)
-        (target / relative).mkdir(parents=True, exist_ok=True)
-        for name in files:
-            if _is_content(relative / name):
-                os.link(Path(directory) / name, target / relative / name)
-            else:
-                shutil.copy2(Path(directory) / name, target / relative / name)
+def _link_content(source, target, relative, content_root):
+    payload = source
+    if content_root is not None:
+        payload = content_root / relative.relative_to(CONTENT)
+        if payload.resolve(strict=True) != payload:
+            raise ValueError(f"redirected content: {payload}")
+        if not payload.samefile(source):
+            with payload.open("rb") as left, source.open("rb") as right:
+                digest = hashlib.file_digest(left, "sha256").digest()
+                if digest != hashlib.file_digest(right, "sha256").digest():
+                    raise ValueError(f"content mismatch: {payload}")
+    if payload.stat().st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH):
+        raise ValueError(f"writable content: {payload}")
+    os.link(payload, target)
+
+
+def _redirected(info):
+    attributes = getattr(info, "st_file_attributes", 0)
+    return stat.S_ISLNK(info.st_mode) or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def _copy_run(source, target, relative, content_root):
+    for path in (source / relative).iterdir():
+        name = relative / path.name
+        dest = target / name
+        info = path.lstat()
+        if _redirected(info):
+            raise ValueError(f"redirected seed entry: {path}")
+        if stat.S_ISDIR(info.st_mode):
+            dest.mkdir()
+            _copy_run(source, target, name, content_root)
+        elif name.is_relative_to(CONTENT):
+            _link_content(path, dest, name, content_root)
+        else:
+            shutil.copy2(path, dest)
+            if not info.st_mode & stat.S_IWUSR:
+                dest.chmod(info.st_mode | stat.S_IWUSR)
+
+
+def _run_state(run_dir, seed_dir):
+    source = (Path(seed_dir) / "state").resolve()
+    target = Path(os.path.abspath(run_dir)) / "state"
+    for path in (*reversed(target.parents), target):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            break
+        if _redirected(info):
+            raise ValueError(f"redirected run path: {path}")
+    target = target.resolve()
+    if target.is_relative_to(source) or source.is_relative_to(target):
+        raise ValueError(f"unsafe run state: {target}")
     return target
 
 
+def prepare_run(seed_dir, run_dir, *, content_root=None):
+    """Use the seed's package selection, optionally linking matching files from a reference."""
+    source = Path(seed_dir) / "state"
+    target = _run_state(run_dir, seed_dir)
+    if content_root is not None:
+        content_root = Path(content_root).resolve(strict=True)
+    target.mkdir(parents=True)
+    try:
+        _copy_run(source, target, Path(), content_root)
+    except BaseException:
+        remove_run_state(run_dir, seed_dir)
+        raise
+    return target
+
+
+if os.name == "nt":
+    _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                    wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    _kernel.CreateFileW.restype = wintypes.HANDLE
+    _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel.SetFileInformationByHandle.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+
+
+def _remove_readonly(function, path, error):
+    if os.name != "nt" or function is not os.unlink or not isinstance(error[1], PermissionError):
+        raise error[1]
+
+    # NTFS attributes belong to every hard link. Ignore read-only for this unlink only.
+    DELETE, SHARE_ALL, OPEN_EXISTING, OPEN_REPARSE_POINT = 0x10000, 7, 3, 0x200000
+    handle = _kernel.CreateFileW(path, DELETE, SHARE_ALL, None, OPEN_EXISTING, OPEN_REPARSE_POINT, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        FileDispositionInfoEx = 21
+        flags = wintypes.DWORD(0x1 | 0x2 | 0x10)  # DELETE | POSIX | IGNORE_READONLY_ATTRIBUTE
+        if not _kernel.SetFileInformationByHandle(handle, FileDispositionInfoEx, ctypes.byref(flags),
+                                                 ctypes.sizeof(flags)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        _kernel.CloseHandle(handle)
+
+
 def remove_run_state(run_dir, seed_dir):
-    """Deletes <run>\\state. A hard link shares its file's read-only flag, so the content links
-    are made writable to delete them and the seed's files read-only again after."""
-    state = Path(run_dir) / "state"
-    for path in (state / CONTENT).rglob("*"):
-        if path.is_file():
-            _writable(path)
-            path.unlink()
-    shutil.rmtree(state)
-    for path in (Path(seed_dir) / "state" / CONTENT).rglob("*"):
-        if path.is_file():
-            _read_only(path)
+    """Remove only the disposable state. Failed cleanup can be retried."""
+    shutil.rmtree(_run_state(run_dir, seed_dir), onerror=_remove_readonly)
 
 
 def build_shader_cache(state, log_path):

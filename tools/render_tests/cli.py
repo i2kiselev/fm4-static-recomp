@@ -17,7 +17,7 @@ from . import report, scenarios, seed
 from .checks import hook_census_check, pipeline_list_check
 from .game import RunBroken
 
-RENDER_TESTS = seed.LOCAL / "render-tests"
+RENDER_TESTS = (seed.LOCAL / "render-tests").resolve()
 EXECUTABLE = seed.BUILD / "fm4_static_recomp.exe"
 
 

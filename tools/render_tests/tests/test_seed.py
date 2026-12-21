@@ -1,13 +1,17 @@
+# Copyright (c) 2026, i2kiselev
+# BSD 3-Clause License: see LICENSE in the repository root.
 import os
 import stat
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from render_tests import seed
 
 PROFILE = Path("user") / "B13EBABEBABEBABE" / "4D530910" / "00000001" / "ForzaProfile" / "ForzaProfile"
 CONTENT = Path("user") / "0000000000000000" / "4D530910" / "00000002" / "pack" / "Media" / "a.zip"
+HEADER = Path("user/0000000000000000/4D530910/Headers/00000002/pack.header")
 CACHE = Path("cache") / "shaders" / "shareable" / "4D530910.xpso"
 
 
@@ -66,6 +70,137 @@ class SeedTest(unittest.TestCase):
         self.assertFalse((run / "state").exists())
         self.assertEqual((seed_state / CONTENT).read_bytes(), b"content")
         self.assertFalse(os.access(seed_state / CONTENT, os.W_OK))
+
+    def test_legacy_headers_and_saves_are_private_and_writable(self):
+        state = self.copy_seed()
+        header = state / HEADER
+        header.parent.mkdir(parents=True)
+        header.write_bytes(b"old")
+        header.chmod(stat.S_IREAD)
+        first = seed.prepare_run(state.parent, self.root / "one")
+        second = seed.prepare_run(state.parent, self.root / "two")
+        self.assertTrue((first / CONTENT).samefile(second / CONTENT))
+        self.assertFalse((first / HEADER).samefile(header))
+        (first / HEADER).write_bytes(b"licensed")
+        (first / PROFILE).write_bytes(b"saved")
+        for other in (state, second):
+            self.assertEqual((other / HEADER).read_bytes(), b"old")
+            self.assertEqual((other / PROFILE).read_bytes(), b"profile")
+        self.assertFalse(os.access(header, os.W_OK))
+
+    def test_new_seed_only_protects_payloads(self):
+        header = self.player / HEADER
+        header.parent.mkdir(parents=True)
+        header.write_bytes(b"header")
+        state = self.copy_seed()
+        self.assertTrue(os.access(state / HEADER, os.W_OK))
+        self.assertFalse(os.access(state / CONTENT, os.W_OK))
+
+    def test_selected_reference_must_match_and_be_protected(self):
+        state = self.copy_seed()
+        run = self.root / "run"
+        root = self.root / "reference"
+        payload = root / "pack/Media/a.zip"
+        payload.parent.mkdir(parents=True)
+        payload.write_bytes(b"changed")
+        payload.chmod(stat.S_IREAD)
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            seed.prepare_run(state.parent, run, content_root=root)
+        payload.chmod(stat.S_IREAD | stat.S_IWRITE)
+        payload.write_bytes(b"content")
+        with self.assertRaisesRegex(ValueError, "writable"):
+            seed.prepare_run(state.parent, run, content_root=root)
+        payload.chmod(stat.S_IREAD)
+        target = seed.prepare_run(state.parent, run, content_root=root)
+        self.assertTrue((target / CONTENT).samefile(payload))
+        seed.remove_run_state(run, state.parent)
+        self.assertFalse(os.access(payload, os.W_OK))
+
+    def test_failed_setup_rolls_back_links_and_allows_retry(self):
+        state = self.copy_seed()
+        run = self.root / "run"
+        link = os.link
+
+        def fail_after_link(src, dst):
+            link(src, dst)
+            raise OSError("interrupted")
+
+        with mock.patch.object(os, "link", fail_after_link):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                seed.prepare_run(state.parent, run)
+        self.assertFalse((run / "state").exists())
+        self.assertFalse(os.access(state / CONTENT, os.W_OK))
+        seed.prepare_run(state.parent, run)
+
+    def test_cleanup_never_changes_protection_even_if_interrupted(self):
+        state = self.copy_seed()
+        run = self.root / "run"
+        seed.prepare_run(state.parent, run)
+        other = seed.prepare_run(state.parent, self.root / "other")
+        with mock.patch.object(os, "chmod", side_effect=AssertionError("changed protection")):
+            with mock.patch.object(os, "unlink", side_effect=InterruptedError):
+                with self.assertRaises(InterruptedError):
+                    seed.remove_run_state(run, state.parent)
+            seed.remove_run_state(run, state.parent)
+        self.assertFalse(os.access(other / CONTENT, os.W_OK))
+        self.assertTrue((other / CONTENT).samefile(state / CONTENT))
+
+    def test_cleanup_refuses_seed(self):
+        state = self.copy_seed()
+        with self.assertRaises(ValueError):
+            seed.remove_run_state(state.parent, state.parent)
+        self.assertEqual((state / CONTENT).read_bytes(), b"content")
+
+    @unittest.skipUnless(os.name == "nt", "Windows junctions")
+    def test_cleanup_refuses_redirected_run_and_state(self):
+        import _winapi
+
+        state = self.copy_seed()
+        other = self.root / "other"
+        sentinel = other / "state" / "keep"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.touch()
+        run = self.root / "run"
+        for link, destination in ((run, other), (run / "state", other / "state")):
+            link.parent.mkdir(exist_ok=True)
+            _winapi.CreateJunction(str(destination), str(link))
+            try:
+                with self.assertRaises(ValueError):
+                    seed.remove_run_state(run, state.parent)
+                self.assertTrue(sentinel.exists())
+            finally:
+                link.rmdir()
+
+    @unittest.skipUnless(os.name == "nt", "Windows junctions")
+    def test_redirected_parent_cannot_create_or_remove_states(self):
+        import _winapi
+
+        state = self.copy_seed()
+        kept = self.root / "kept"
+        sentinel = kept / "trial/state/keep"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.touch()
+        runs = self.root / "runs"
+        _winapi.CreateJunction(str(kept), str(runs))
+        try:
+            with self.assertRaises(ValueError):
+                seed.remove_run_state(runs / "trial", state.parent)
+            self.assertTrue(sentinel.exists())
+            with self.assertRaises(ValueError):
+                seed.prepare_run(state.parent, runs / "new")
+            self.assertFalse((kept / "new").exists())
+        finally:
+            runs.rmdir()
+
+    def test_no_dlc_does_not_acquire_reference_content(self):
+        state = self.seeds / "empty/state"
+        (state / PROFILE).parent.mkdir(parents=True)
+        (state / PROFILE).write_bytes(b"profile")
+        run = self.root / "run"
+        target = seed.prepare_run(state.parent, run, content_root=self.player / CONTENT.parents[2])
+        self.assertFalse((target / CONTENT).exists())
+        seed.remove_run_state(run, state.parent)
+        self.assertFalse(target.exists())
 
     def test_warm_from_copies_a_runs_grown_shader_cache(self):
         seed_state = self.copy_seed()
