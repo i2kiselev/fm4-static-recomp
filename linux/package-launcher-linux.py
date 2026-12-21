@@ -30,7 +30,7 @@ FOLDER = 'FM4StaticRecomp-Launcher-linux-x64'
 LINUX_SOURCES = ('linux/setup-linux.py', 'linux/check-system.py', 'linux/sha256.h', 'linux/patches',
                  'linux/run-linux.sh', 'guide/linux.md')
 # Shipped beside the launcher: run before installing / add the launcher to the app menu.
-BESIDE = ('linux/check-system.py', 'linux/add-to-app-menu.sh')
+BESIDE = ('linux/check-system.py', 'linux/add-to-app-menu.sh', 'recomplauncher.json')
 # The only files of the package that are started directly.
 EXECUTABLES = ('FM4StaticRecompLauncher', 'add-to-app-menu.sh')
 

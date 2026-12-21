@@ -1,0 +1,105 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "FM4 Static Recomp",
+  "repo": "i2kiselev/fm4-static-recomp",
+  "start": {
+    "program": ["FM4StaticRecompLauncher.exe", "FM4StaticRecompLauncher", "FM4 Static Recomp.app"],
+    "args": ["--skip-launcher"]
+  },
+  "system": {
+    "windows": { "version": "10.0.19041" },
+    "macos": { "version": "14" }
+  },
+  "folders": { "logs": [{ "path": "{install}/data/logs" }] },
+  "config": [
+    { "id": "launcher", "format": "toml", "file": [{ "path": "{install}/data/config/launcher.toml" }] },
+    { "id": "graphics", "format": "toml", "file": [{ "path": "{install}/data/config/graphics.toml" }] },
+    { "id": "gameplay", "format": "toml", "file": [{ "path": "{install}/data/config/gameplay.toml" }] }
+  ],
+  "settings": [
+    {
+      "id": "windowed", "in": "launcher", "group": "Display", "label": "Window mode",
+      "choices": [
+        { "label": "Fullscreen", "set": { "windowed": "false" } },
+        { "label": "Windowed", "set": { "windowed": "true" } }
+      ],
+      "defaults": { "windowed": "false" }
+    },
+    {
+      "id": "frame_rate", "in": "graphics", "group": "Display", "label": "Frame rate (FPS)",
+      "help": "Races, menus and the showroom run at up to your display's refresh rate. Lower this if races stutter.",
+      "slider": { "key": "fm4_frame_rate", "min": 60, "max": 240, "step": 1, "format": "%d" },
+      "defaults": { "fm4_frame_rate": "120" }
+    },
+    {
+      "id": "resolution_scale", "in": "graphics", "group": "Display", "label": "Resolution scale",
+      "help": "Higher scales sharpen the picture. Upscaling turns off if the render size exceeds the output size.",
+      "choices": [
+        { "label": "1x (720p)", "set": { "resolution_scale": "1" } },
+        { "label": "2x (1440p)", "set": { "resolution_scale": "2" } },
+        { "label": "3x (4K)", "set": { "resolution_scale": "3" } },
+        { "label": "4x (2880p)", "set": { "resolution_scale": "4" } }
+      ],
+      "defaults": { "resolution_scale": "1" }
+    },
+    {
+      "id": "aspect_ratio", "in": "graphics", "group": "Display", "label": "Aspect ratio",
+      "help": "Auto follows your display in fullscreen. Ultrawide shows more to the sides in races.",
+      "choices": [
+        { "label": "Auto", "set": { "fm4_aspect_ratio": "\"auto\"" } },
+        { "label": "16:9", "set": { "fm4_aspect_ratio": "\"16:9\"" } },
+        { "label": "16:10", "set": { "fm4_aspect_ratio": "\"16:10\"" } },
+        { "label": "21:9", "set": { "fm4_aspect_ratio": "\"21:9\"" } },
+        { "label": "32:9", "set": { "fm4_aspect_ratio": "\"32:9\"" } }
+      ],
+      "defaults": { "fm4_aspect_ratio": "\"auto\"" }
+    },
+    {
+      "id": "show_fps", "in": "launcher", "group": "Display", "label": "Show FPS",
+      "choices": [
+        { "label": "Off", "set": { "show_fps": "false" } },
+        { "label": "On", "set": { "show_fps": "true" } }
+      ],
+      "defaults": { "show_fps": "false" }
+    },
+    {
+      "id": "language", "in": "launcher", "group": "Game", "label": "Language",
+      "choices": [
+        {"label": "English (US)", "set": {"language": "\"en-US\""}},
+        {"label": "English (UK)", "set": {"language": "\"en-GB\""}},
+        {"label": "Français", "set": {"language": "\"fr\""}},
+        {"label": "Deutsch", "set": {"language": "\"de\""}},
+        {"label": "Italiano", "set": {"language": "\"it\""}},
+        {"label": "Español (España)", "set": {"language": "\"es\""}},
+        {"label": "Español (México)", "set": {"language": "\"es-MX\""}},
+        {"label": "Polski", "set": {"language": "\"pl\""}},
+        {"label": "Русский", "set": {"language": "\"ru\""}},
+        {"label": "日本語", "set": {"language": "\"ja\""}},
+        {"label": "한국어", "set": {"language": "\"ko\""}},
+        {"label": "繁體中文", "set": {"language": "\"zh-TW\""}},
+        {"label": "Português (Brasil)", "set": {"language": "\"pt-BR\""}},
+        {"label": "Čeština", "set": {"language": "\"cs\""}},
+        {"label": "Magyar", "set": {"language": "\"hu\""}},
+        {"label": "Nederlands", "set": {"language": "\"nl\""}}
+      ],
+      "defaults": { "language": "\"en-US\"" }
+    },
+    {
+      "id": "vibration", "in": "launcher", "group": "Game", "label": "Controller vibration",
+      "choices": [
+        { "label": "Off", "set": { "controller_vibration": "false" } },
+        { "label": "On", "set": { "controller_vibration": "true" } }
+      ],
+      "defaults": { "controller_vibration": "true" }
+    },
+    {
+      "id": "main_menu", "in": "gameplay", "group": "Game", "label": "Start on the main menu",
+      "choices": [
+        { "label": "Off", "set": { "fm4_skip_title_screen": "false" } },
+        { "label": "On", "set": { "fm4_skip_title_screen": "true" } }
+      ],
+      "defaults": { "fm4_skip_title_screen": "false" }
+    }
+  ]
+}

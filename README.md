@@ -77,6 +77,19 @@ The first setup takes about 10 minutes (under 8 on the [test bench](guide/perfor
 Details: [Launcher guide](guide/launcher.md). Prefer
 the command line? See the [manual install](guide/manual-install.md).
 
+### Playing through RecompLauncher
+
+Open [FM4 Static Recomp](https://recomplauncher.com/game/fm4-static-recomp) and press **Play**.
+The first time, follow the FM4 setup window with your own Disc 1. After setup, **Play** starts
+the active profile directly. To switch profiles or add content, open the FM4 launcher from
+its folder. Let RecompLauncher handle updates. FM4 still builds each new version locally.
+
+The Windows ZIP, Linux tarball and Mac ZIP include the manifest. RecompLauncher edits the same
+display, language, vibration and startup settings as FM4. Close FM4 before changing them.
+On Mac, choose a writable RecompLauncher library outside Applications and temporary folders
+so both launchers use the same settings and logs. The manifest does not configure automatic
+save backups.
+
 ## Documentation
 
 | Guide | What's in it |

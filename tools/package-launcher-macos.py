@@ -111,6 +111,7 @@ def main():
     subprocess.run(['/usr/bin/ditto', '-c', '-k', '--keepParent', str(bundle), str(archive)], check=True)
     with zipfile.ZipFile(archive, 'a', zipfile.ZIP_DEFLATED) as packaged:
         packaged.write(output / 'README.txt', 'README.txt')
+        packaged.write(ROOT / 'recomplauncher.json', 'recomplauncher.json')
     archive.with_suffix('.zip.sha256').write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + '  ' + archive.name + '\n')
     print(bundle)
     print(archive)

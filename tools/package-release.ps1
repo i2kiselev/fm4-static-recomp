@@ -36,7 +36,7 @@ $zipFolder = Join-Path $root '.artifacts/launcher-zip'
 if (Test-Path -LiteralPath $zipFolder) { Remove-Item -LiteralPath $zipFolder -Recurse -Force }
 [void](New-Item -ItemType Directory -Force -Path $zipFolder)
 Copy-Item -LiteralPath (Join-Path $out 'FM4StaticRecompLauncher.exe'), (Join-Path $out 'fm4-static-recomp-source.zip'),
-    (Join-Path $root 'THIRD_PARTY_NOTICES.md') -Destination $zipFolder
+    (Join-Path $root 'THIRD_PARTY_NOTICES.md'), (Join-Path $root 'recomplauncher.json') -Destination $zipFolder
 # The long notice files the bundled native libraries and the .NET runtime come with, as their
 # packages ship them (THIRD_PARTY_NOTICES.md names them).
 $packages = Join-Path $HOME '.nuget/packages'

@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     public static readonly string Version = typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
     private readonly string[] _args;
+    private readonly bool _recompLauncher = Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1";
     // Set while --skip-launcher keeps the window closed; cleared once it opens.
     private SkipLauncherRequest? _skip;
     private LauncherHost? _host;
@@ -52,6 +53,11 @@ public partial class MainWindow : Window
         _args = args;
         _skip = SkipLauncherRequest.Parse(args);
         InitializeComponent();
+        if (_recompLauncher)
+        {
+            CheckUpdatesButton.IsVisible = false;
+            UpdateNote.Text = "Updates managed by RecompLauncher";
+        }
         Title = Branding.ProductName;
         ProductText.Text = Branding.ProductName.ToUpperInvariant();
         VersionText.Text = $"{Branding.ProductName} {Version}{(Preview ? " preview" : "")} · {Branding.Disclaimer}";
@@ -123,7 +129,8 @@ public partial class MainWindow : Window
             }
             _dataRoot ??= _dataLocation.DefaultRoot;
         }
-        else if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("FLATPAK_ID") is not null)
+        else if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("FLATPAK_ID") is { } flatpakId
+                 && !(_recompLauncher && flatpakId == "com.recomplauncher.RecompLauncher"))
         {
             // Flatpak: the launcher's folder (/app) is read-only; keep game data in the app's own data folder.
             _dataRoot = Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME")
@@ -186,7 +193,7 @@ public partial class MainWindow : Window
         IsEnabled = false;
         try
         {
-            var lockWait = _args.Contains(SelfReplace.AfterUpdateSwitch) ? TimeSpan.FromSeconds(30) : TimeSpan.Zero;
+            var lockWait = !_recompLauncher && _args.Contains(SelfReplace.AfterUpdateSwitch) ? TimeSpan.FromSeconds(30) : TimeSpan.Zero;
             _host = await LauncherHost.OpenAsync(AppContext.BaseDirectory, Version, lockWait, _dataRoot);
         }
         catch (LauncherStartException error)
@@ -217,7 +224,7 @@ public partial class MainWindow : Window
         AppendLog($"Release source: {_host.Layout.Source(_host.BuildKey)}");
         AppendLog($"Install root: {_host.Layout.Root}");
         var host = _host;
-        if (OperatingSystem.IsWindows() && _args.Contains(SelfReplace.AfterUpdateSwitch))
+        if (!_recompLauncher && OperatingSystem.IsWindows() && _args.Contains(SelfReplace.AfterUpdateSwitch))
             _ = Task.Run(() => UpdateCoordinator.CleanUp(host.LauncherExecutable, host.LauncherDirectory,
                 UpdateCoordinator.DownloadFolder(host.Layout, System.Version.Parse(Version))));
         try

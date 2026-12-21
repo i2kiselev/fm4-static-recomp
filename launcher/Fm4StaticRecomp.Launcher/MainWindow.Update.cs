@@ -53,7 +53,7 @@ public partial class MainWindow
 
     private async Task StartUpdateCheckAsync(bool clicked = false)
     {
-        if (_host is not { } host) return;
+        if (_recompLauncher || _host is not { } host) return;
         UpdateButton.IsVisible = false;
         _update = null;
         UpdateNote.Text = "";
@@ -103,7 +103,7 @@ public partial class MainWindow
 
     private async void Update_Click(object? sender, RoutedEventArgs e)
     {
-        if (_host is not { } host || _update is not { } update) return;
+        if (_recompLauncher || _host is not { } host || _update is not { } update) return;
         if (UpdateBlockedNote() is { } blocked)
         {
             StatusText.Text = blocked;
