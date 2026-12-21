@@ -39,6 +39,7 @@ or in the launcher's SETTINGS.
 | `--fullscreen=false` | Start in a window; **Alt+Enter** switches while you play. In the launcher: [WINDOWED](windowed.md) |
 | `--fm4_aspect_ratio=auto` | Auto follows the screen in fullscreen and the window when windowed. Choose `16:9`, `16:10`, `21:9` or `32:9` to fit that shape inside the screen or start a window of that shape. See [Ultrawide and 16:10](aspect-ratio.md). |
 | `--window_width=<n>`, `--window_height=<n>` | The window's size, multiplied by Windows' display scale (at 150 %, 1600 opens 2400 pixels wide). In the launcher, WINDOW SIZE is in real pixels |
+| `--present_letterbox=false` | Turn on STRETCH TO FILL. The default is `true`, which keeps the picture in proportion. |
 | `--window_aspect_ratio=16:9` | The shape the window keeps while resized and at its start (the default); `free` lets you resize it freely. It overrides the shape ASPECT RATIO gives the window |
 | `--vulkan_present_via_dxgi=true` | Present through DXGI, for [frame generation tools](#frame-generation); Windows only |
 | `--pad_rumble_strength=0..200` | Controller vibration in percent of the game's own (`100`); above 100 each motor tops out at full speed, `0` turns it off. In the launcher: SETTINGS → VIBRATION STRENGTH |

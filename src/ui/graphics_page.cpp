@@ -64,6 +64,7 @@ const Setting kAspectRatio = {"fm4_aspect_ratio",
                                {"16:10", "16:10"},
                                {"21:9", "21:9"},
                                {"32:9", "32:9"}}};
+const Setting kStretch = {"present_letterbox", false, {{"OFF", "true"}, {"ON", "false"}}};
 const Setting kVsync = {"vulkan_present_mode", true, {{"OFF", "immediate"}, {"ON", "fifo"}}};
 const Setting kDetail = {"fm4_level_of_detail",
                          true,
@@ -128,8 +129,8 @@ const Setting* const kPresetSettings[] = {
 constexpr size_t kPresetSettingCount = std::size(kPresetSettings);
 
 const Setting* const kSettings[] = {
-    &kFrameRate, &kAspectRatio, &kVsync, &kScale, &kUpscaler, &kDlssPreset, &kSharpness, &kPostAa,
-    &kShowroomMsaa, &kRaceMsaa, &kAnisotropy,
+    &kFrameRate, &kAspectRatio, &kStretch, &kVsync, &kScale, &kUpscaler, &kDlssPreset, &kSharpness,
+    &kPostAa, &kShowroomMsaa, &kRaceMsaa, &kAnisotropy,
     &kSceneryShadows, &kReflectionUpdates, &kDetail, &kMirror, &kBloom, &kSoftParticles, &kCrowds,
     &kMotionBlur, &kDepthOfField, &kCarDirt};
 
@@ -176,8 +177,10 @@ const RowText kRows[] = {
     {"ASPECT RATIO", &kAspectRatio,
      "The shape races and the other wide views are drawn in. Auto fills a wider or taller "
      "screen: 21:9 and 32:9 show more to the sides, 16:10 more above and below. Another shape "
-     "draws them that wide or tall, with black bars where your screen differs, and gives a "
-     "window that shape. Menus that are 16:9 only fill the screen."},
+     "draws them that wide or tall and gives a window that shape."},
+    {"STRETCH TO FILL", &kStretch,
+     "Stretches the picture to fill the screen or window when the shapes differ. Cars may look "
+     "wider or taller. Leave this off to keep the picture in proportion with black bars."},
     {"VSYNC", &kVsync,
      "On stops tearing on a display without G-Sync or FreeSync. With either, leave it off: "
      "on, an Nvidia GPU shows frames through the desktop, without variable refresh and at a "
@@ -461,13 +464,24 @@ uint32_t DraftedScale(const Draft& draft, const GraphicsPageServices& services) 
                                         : LiveScale(services);
 }
 
+std::optional<std::pair<uint32_t, uint32_t>> PictureSize(const Draft& draft,
+                                                         const GraphicsPageServices& services) {
+  const auto output = services.output_size ? services.output_size() : std::nullopt;
+  if (!output || draft.Value(kStretch) == "false") {
+    return output;
+  }
+  const auto [width, height] = *output;
+  const float scale = AspectScale(ForcedAspectRatio(draft.Value(kAspectRatio)), width, height);
+  return FitAspectRatio(scale == 1.0f ? 16.0 / 9.0 : double(16.0f / 9.0f) * scale, width, height);
+}
+
 // Whether the render size, at the drafted scale, fits the output. The
 // presenter runs a temporal upscaler only then (temporal_fits): a larger
 // render is downscaled without it.
 // The largest scale whose render fits the output, 0 when none does; nullopt
 // while the output size is unknown.
-std::optional<uint32_t> LargestFittingScale(const GraphicsPageServices& services) {
-  const auto output = services.output_size ? services.output_size() : std::nullopt;
+std::optional<uint32_t> LargestFittingScale(const Draft& draft, const GraphicsPageServices& services) {
+  const auto output = PictureSize(draft, services);
   if (!output || !output->first || !output->second) {
     return std::nullopt;
   }
@@ -475,7 +489,7 @@ std::optional<uint32_t> LargestFittingScale(const GraphicsPageServices& services
 }
 
 bool RenderFits(const Draft& draft, const GraphicsPageServices& services) {
-  const auto largest = LargestFittingScale(services);
+  const auto largest = LargestFittingScale(draft, services);
   return !largest || DraftedScale(draft, services) <= *largest;
 }
 
@@ -485,8 +499,8 @@ bool UpscalerChosen(const Draft& draft, const GraphicsPageServices& services) {
   return effect != "bilinear" && !UpscalerProblem(services, effect);
 }
 
-std::string ScreenSize(const GraphicsPageServices& services) {
-  const auto [width, height] = *services.output_size();
+std::string ScreenSize(const Draft& draft, const GraphicsPageServices& services) {
+  const auto [width, height] = *PictureSize(draft, services);
   return std::to_string(width) + "x" + std::to_string(height);
 }
 
@@ -504,8 +518,8 @@ std::string IdleUpscalerNote(const Draft& draft, const GraphicsPageServices& ser
   if (upscaler.empty()) {
     return upscaler;
   }
-  const uint32_t largest = *LargestFittingScale(services);
-  const std::string screen = ScreenSize(services);
+  const uint32_t largest = *LargestFittingScale(draft, services);
+  const std::string screen = ScreenSize(draft, services);
   return (largest ? upscaler + " runs up to " + std::to_string(largest) + "x on this " + screen
                   : upscaler + " does not run on this " + screen) +
          " screen: at " + std::to_string(DraftedScale(draft, services)) +
@@ -516,7 +530,8 @@ std::string IdleUpscalerNote(const Draft& draft, const GraphicsPageServices& ser
 // The upscaler that is upscaling, or will once the drafted upscaler or scale
 // is applied; empty for none.
 std::string UpscalerName(const Draft& draft, const GraphicsPageServices& services) {
-  if (!draft.values.contains(&kUpscaler) && !draft.values.contains(&kScale)) {
+  if (!draft.values.contains(&kUpscaler) && !draft.values.contains(&kScale) &&
+      !draft.values.contains(&kStretch) && !draft.values.contains(&kAspectRatio)) {
     const std::string effect = Live("present_effect");
     if (effect == "fsr") {
       return RenderFits(draft, services) ? "FSR 1" : std::string();
@@ -549,7 +564,7 @@ std::string ResolutionLine(const Draft& draft, const GraphicsPageServices& servi
     return std::to_string(width) + "x" + std::to_string(height);
   };
   std::string line = "Renders " + size(render_width, render_height);
-  const auto output = services.output_size ? services.output_size() : std::nullopt;
+  const auto output = PictureSize(draft, services);
   if (!output || !output->first || !output->second) {
     return line;
   }
@@ -758,7 +773,7 @@ MenuRow UpscalerRow(const std::shared_ptr<Draft>& draft, const GraphicsPageServi
     draft->Change(kUpscaler, kUpscaler.choices[size_t(index)].value);
     // An upscaler only upscales: a scale rendering larger than the screen
     // comes down to the largest that fits, drafted like any change.
-    const auto largest = LargestFittingScale(services);
+    const auto largest = LargestFittingScale(*draft, services);
     if (UpscalerChosen(*draft, services) && largest && *largest &&
         DraftedScale(*draft, services) > *largest) {
       draft->Change(kScale, std::to_string(*largest));
@@ -778,7 +793,7 @@ MenuRow UpscalerRow(const std::shared_ptr<Draft>& draft, const GraphicsPageServi
       const std::string scale = std::to_string(draft->lowered_scale);
       return "Resolution scale lowered to " + scale + "x: " +
              Label(kUpscaler, Find(kUpscaler, draft->Value(kUpscaler))) + " runs up to " + scale +
-             "x on this " + ScreenSize(services) + " screen.";
+             "x on this " + ScreenSize(*draft, services) + " screen.";
     }
     if (!UpscalerName(*draft, services).empty()) {
       return ResolutionLine(*draft, services);
@@ -931,6 +946,7 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   rows.push_back(std::move(fullscreen));
 
   rows.push_back(Row("ASPECT RATIO", kAspectRatio, draft));
+  rows.push_back(Row("STRETCH TO FILL", kStretch, draft));
 
   MenuRow vsync = Row("VSYNC", kVsync, draft);
   rows.push_back(std::move(vsync));
@@ -938,7 +954,7 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   MenuRow scale = Row("RESOLUTION SCALE", kScale, draft);
   // While an upscaler is chosen, only the scales it can upscale from.
   scale.adjust = [draft, services](int direction) {
-    const auto largest = LargestFittingScale(services);
+    const auto largest = LargestFittingScale(*draft, services);
     const bool limited = UpscalerChosen(*draft, services) && largest && *largest;
     const int index = StepUsable(kScale, Find(kScale, draft->Value(kScale)), direction, [&](int i) {
       return !limited || uint32_t(std::atoi(kScale.choices[size_t(i)].value)) <= *largest;

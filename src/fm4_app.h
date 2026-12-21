@@ -873,10 +873,7 @@ class Fm4App final : public rex::ReXApp {
       if (!width || !height) {
         return std::nullopt;
       }
-      if (!REXCVAR_GET(present_letterbox)) {
-        return std::pair{width, height};
-      }
-      return fm4_static_recomp::AdaptedPictureSize(width, height);
+      return std::pair{width, height};
     };
     services.upscalers = [presenter] { return presenter->GetUpscalers(); };
     namespace ui = fm4_static_recomp::ui;

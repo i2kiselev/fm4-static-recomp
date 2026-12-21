@@ -47,9 +47,8 @@ public partial class MainWindow
         ? graphics.Value(WindowSizes.RatioKey)
         : "auto";
 
-    // What the game's picture ends up on, which decides whether an upscaler runs: the window, or the
-    // screen with ASPECT RATIO's shape fitted into it.
-    private (int Width, int Height)? OutputSize => _windowed ? _windowSize : _displaySize is { } screen ? WindowSizes.Fitted(Ratio, screen) : null;
+    private (int Width, int Height)? OutputSize => _windowed ? _windowSize
+        : _displaySize is { } screen ? _graphics?.FullscreenSize(Ratio, screen) : null;
 
     private static readonly string[] AntiAliasingKeys = ["fm4_showroom_msaa", "fm4_race_msaa", "swap_post_effect"];
 
@@ -483,6 +482,7 @@ public partial class MainWindow
                     return Labelled(row.Label, Combo([$"OFF ({upscaler})"], 0, enabled: false), row.Description);
                 var upscalerRow = row.Key == "present_effect";
                 var aspectRow = row.Key == WindowSizes.RatioKey;
+                var affectsScale = upscalerRow || aspectRow || row.Key == GraphicsSettings.LetterboxKey;
                 var choices = row.Key == "resolution_scale" ? graphics.ScaleChoices(OutputSize) : row.Choices!;
                 var index = choices.Select(c => c.Value).ToList().IndexOf(graphics.Value(row.Key!));
                 var combo = Combo(choices.Select(c => c.Label).ToList(), index);
@@ -490,13 +490,11 @@ public partial class MainWindow
                 {
                     if (combo.SelectedIndex < 0) return;
                     graphics.Set(row.Key!, choices[combo.SelectedIndex].Value);
-                    // The upscaler decides the scale, and ASPECT RATIO the size of the picture the
-                    // scale has to fit: both may lower it. The window takes ASPECT RATIO's shape.
                     if (aspectRow) _windowSize = WindowSizes.Nearest(Ratio, _windowSize, _primarySize, _primaryScaling);
-                    if (upscalerRow || aspectRow) NoteLoweredScale(graphics);
+                    if (affectsScale) NoteLoweredScale(graphics);
                     // Rows shown only for some of this setting's values, the rows the upscaler
                     // and scale decide, and WINDOW SIZE, follow it.
-                    if (upscalerRow || aspectRow || row.Key == "resolution_scale"
+                    if (affectsScale || row.Key == "resolution_scale"
                         || graphics.Schema.SettingRows.Any(r => r.ShownWhen?.ContainsKey(row.Key!) == true))
                         BuildSettingsPanel("");
                     else

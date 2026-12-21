@@ -162,7 +162,14 @@ TEST_CASE("The launcher's schema offers the upscaler, its sharpness and the DLSS
   CHECK(at("DLSS PRESET") < at("SHARPNESS"));
   CHECK(at("SHARPNESS") < at("GRAPHICS PRESET"));
   CHECK(at("FRAME RATE") < at("ASPECT RATIO"));
-  CHECK(at("ASPECT RATIO") < at("VSYNC"));
+  REQUIRE(at("ASPECT RATIO") < at("STRETCH TO FILL"));
+  REQUIRE(at("STRETCH TO FILL") < at("VSYNC"));
+  const auto stretch = schema.substr(at("STRETCH TO FILL"), at("VSYNC") - at("STRETCH TO FILL"));
+  CHECK(stretch.find("\"key\":\"present_letterbox\",\"string\":false") != std::string::npos);
+  CHECK(stretch.find("{\"label\":\"OFF\",\"value\":\"true\"}") != std::string::npos);
+  CHECK(stretch.find("{\"label\":\"ON\",\"value\":\"false\"}") != std::string::npos);
+  CHECK(stretch.find("\"default\":\"true\"") != std::string::npos);
+  CHECK(schema.substr(schema.find("\"presets\":[")).find("present_letterbox") == std::string::npos);
   CHECK(schema.find("\"key\":\"fm4_aspect_ratio\"") != std::string::npos);
   CHECK(schema.find("{\"label\":\"AUTO\",\"value\":\"auto\"}") != std::string::npos);
   CHECK(schema.find("{\"label\":\"21:9\",\"value\":\"21:9\"}") != std::string::npos);
@@ -754,6 +761,7 @@ struct AspectPage {
   std::unique_ptr<MenuScreen> page;
   AspectPage() {
     std::filesystem::remove(config.path());
+    REQUIRE(config.Load());
     rex::cvar::SetFlagByName("fm4_aspect_ratio", "auto");
     rex::cvar::SetFlagByName("window_aspect_ratio", "16:9");
     page = ui::CreateGraphicsPage(config, Services());
@@ -822,6 +830,52 @@ TEST_CASE("ASPECT RATIO sits under FULLSCREEN and steps AUTO through the four sh
   row.adjust(-1);
   row.adjust(-1);
   CHECK(row.value() == "AUTO");
+}
+
+TEST_CASE("Stretch saves the inverted letterbox flag and respects launch options", "[graphics_page]") {
+  AspectPage aspect;
+  const CvarsRestored restored{{"present_letterbox"}};
+  rex::cvar::ResetToDefault("present_letterbox");
+  const auto* stretch = Find(*aspect.page, "STRETCH TO FILL");
+  REQUIRE(stretch);
+  CHECK(stretch->value() == "OFF");
+  stretch->adjust(+1);
+  CHECK(stretch->value() == "ON");
+  CHECK(rex::cvar::GetFlagByName("present_letterbox") == "true");
+  aspect.page->Handle(NavCommand::kApply);
+  Settle(*aspect.page);
+  CHECK(rex::cvar::GetFlagByName("present_letterbox") == "false");
+  REQUIRE(aspect.config.Load());
+  CHECK(aspect.config.Get("present_letterbox").value_or("") == "false");
+  rex::cvar::ResetToDefault("present_letterbox");
+  ui::ApplySavedGraphicsSettings(aspect.config);
+  CHECK(stretch->value() == "ON");
+  rex::cvar::ResetToDefault("present_letterbox");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("present_letterbox", "true"));
+  ui::ApplySavedGraphicsSettings(aspect.config);
+  CHECK(stretch->value() == "OFF");
+  CHECK_FALSE(stretch->badge().empty());
+  rex::cvar::ResetToDefault("present_letterbox");
+}
+
+TEST_CASE("Stretch previews the full output for the upscaler before applying", "[graphics_page]") {
+  AspectPage aspect;
+  const Upscaling upscaling("fsr3", true);
+  const CvarsRestored restored{{"present_letterbox"}};
+  rex::cvar::SetFlagByName("present_letterbox", "true");
+  const auto* stretch = Find(*aspect.page, "STRETCH TO FILL");
+  REQUIRE(stretch);
+  Choose(aspect.row(), "21:9");
+  const auto& scale = *Find(*aspect.page, "RESOLUTION SCALE");
+  scale.adjust(+1);
+  CHECK(scale.value() == "1X");
+  stretch->adjust(+1);
+  scale.adjust(+1);
+  CHECK(scale.value() == "2X");
+  stretch->adjust(-1);
+  CHECK(Find(*aspect.page, "UPSCALER")->value() == "FSR 3 (OFF AT 2X)");
+  CHECK(Find(*aspect.page, "RACE MSAA")->enabled());
+  CHECK_FALSE(stretch->unapplied());
 }
 
 TEST_CASE("ASPECT RATIO is saved and applied", "[graphics_page]") {

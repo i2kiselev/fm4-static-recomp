@@ -2120,11 +2120,6 @@ void SetUltrawideWindowSize(uint32_t width, uint32_t height) {
   ApplyAspectRatio(REXCVAR_GET(fm4_aspect_ratio));
 }
 
-std::pair<uint32_t, uint32_t> AdaptedPictureSize(uint32_t width, uint32_t height) {
-  const float scale = g_window_aspect_scale.load(std::memory_order_relaxed);
-  return FitAspectRatio(scale == 1.0f ? 16.0 / 9.0 : double(16.0f / 9.0f) * scale, width, height);
-}
-
 void SetGraphicsPageOpener(std::function<void()> opener) {
   const std::lock_guard lock(g_graphics_page_mutex);
   g_graphics_page_opener = std::move(opener);

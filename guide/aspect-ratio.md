@@ -16,16 +16,23 @@ and press **Y** for **SAVE & APPLY**. The picture changes straight away.
 |---|---|
 | Fill the screen when racing | **Auto** in fullscreen |
 | Race in the original console framing | **16:9**. On an ultrawide monitor this leaves black bars at the sides. |
+| Fill the screen with a fixed shape | Choose the shape and turn on **STRETCH TO FILL**. Cars may look wider or taller. |
 | Try a wider view on a 16:9 monitor | **21:9** or **32:9**. In fullscreen the bars go above and below the picture. |
 | Play in a wide or tall window | Turn on **WINDOWED** in the launcher, choose **21:9**, **32:9** or **16:10**, then pick **WINDOW SIZE**. Auto starts with a 16:9 window. |
 
-In fullscreen, the game fits the chosen shape inside the screen and leaves the rest black.
+With **STRETCH TO FILL** off (the default), the game fits the chosen shape inside the screen and leaves the rest black.
 **RESOLUTION SCALE** and **UPSCALER** go by the size of that picture. For example, a 21:9
 picture on a 2560×1440 screen has fewer than 1440 lines, so a 2x render (2560×1440) no
 longer fits for [upscaling](upscalers.md#quick-start). Choose 1x to use the upscaler.
+Turning on **STRETCH TO FILL** uses the full screen or window for upscaling. It keeps the
+same view of the track and stretches the picture to the edges. Remove any
+`--present_letterbox` launch option to use the saved setting at startup.
+
 See [Playing in a window](windowed.md) for window sizes and resizing.
 
 ## Which views change
+
+With **Auto** and **STRETCH TO FILL** off, the game adapts these views to your display.
 
 - **Races and replays** show more of the scene. The car keeps its proportions. The race
   displays move towards the edges of the picture.

@@ -48,7 +48,7 @@ struct GraphicsPageServices {
   std::function<uint32_t()> display_refresh_hz;
   // The draw resolution scale the renderer uses (0 when unknown).
   std::function<uint32_t()> draw_resolution_scale;
-  // Where the latest frame reached the window, in pixels.
+  // Physical client size before the presenter fits the picture.
   std::function<std::optional<std::pair<uint32_t, uint32_t>>()> output_size;
   // The presenter's upscalers, each with whether it runs on this GPU.
   std::function<std::vector<rex::ui::UpscalerInfo>()> upscalers;

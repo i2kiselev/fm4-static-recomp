@@ -4,6 +4,7 @@ namespace Fm4StaticRecomp.Launcher.Core.Settings;
 
 public sealed class GraphicsSettings(GraphicsSchema schema, string tomlPath, string backupsFolder)
 {
+    public const string LetterboxKey = "present_letterbox";
     private const string Scale = "resolution_scale", Upscaler = "present_effect";
 
     private readonly Dictionary<string, string> _changed = [];
@@ -45,6 +46,11 @@ public sealed class GraphicsSettings(GraphicsSchema schema, string tomlPath, str
         var row = Row("fm4_frame_rate");
         return displayHz is > 0 ? Math.Clamp(displayHz.Value, row.Low, row.High) : row.High;
     }
+
+    public (int Width, int Height) FullscreenSize(string ratio, (int Width, int Height) screen) =>
+        schema.SettingRows.Any(r => r.Key == LetterboxKey) && Value(LetterboxKey) == "false"
+            ? screen
+            : WindowSizes.Fitted(ratio, screen);
 
     // The game runs an upscaler only while the render (1280x720 x scale) fits the
     // display (src\ui\graphics_page.cpp LargestFittingScale); 0 when no scale fits, null while

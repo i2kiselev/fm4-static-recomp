@@ -17,6 +17,7 @@ public class GraphicsSettingsTests
         var settings = new GraphicsSettings(Schema(), toml, Path.Combine(temp.Path, "backups"));
         Assert.Equal("1", settings.Value("resolution_scale"));
         Assert.Equal("150", settings.Value("fm4_frame_rate"));
+        Assert.Equal((2560, 1097), settings.FullscreenSize("21:9", (2560, 1440)));
         Assert.Equal("none", settings.Value("swap_post_effect"));
     }
 
@@ -163,11 +164,32 @@ public class GraphicsSettingsTests
     {
         var json = temp.File("schema.json", """
             {"schema_version":1,"blocks":[{"rows":[
+             {"label":"STRETCH TO FILL","key":"present_letterbox","string":false,"kind":"choice","choices":[{"label":"OFF","value":"true"},{"label":"ON","value":"false"}],"default":"true","description":"d"},
              {"label":"RESOLUTION SCALE","key":"resolution_scale","string":false,"kind":"choice","choices":[{"label":"1X","value":"1"},{"label":"2X","value":"2"},{"label":"3X","value":"3"},{"label":"4X","value":"4"}],"default":"1","description":"d"},
              {"label":"UPSCALER","key":"present_effect","string":true,"kind":"choice","choices":[{"label":"OFF","value":"bilinear"},{"label":"FSR 1","value":"fsr"},{"label":"FSR 2","value":"fsr2"},{"label":"FSR 3","value":"fsr3"},{"label":"FSR 4","value":"fsr4"},{"label":"DLSS","value":"dlss"}],"default":"bilinear","description":"d"}]}],
              "presets":[]}
             """u8.ToArray());
         return new GraphicsSettings(GraphicsSchema.Load(json, offerFsr4), temp.File("g.toml", System.Text.Encoding.UTF8.GetBytes(toml)), temp.Path);
+    }
+
+    [Fact]
+    public void Stretch_uses_the_full_screen_for_upscaling_and_saves_a_boolean()
+    {
+        using var temp = new TempDir();
+        var settings = UpscalerSettings(temp, "present_effect = \"fsr3\"\n");
+        var screen = (2560, 1440);
+        Assert.Equal(["1"], Scales(settings, settings.FullscreenSize("21:9", screen)));
+        settings.Set("present_letterbox", "false");
+        Assert.Equal(["1", "2"], Scales(settings, settings.FullscreenSize("21:9", screen)));
+        settings.Set("resolution_scale", "2");
+        Assert.Null(settings.FitScaleToUpscaler(settings.FullscreenSize("21:9", screen)));
+        settings.Save();
+        Assert.Contains("present_letterbox = false", File.ReadAllText(Path.Combine(temp.Path, "g.toml")));
+        Assert.Equal(screen, settings.FullscreenSize("21:9", screen));
+        settings.Set("present_letterbox", "true");
+        Assert.Equal(1, settings.FitScaleToUpscaler(settings.FullscreenSize("21:9", screen)));
+        settings.ResetToDefaults();
+        Assert.Equal("true", settings.Value("present_letterbox"));
     }
 
     [Fact]
@@ -283,7 +305,8 @@ public class GraphicsSettingsTests
         if (!File.Exists(real)) return;
         var schema = GraphicsSchema.Load(real);
         Assert.Equal(3, schema.Blocks.Count);
-        Assert.Equal(20, schema.SettingRows.Count());
+        Assert.Equal(22, schema.SettingRows.Count());
+        Assert.Equal("present_letterbox", schema.SettingRows.Single(r => r.Label == "STRETCH TO FILL").Key);
         Assert.Equal(new Dictionary<string, string> { ["present_effect"] = "dlss" },
             schema.SettingRows.Single(r => r.Label == "DLSS PRESET").ShownWhen);
         Assert.Equal(["CONSOLE", "HIGH", "ULTRA", "EXPERIMENTAL"], schema.Presets.Select(p => p.Label));
