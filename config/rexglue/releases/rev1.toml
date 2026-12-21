@@ -283,6 +283,10 @@ image = "rev1"
 0x82945230 = { at = 0x82950C38, fingerprint = "f9c521992e860b0e" }
 # hook Fm4ShadowPassMsaa: identical function
 0x82955764 = { at = 0x8296101C, fingerprint = "237aa38c939ed291" }
+# hook Fm4DeferMaterialUpdate jump_address_on_true
+0x82956E38 = { at = 0x82962738, fingerprint = "b131fb210db33c03", changed = "reviewed: the sentinel moved, the pending queue uses the same arguments" }
+# hook Fm4DeferMaterialUpdate
+0x82956E98 = { at = 0x82962798, fingerprint = "31aeda2e3144cb09", changed = "reviewed: same owner in r19, cache at +0xA0 and material count in r10 before the dirty bit is cleared" }
 # kMakeMenuLabel: identical function
 0x82971220 = { at = 0x82479318, fingerprint = "5a66f80459b96770" }
 # hook Fm4MusicMovieStopped: identical function

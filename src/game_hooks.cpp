@@ -1641,6 +1641,11 @@ void Fm4ShadowPassMsaa(PPCRegister& r30, PPCRegister& r31) {
   }
 }
 
+bool Fm4DeferMaterialUpdate(PPCContext&, uint8_t* base, PPCRegister& r19, PPCRegister& r10) {
+  FM4_HOOK_CENSUS();
+  return r10.s32 > 0 && LoadGuestWord(base, r19.u32 + 0xA0) == 0;
+}
+
 void Fm4ReflectionCubeSetup(PPCRegister& r4) {
   FM4_HOOK_CENSUS();
   const uint32_t size = ReflectionCubeSize();

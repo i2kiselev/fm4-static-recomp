@@ -235,6 +235,15 @@ address = 0x82955764
 name = "Fm4ShadowPassMsaa"
 registers = ["r30", "r31"]
 
+# A texture change can arrive before the first material cache allocation.
+# Retry through the pending-resource path before consuming the dirty bit.
+[[midasm_hook]]
+address = 0x82956E98
+name = "Fm4DeferMaterialUpdate"
+context = true
+registers = ["r19", "r10"]
+jump_address_on_true = 0x82956E38
+
 # The car reflection cube's setup (renderer, face size, ...): 256 from every
 # caller (the presentation defaults at 0x82D8C080 + 0x24). A cube larger than
 # the shared memory's 1.5 MB gets an allocation of its own.
