@@ -93,6 +93,7 @@ Views and measurements:
 | `--fm4_wheel_probe` | `false` | Tool mode for the launcher's WHEEL screen: print the connected joysticks, then their axes, buttons and hats, as JSON lines on stdout until stdin closes, then quit |
 | `--fm4_write_wheel_schema` | empty | Tool mode for the launcher's WHEEL screen: write the WHEEL rows, the wheel types and the other `wheel_*` settings as JSON to this file, then quit |
 | `--wheel_ffb_trace` | `false` | Write the game's force feedback calls (effects, steering, pedals, the force sent) to a CSV beside the runtime log; attach it to a wheel report |
+| `--fm4_menu_mouse_log` | `false` | Log menu pointer coordinates, visible controls, item bounds, focus and mouse actions for diagnosing clicks and highlights |
 | `--fm4_hook_census` | `false` | Log each of the game code hooks once, on its first hit (`Hook census: <name>`): the render tests check that a Rev 1 build reaches the hooks a 1.0 build does |
 | `--fm4_render_scenario_omit` | empty | Render settings left to the game, comma-separated: `tiling`, `lod_thresholds`, `focus_lod`, `other_lod`, `lod_distances`, ... |
 | `--fm4_graphics_lod_thresholds` | empty | Car level-of-detail rank thresholds of the high and ultra settings, as `lod1,lod2,count` |

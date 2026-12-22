@@ -465,3 +465,107 @@ image = "rev1"
 0x82639C48 = { at = 0x8263F978, fingerprint = "4ef0e74a3e55c1e9" }
 0x82633EF0 = { at = 0x82639BC0, fingerprint = "45707ba7826f3356" }
 0x82538618 = { at = 0x8253D878, fingerprint = "27d16544d0c07b20" }
+# kPhotoCameraVtable: data, 2 references in identical functions
+0x8202695C = { at = 0x8202717C, references = 2 }
+# kCarColorVtable: data, found by hand
+0x82027614 = { at = 0x82027E34, references = 1, reviewed = "CCarColorSelect's vtable: no reference in an identical function; every neighbouring vtable moved +0x820, and the table at 0x82027E34 holds the same functions (slots 2, 4, 5 match through the function map)" }
+# kLiveryPlacementVtable2: data, 1 references in identical functions
+0x82027918 = { at = 0x82028138, references = 1 }
+# kButtonTextVtable: data, 1 references in identical functions
+0x820295A4 = { at = 0x82029DC4, references = 1 }
+# kButtonTextureVtable: data, 1 references in identical functions
+0x8202969C = { at = 0x82029EBC, references = 1 }
+# kTuneSliderVtable: data, 1 references in identical functions
+0x8202A15C = { at = 0x8202A97C, references = 1 }
+# kButtonTextAndTextureVtable: data, 1 references in identical functions
+0x8202A6B4 = { at = 0x8202B03C, references = 1 }
+# kWalkaroundCameraVtable: data, 2 references in identical functions
+0x8202D9CC = { at = 0x8202DF1C, references = 2 }
+# kGroupVtable: data, 1 references in identical functions
+0x8202DA0C = { at = 0x8202DF60, references = 2 }
+# kMainMenuInputVtable: data, 1 references in identical functions
+0x8203E478 = { at = 0x8203EAB8, references = 1 }
+# kHomespaceVtable: data, 1 references in identical functions
+0x8203F7EC = { at = 0x8203FE24, references = 1 }
+# kRacePhotoVtable: data, 1 references in identical functions
+0x820421A4 = { at = 0x820427DC, references = 1 }
+# kPreRaceVtable: data, 1 references in identical functions
+0x820438FC = { at = 0x82043F3C, references = 2 }
+# kListVtable: data, 1 references in identical functions
+0x8204D1EC = { at = 0x8204D82C, references = 1 }
+# kButtonVtable: data, 1 references in identical functions
+0x8204D5B4 = { at = 0x8204DBF4, references = 1 }
+# kCarPartAnimateVtable: data, 1 references in identical functions
+0x8204D78C = { at = 0x8204DDCC, references = 1 }
+# kCarPartVtable: data, 1 references in identical functions
+0x8204D9B4 = { at = 0x8204DFF4, references = 1 }
+# kGridVtable: data, 2 references in identical functions
+0x82050B4C = { at = 0x8205118C, references = 2 }
+# kHelpButtonVtable: data, 1 references in identical functions
+0x82050E1C = { at = 0x8205145C, references = 1 }
+# kBarVtable: data, 1 references in identical functions
+0x82050F9C = { at = 0x820515DC, references = 1 }
+# kSpinnerVtable: data, 2 references in identical functions
+0x82052F1C = { at = 0x8205355C, references = 2 }
+# kSliderVtable: data, 1 references in identical functions
+0x82053E2C = { at = 0x8205446C, references = 1 }
+# kTimerRestart: identical function
+0x822D59C0 = { at = 0x822D5478, fingerprint = "304139d47b5d1f26" }
+# kGameTicks: fragment, neighbours' shift
+0x8234BD70 = { at = 0x8234B888, fingerprint = "bfb5d9e01b8b5738" }
+# kSetElementX: fragment, neighbours' shift
+0x8237B428 = { at = 0x8237AF98, fingerprint = "7fe6edc8d9d9871c" }
+# kLiveryEditsGroup: fragment, neighbours' shift
+0x823E98D8 = { at = 0x823EC310, fingerprint = "f70b02e5574d3f0e" }
+# kLiveryAdjustGroup: identical function
+0x823F7CE8 = { at = 0x823FA6A0, fingerprint = "b601f13ec7fff67a" }
+# kLiveryAdjust: identical function
+0x823FCE08 = { at = 0x823FF768, fingerprint = "ab7219638006d9e1" }
+# hook Fm4LiveryColorSelectCreated: identical function
+0x824BAA18 = { at = 0x824BE978, fingerprint = "1b6baf7bc6d3bb34" }
+# hook Fm4LiveryLayerSelectCreated: identical function
+0x824BAB3C = { at = 0x824BEA9C, fingerprint = "1b6baf7bc6d3bb34" }
+# hook Fm4IdleScreenCreated2: most similar function, aligned
+0x824BCDBC = { at = 0x824C0D34, fingerprint = "2b8e126745c550b6", changed = "reviewed: the constructor stores the same fields at the same offsets (0x1F4..0x20B, the idle timer 0x1F8 and hidden flag 0x201 the mouse reads) and adds two after them (0x20C, 0x210); the hooked epilogue and r31 are unchanged" }
+# hook Fm4LiveryPlacementCreated: identical function
+0x824BD078 = { at = 0x824C1120, fingerprint = "3de7f2a8059a3705" }
+# kGroupSetFocus: identical function
+0x824C2B10 = { at = 0x824C6BA0, fingerprint = "e4fbce0d535d894e" }
+# hook Fm4IdleScreenDestroyed2: identical function through its vtables
+0x824C41BC = { at = 0x824C824C, fingerprint = "567928576667365f" }
+# hook Fm4PhotoModeCameraUpdate: identical function
+0x824C8A00 = { at = 0x824CCBE0, fingerprint = "bd197665bf6f3e6d" }
+# hook Fm4FocusGroupCreated: fragment, neighbours' shift
+0x824DF3D4 = { at = 0x824E2F7C, fingerprint = "f332ea5b5437103c" }
+# hook Fm4FocusGroupDestroyed: identical function
+0x824DF3EC = { at = 0x824E2F94, fingerprint = "b534fed01eb2c7b9" }
+# kScreenWake: identical function
+0x824E4A60 = { at = 0x824E8798, fingerprint = "8afe00ab240361db" }
+# kLiveryShowChange: identical function
+0x82515030 = { at = 0x8251A400, fingerprint = "3ec3b6d1b8f8a9e2" }
+# kLiveryChanged: identical function
+0x825221D0 = { at = 0x82527490, fingerprint = "dbffe5a67e24ea38" }
+# hook Fm4MainMenuCreated: identical function
+0x8257BC58 = { at = 0x82581E40, fingerprint = "0666167ae65cf57e" }
+# hook Fm4IdleScreenDestroyed: identical function through its vtables
+0x825BEC90 = { at = 0x825C5798, fingerprint = "a7dbc6524569385a" }
+# kPreRaceShow: identical function
+0x825BED40 = { at = 0x825C5848, fingerprint = "4833c03b66668096" }
+# hook Fm4IdleScreenCreated: identical function
+0x825BF7D0 = { at = 0x825C6348, fingerprint = "8743eb01a476ef83" }
+# hook Fm4SplashCreated: identical function
+0x825DF968 = { at = 0x825E6138, fingerprint = "9967980448dd68ce" }
+# kListSetFocus: identical function
+0x826209F0 = { at = 0x82626E28, fingerprint = "80c7b412c6eb7723" }
+# hook Fm4UiContainerCreated: identical function
+0x82635920 = { at = 0x8263B600, fingerprint = "601556b814d90082" }
+# hook Fm4UiContainerDestroyed: identical function
+0x82635948 = { at = 0x8263B628, fingerprint = "04a4abb03162d598" }
+# kGridGoTo: identical function
+0x82641858 = { at = 0x82647600, fingerprint = "197979cce3d87b16" }
+# kSliderSteps: identical function
+0x82649340 = { at = 0x8264F168, fingerprint = "f119a370abc2321a" }
+# kSetElementY: fragment, neighbours' shift
+0x8298DF70 = { at = 0x82998D60, fingerprint = "7fe6edc8d9d9871c" }
+# kNatalCursorPointer: data, 62 references in identical functions
+0x82E10C1C = { at = 0x82E10D9C, references = 70 }
