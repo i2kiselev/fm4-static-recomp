@@ -16,7 +16,6 @@ namespace {
 // X_INPUT_GAMEPAD_DPAD_* (kept here so the class tests without the SDK).
 constexpr uint16_t kDpadUp = 0x0001, kDpadDown = 0x0002, kDpadLeft = 0x0004, kDpadRight = 0x0008;
 constexpr uint16_t kA = 0x1000, kB = 0x2000;
-constexpr uint16_t kDpad = kDpadUp | kDpadDown | kDpadLeft | kDpadRight;
 
 }  // namespace
 
@@ -24,9 +23,17 @@ void WheelTaps::AddNotches(int notches, bool sideways) {
   if (notches == 0) return;
   const uint16_t button = sideways ? (notches > 0 ? kDpadLeft : kDpadRight) : (notches > 0 ? kDpadUp : kDpadDown);
   std::lock_guard lock(mutex_);
-  // A turn the other way drops what is still queued the first way.
-  if (!queued_.empty() && (queued_.back().buttons & kDpad) && queued_.back().buttons != button) queued_.clear();
-  for (int i = 0; i < std::abs(notches) && queued_.size() < kMaxQueued; ++i) queued_.push_back({button, false});
+  // A prompt or click can open another view. Never send a wheel step after it.
+  if ((current_.buttons && !current_.wheel) || (!queued_.empty() && !queued_.back().wheel)) return;
+  if (!queued_.empty() && queued_.back().buttons != button) queued_.clear();
+  const size_t limit = current_.buttons ? 1 : 2;
+  for (int i = 0; i < std::abs(notches) && queued_.size() < limit; ++i) queued_.push_back({button, false, true});
+}
+
+void WheelTaps::CancelWheel() {
+  std::lock_guard lock(mutex_);
+  if (current_.wheel) current_ = {};
+  std::erase_if(queued_, [](const Tap& tap) { return tap.wheel; });
 }
 
 void WheelTaps::AddClick(bool right) {

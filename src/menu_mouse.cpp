@@ -107,6 +107,8 @@ struct Shared {
   int right_clicks = 0;
   int notches = 0, sideways_notches = 0;
   input::UiPoint wheel_point;
+  int wheel_run = 0;
+  bool wheel_sideways = false;
 };
 
 // Lists and grids whose focused item the mouse turned off (the pointer off their items; game thread only).
@@ -1102,6 +1104,8 @@ struct PendingChoose {
   uint32_t container = 0;
   int entry = -1;
   double since = 0, reached = 0;
+  bool navigate = false, open = true;
+  uint32_t source = 0;
 } g_choose;
 constexpr double kChooseSettle = 0.3, kChooseGiveUp = 2.5;  // seconds
 // A click on a carousel's side tile only brings it to the centre. It slides away from the pointer, so until the
@@ -1111,9 +1115,13 @@ struct BroughtIn {
   int entry = -1;
   input::UiPoint at;
   double when = 0;
+  uint32_t source = 0;
 } g_brought;
 constexpr float kBroughtSlop = 14;  // UI units the pointer may drift between the two clicks
-constexpr double kStepClicks = 0.45;  // seconds: clicks closer than this keep stepping (a fast run through the strip)
+
+bool SamePlace(input::UiPoint a, input::UiPoint b) {
+  return std::fabs(a.x - b.x) <= kBroughtSlop && std::fabs(a.y - b.y) <= kBroughtSlop;
+}
 
 // The pointer moves the focus at most this often (the focus sound plays on each move).
 constexpr double kHoverGap = 0.07;
@@ -1163,12 +1171,19 @@ void PlayPendingChoose(const uint8_t* base) {
   if (!g_choose.container) return;
   const double now = NowSeconds();
   const auto list = ReadList(base, g_choose.container);
-  if (!list || now - g_choose.since > kChooseGiveUp) {
+  if (!list || now - g_choose.since > kChooseGiveUp ||
+      (g_choose.source && Word(base, g_choose.container + kDataSource) != g_choose.source)) {
     g_choose = {};
     return;
   }
   if (list->focus != g_choose.entry) {
     g_choose.reached = 0;
+    if (g_choose.navigate) input::MenuWheelTaps().AddNotches(list->focus > g_choose.entry ? 1 : -1, true);
+    return;
+  }
+  g_choose.navigate = false;
+  if (!g_choose.open) {
+    g_choose = {};
     return;
   }
   if (g_choose.reached == 0) g_choose.reached = now;
@@ -1494,7 +1509,11 @@ void LeftClick() {
     g_autovista.Press(false, state.camera);
     return;
   }
-  state.click = {state.pointer, state.generation};
+  if (state.click.Resolve(state.generation) && state.pointer && SamePlace(*state.click.point, *state.pointer)) {
+    state.click.repeated = true;
+  } else {
+    state.click = {state.pointer, state.generation};
+  }
 }
 
 void RightClick() {
@@ -1529,6 +1548,10 @@ void WheelNotches(int notches, bool sideways, input::UiPoint point) {
   state.wheel_point = point;
   state.moved = false;  // A move before this notch must not replay as hover when its tap finishes.
   (sideways ? state.sideways_notches : state.notches) += notches;
+  // The livery editor uses both totals. Navigation follows only the last direction.
+  if (sideways != state.wheel_sideways || (state.wheel_run > 0) != (notches > 0)) state.wheel_run = 0;
+  state.wheel_sideways = sideways;
+  state.wheel_run += notches;
 }
 
 void LeftRelease() {
@@ -1570,7 +1593,7 @@ void Reset() {
   state.click = {};
   ++state.generation;
   state.reset = true;
-  state.right_clicks = state.notches = state.sideways_notches = 0;
+  state.right_clicks = state.notches = state.sideways_notches = state.wheel_run = 0;
 }
 
 void AutovistaTick(uint32_t camera) {
@@ -1679,6 +1702,7 @@ void ContainerDestroyed(uint32_t container) {
     g_containers.erase(container);
     g_container_opened.erase(container);
   }
+  input::MenuWheelTaps().CancelWheel();
   // Game thread, as Frame: a freed list is not given its focus back.
   std::erase_if(g_unlit, [&](const Unlit& u) { return u.container == container; });
   if (g_hover.container == container) g_hover = {};
@@ -1735,6 +1759,8 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   input::PendingClick pending;
   bool moved = false, click = false, held = false;
   int right_clicks = 0, notches = 0, sideways_notches = 0;
+  int wheel_run = 0;
+  bool wheel_sideways = false;
   input::UiPoint wheel_point;
   {
     Shared& state = State();
@@ -1752,7 +1778,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
         state.pointer.reset();
         state.click = {};
         state.held = false;
-        state.right_clicks = state.notches = state.sideways_notches = 0;
+        state.right_clicks = state.notches = state.sideways_notches = state.wheel_run = 0;
         state.moved = true;
         ++state.generation;
       }
@@ -1767,13 +1793,32 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     notches = std::exchange(state.notches, 0);
     sideways_notches = std::exchange(state.sideways_notches, 0);
     wheel_point = state.wheel_point;
+    wheel_run = std::exchange(state.wheel_run, 0);
+    wheel_sideways = state.wheel_sideways;
   }
-  if (right_clicks != 0 || notches != 0 || sideways_notches != 0 || !input::MouseLast()) g_choose = {};
+  const bool interrupted = right_clicks != 0 || !input::MouseLast();
+  if (interrupted) {
+    input::MenuWheelTaps().CancelWheel();
+    wheel_run = 0;
+  }
+  if (interrupted || wheel_run != 0) {
+    g_choose = {};
+    g_brought = {};
+  }
   // The second click of a double-click: the first has already chosen.
   if (click && Clock::now() - g_chose_at < kDoubleClickGuard) click = false;
-  if (g_brought.container && (!pointer || std::fabs(pointer->x - g_brought.at.x) > kBroughtSlop ||
-                              std::fabs(pointer->y - g_brought.at.y) > kBroughtSlop)) {
-    g_brought = {};
+  if (g_brought.container && (!pointer || !SamePlace(*pointer, g_brought.at))) g_brought = {};
+  // Capture the entry before a recycled slot invalidates the press or a file step defers it.
+  if (click && g_brought.container) {
+    const auto brought = std::exchange(g_brought, BroughtIn{});
+    if (g_choose.navigate) {
+      g_choose.open = true;
+    } else {
+      g_choose = {brought.container, brought.entry, NowSeconds(), brought.when, false, true, brought.source};
+    }
+    click = false;
+  } else if (click) {
+    g_choose = {};
   }
   if (const uint32_t camera = g_photo_camera; camera && Word(base, camera) != kPhotoCameraVtable) g_photo_camera = 0;
   g_photo_live = g_photo_camera != 0;
@@ -1810,14 +1855,14 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     g_back_waiting = false;
   }
   double hub_idle = std::numeric_limits<double>::quiet_NaN();
-  if (moved || click || right_clicks != 0 || notches != 0 || sideways_notches != 0) {
+  if (moved || click || right_clicks != 0 || wheel_run != 0) {
     hub_idle = KeepAwake(ctx, base, stack);
     if (WakeIdleScreens(ctx, base, stack)) {
       g_idle_woke_at = Clock::now();
       click = false;  // it brought the menu back: it chooses nothing on it
     }
   }
-  if ((right_clicks != 0 || notches != 0 || sideways_notches != 0) && !g_unlit.empty()) Relight(ctx, base, stack);
+  if ((right_clicks != 0 || wheel_run != 0) && !g_unlit.empty()) Relight(ctx, base, stack);
   // The livery editor placing a layer: the mouse works the layer itself. A drag on the car (above the tabs)
   // follows the tab (MOVE moves, SIZE sizes, SPIN spins...); the wheel sizes, Shift + wheel spins. A click on
   // the car presses nothing (no OK by accident); the tabs and the prompts work as anywhere.
@@ -1826,7 +1871,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     if (notches != 0) LiveryAdjust(ctx, base, stack, *livery, kLiverySize, notches * kLiveryWheelSize,
                                    notches * kLiveryWheelSize);
     if (sideways_notches != 0) LiveryAdjust(ctx, base, stack, *livery, kLiverySpin, sideways_notches * kLiveryWheelSpin, 0);
-    notches = sideways_notches = 0;
+    wheel_run = 0;
     // The panel's items are often text points (a tab name's baseline): leave a margin for the text above them.
     if (click && pointer && pointer->y > LiveryPanelTop(base, *livery) + 30) {
       g_livery_drag = LiveryDrag{true, *pointer};
@@ -1850,7 +1895,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   } else {
     g_livery_drag = LiveryDrag{};
   }
-  if (notches != 0 || sideways_notches != 0) {
+  if (wheel_run != 0) {
     EndHover(ctx, base, stack);
     g_wheel_at = wheel_point;
     g_hover_pending = false;
@@ -1861,8 +1906,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     moved = false;
   }
   if (moved || click) g_wheel_at.reset();
-  if (notches != 0) input::MenuWheelTaps().AddNotches(notches, g_wheel_along_row);
-  if (sideways_notches != 0) input::MenuWheelTaps().AddNotches(sideways_notches, true);
+  if (wheel_run != 0) input::MenuWheelTaps().AddNotches(wheel_run, wheel_sideways || g_wheel_along_row);
   if (g_drag.container && (!held || !pointer || click || input::MenuWheelTaps().Busy() || !input::MouseLast())) {
     StopDrag();
   }
@@ -1980,7 +2024,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   for (size_t i = 0; i < controls.size(); ++i) {
     if (!active.active[i]) continue;
     const auto& c = controls[i];
-    brought_active |= c.container == g_brought.container;
+    brought_active |= c.container == g_brought.container && Word(base, c.container + kDataSource) == g_brought.source;
     const auto& candidate = candidates[i];
     layout.push_back({candidate.screen, c.container, candidate.opened, candidate.layer, {}});
     if (c.list) {
@@ -2014,9 +2058,9 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
           });
       previous = std::move(layout);
       if (!same_hit) ++state.generation;
-      if (!brought_active || active.modal) g_brought = {};
       if (!same_controls) g_back_waiting = false;
     }
+    if (!brought_active || active.modal) g_brought = {};
     if (click && !pending.Resolve(state.generation)) return;
   }
   if (g_drag.container) {
@@ -2056,6 +2100,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     for (size_t i = 0; i < controls.size(); ++i) still_active |= active.active[i] && controls[i].container == g_choose.container;
     if (active.modal || !still_active) g_choose = {};
     PlayPendingChoose(base);
+    if (g_choose.container || input::MenuWheelTaps().Busy()) return;
   }
   // The wheel moves along a sideways strip when every list on the screen is one (a grid or a column: up / down).
   {
@@ -2094,8 +2139,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     return c.list && !input::IsTabHeader(*c.list) && input::ItemAt(*c.list, *pointer) >= 0;
   });
   if (g_wake_click != Clock::time_point{}) {
-    const bool same_place = pointer && g_wake_point && std::fabs(pointer->x - g_wake_point->x) <= kBroughtSlop &&
-                            std::fabs(pointer->y - g_wake_point->y) <= kBroughtSlop;
+    const bool same_place = pointer && g_wake_point && SamePlace(*pointer, *g_wake_point);
     if (!same_place || Clock::now() - g_wake_click > std::chrono::milliseconds(1500)) {
       g_wake_click = {};
     } else if (item_under && Clock::now() - g_woke_at > std::chrono::milliseconds(350)) {
@@ -2282,16 +2326,6 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       }
     }
   }
-  // The second click on a tile just brought in: it opens, whatever has slid under the pointer.
-  if (click && g_brought.container) {
-    const BroughtIn brought = std::exchange(g_brought, BroughtIn{});
-    const auto list = ReadList(base, brought.container);
-    if (list && list->focus == brought.entry && NowSeconds() - brought.when >= kStepClicks) {
-      if (!g_unlit.empty()) Relight(ctx, base, stack);
-      ChooseTap();
-      return;
-    }
-  }
   bool any_list = false;
   bool on_item = false;
   // Two lists can both claim the point (a row's label reach over the column beside it): one takes it.
@@ -2346,20 +2380,26 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     }
     const bool brings_in = FocusScrolls(base, controls[i].container, list, item);
     if (brings_in) EndHover(ctx, base, stack);
-    if (brings_in && Word(base, hit.id) == fm4_guest::kButtonLoadSaveVtable && input::HorizontalList(list)) {
-      // Changing focus directly skips the file carousel's normal navigation and crashes on the first saved replay.
+    if (brings_in && input::HorizontalList(list)) {
+      // File tiles require native navigation. Check the active entry between steps, even on a long strip.
+      const bool file = Word(base, hit.id) == fm4_guest::kButtonLoadSaveVtable;
+      const uint32_t container = controls[i].container;
       const int entry = input::EntryOf(list, item);
-      input::MenuWheelTaps().AddNotches(list.focus - entry, true);
-      g_brought = {controls[i].container, entry, *pointer, NowSeconds()};
+      if (file || FocusItem(ctx, base, stack, container, list, item)) {
+        const double now = NowSeconds();
+        const uint32_t source = Word(base, container + kDataSource);
+        if (!pending.repeated) g_brought = {container, entry, *pointer, now, source};
+        if (file || pending.repeated) {
+          g_choose = {container, entry, now, file ? 0 : now, file, pending.repeated, source};
+          PlayPendingChoose(base);
+        }
+      }
       NoteHighlight(std::nullopt);
       return;
     }
     const bool there = FocusItem(ctx, base, stack, controls[i].container, list, item);
     if (brings_in) {
-      if (input::HorizontalList(list)) {
-        if (there) g_brought = {controls[i].container, input::EntryOf(list, item), *pointer, NowSeconds()};
-        NoteHighlight(std::nullopt);
-      } else if (!hit.slider && !hit.spinner) {
+      if (!hit.slider && !hit.spinner) {
         g_choose = {controls[i].container, input::EntryOf(list, item), NowSeconds(), 0};
       }
       return;

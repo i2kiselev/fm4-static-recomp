@@ -33,6 +33,7 @@ std::optional<UiPoint> ToUi(float x, float y, const MenuUiProjection& projection
 struct PendingClick {
   std::optional<UiPoint> point;
   uint64_t view_generation = 0;
+  bool repeated = false;
 
   std::optional<UiPoint> Resolve(uint64_t current) const {
     return current == view_generation ? point : std::nullopt;

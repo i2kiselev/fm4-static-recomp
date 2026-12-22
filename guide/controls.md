@@ -103,10 +103,12 @@ click the on-screen button instead.
 - **Choices with arrows** (AUDIO): a click on the row picks the next choice, the left arrow the one before.
 - **Carousels** (PAINT CAR's tiles, CAR SELECT) keep the chosen tile in the middle: a tile lights under the
   pointer, a click brings it to the middle, and a second click opens it, even with the mouse left where it was.
+  You can double-click a side tile without waiting for it to slide into place.
   A row cut off at a list's end comes into view and opens with one click.
 - The **mouse wheel** moves up and down through lists, and along a row of tiles (the main menu, the
   upgrade shop's strip). Hold **Shift** to move left and right in a grid, as in the car and track lists.
-  The selection stays where you scrolled until you move the pointer deliberately or click.
+  Turn the wheel one notch at a time for precise selection. After a fast spin, at most one more step
+  follows the current one. The selection stays where you scrolled until you move the pointer deliberately or click.
 - **Colours** (livery and paint): the colour under the pointer shows on the car at once; a click picks it.
 - **Placing a layer in the livery editor** (MOVE, SIZE, SPIN, SKEW, TRANSPARENCY): drag on the car to
   change the layer the way the tab says (MOVE follows the pointer), turn the **wheel** to size it and

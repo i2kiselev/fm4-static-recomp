@@ -23,10 +23,12 @@ int Taps(WheelTaps& taps, uint16_t button, double seconds) {
 }
 }  // namespace
 
-TEST_CASE("Each wheel notch is one D-pad tap, with a release between taps", "[wheel_taps]") {
+TEST_CASE("Spaced wheel notches each produce a D-pad tap", "[wheel_taps]") {
   WheelTaps taps;
-  taps.AddNotches(3, false);
-  CHECK(Taps(taps, kUp, 1.0) == 3);
+  for (int i = 0; i < 3; ++i) {
+    taps.AddNotches(1, false);
+    CHECK(Taps(taps, kUp, 0.2) == 1);
+  }
   CHECK(taps.Buttons(kPoll) == 0);  // nothing left
 }
 
@@ -43,7 +45,14 @@ TEST_CASE("Down, and Shift for left and right", "[wheel_taps]") {
 TEST_CASE("A fast spin is capped, and turning back drops the queue", "[wheel_taps]") {
   WheelTaps taps;
   taps.AddNotches(30, false);
-  CHECK(Taps(taps, kUp, 3.0) == int(WheelTaps::kMaxQueued));
+  CHECK(Taps(taps, kUp, 3.0) == 2);
+  taps.AddNotches(-1, true);
+  REQUIRE(taps.Buttons(0) == kRight);
+  taps.AddNotches(-30, true);
+  taps.AddNotches(-30, true);
+  CHECK(taps.Buttons(0.11) == kRight);
+  CHECK(taps.Buttons(0.11) == 0);
+  taps.Clear();
   taps.AddNotches(5, false);
   taps.Buttons(kPoll);  // the first up tap starts
   taps.AddNotches(-1, false);
@@ -58,6 +67,49 @@ TEST_CASE("A fast spin is capped, and turning back drops the queue", "[wheel_tap
   }
   CHECK(ups == 0);  // the held tap finishes, the queued ups are dropped
   CHECK(downs == 1);
+}
+
+TEST_CASE("Ten file steps issued one at a time all reach the game", "[wheel_taps]") {
+  WheelTaps taps;
+  for (int step = 0; step < 10; ++step) {
+    taps.AddNotches(-1, true);
+    CHECK(taps.Buttons(0) == kRight);
+    CHECK(taps.Buttons(0.07) == 0);
+    CHECK(taps.Buttons(0.04) == 0);
+    REQUIRE_FALSE(taps.Busy());
+  }
+}
+
+TEST_CASE("An opposite notch can follow a native file step immediately", "[wheel_taps]") {
+  WheelTaps taps;
+  taps.AddNotches(-1, true);
+  CHECK(taps.Buttons(0) == kRight);
+  taps.AddNotches(1, true);
+  CHECK(taps.Buttons(0.07) == 0);
+  CHECK(taps.Buttons(0.04) == kLeft);
+  CHECK(taps.Buttons(0.11) == 0);
+}
+
+TEST_CASE("Wheel events cannot follow a view change or erase other input", "[wheel_taps]") {
+  WheelTaps taps;
+  taps.AddClick(true);
+  taps.AddSteps(kRight, 1);
+  taps.AddNotches(1, false);
+  taps.AddNotches(-1, false);
+  CHECK(taps.Buttons(0) == 0x2000);
+  CHECK(taps.Buttons(0.11) == kRight);
+  CHECK(taps.Buttons(0.11) == 0);
+}
+
+TEST_CASE("Leaving a view cancels active and waiting wheel steps only", "[wheel_taps]") {
+  WheelTaps taps;
+  taps.AddNotches(30, true);
+  REQUIRE(taps.Buttons(0) == kLeft);
+  taps.AddClick(false);
+  taps.CancelWheel();
+  CHECK(taps.Buttons(0) == 0x1000);
+  taps.AddNotches(-1, false);
+  CHECK(taps.Buttons(0.11) == 0);
 }
 
 TEST_CASE("Clear drops a held tap", "[wheel_taps]") {

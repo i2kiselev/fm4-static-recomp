@@ -10,11 +10,7 @@
 
 namespace fm4_static_recomp::input {
 
-// The mouse in menus: a left click is an A tap, a right click a B tap, and each wheel notch one
-// D-pad tap, up/down, or left/right with Shift held (the car and track scrollers). Each tap is held
-// kHoldSeconds, then released kGapSeconds before the next, so the game sees every one. Notches queue up
-// to kMaxQueued so a fast spin does not run on after it stops. Hover steps (the focus following the
-// pointer) are quicker: kStepSeconds held, kStepSeconds released.
+// Keep one wheel step behind the active tap. Hover steps use shorter presses and gaps.
 class WheelTaps {
  public:
   static constexpr double kHoldSeconds = 0.06;
@@ -25,6 +21,7 @@ class WheelTaps {
 
   // From the window's wheel events: notches > 0 is away from the player (up, or left with Shift).
   void AddNotches(int notches, bool sideways);
+  void CancelWheel();
   // From the keyboard filter, once per poll: the buttons to press now (X_INPUT_GAMEPAD_* bits, and
   // kLeftTriggerBit / kRightTriggerBit in menu_hit.h for the triggers).
   uint32_t Buttons(double elapsed_seconds);
@@ -46,6 +43,7 @@ class WheelTaps {
   struct Tap {
     uint32_t buttons = 0;
     bool quick = false;
+    bool wheel = false;
   };
   std::deque<Tap> queued_;
   Tap current_;           // the tap being played
