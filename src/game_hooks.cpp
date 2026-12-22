@@ -1372,7 +1372,8 @@ void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
 namespace {
 using fm4_static_recomp::hostui::NativeShortcut;
 NativeShortcut g_pc_shortcut;
-void VisitProfile(uint32_t scene);
+uint32_t g_pause_options_scene = 0;
+void VisitOptionsMenu(uint32_t scene);
 }
 void Fm4CarPickerScene(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
@@ -1386,7 +1387,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   g_split_screen.store(split_screen, std::memory_order_relaxed);
   if (!split_screen) g_split_menu.store(SplitScreenMenu::kNone, std::memory_order_relaxed);
   const bool race_picker_flow = flow == 5 || split_screen || flow == fm4_static_recomp::kTestDriveFlow;
-  if (!profile_on_stack && flow != 0 && flow != 2 && !race_picker_flow && !(flow >= 10 && flow <= 17)) {
+  if (!profile_on_stack && !g_pause_options_scene && flow != 0 && flow != 2 && !race_picker_flow &&
+      !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
     g_career_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
     return;
@@ -1463,11 +1465,12 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   }
   // Media popups change the flow while retaining the profile; settings replace the scene itself.
   profile_on_stack = profile != 0;
-  if (flow == 10 && scene && scene == profile && base[scene + 0x4C] && !base[scene + kSceneNavigating] &&
+  if (scene && ((flow == 10 && scene == profile) || scene == g_pause_options_scene) &&
+      base[scene + 0x4C] && !base[scene + kSceneNavigating] &&
       !LoadGuestWord(base, scene + 0xB4) && !LoadGuestWord(base, scene + 0xBC)) {
-    VisitProfile(scene);
+    VisitOptionsMenu(scene);
   } else {
-    VisitProfile(0);
+    VisitOptionsMenu(0);
   }
   if (scene && base[scene + 0x4C]) {
     if (profile) {
@@ -1969,7 +1972,7 @@ constexpr uint32_t kSlotSize = 0x94, kSlotRequest = 0x2C;
 std::atomic<uint32_t> g_pc_scene{}, g_pc_category{}, g_pc_status{};
 std::atomic<bool> g_pc_keyboard{};
 thread_local bool t_build_pc_headers = false;
-thread_local bool t_profile_select = false;
+thread_local bool t_pc_select = false;
 
 std::optional<NativeTransition> g_pc_transition;
 std::shared_ptr<NativeSession> g_pc_session;
@@ -1983,17 +1986,28 @@ void OpenPcPage(std::shared_ptr<NativeSession> session = {}) {
   if (g_graphics_page_opener) g_graphics_page_opener(session);
 }
 
-void VisitProfile(uint32_t scene) {
+uint32_t PcVirtual(uint8_t* base, uint32_t object, uint32_t slot) {
+  return LoadGuestWord(base, LoadGuestWord(base, object) + slot);
+}
+
+void VisitOptionsMenu(uint32_t scene) {
   const auto action = g_pc_shortcut.Poll(SteadySeconds(), scene);
   if (action == NativeShortcut::Result::kFallback) return OpenPcPage();
   if (action != NativeShortcut::Result::kDispatch) return;
   auto* base = rex::system::kernel_state()->memory()->virtual_membase();
   auto& ctx = *rex::runtime::current_ppc_context();
-  // My Profile's selection callback checks the component's transition state before dispatching.
-  const uint32_t select = LoadGuestWord(base, LoadGuestWord(base, scene));
-  t_profile_select = true;
-  CallGuest(ctx, base, ctx.r1.u32, select, {scene, 2, 0, kGraphicsAction});
-  if (std::exchange(t_profile_select, false)) OpenPcPage();
+  uint32_t selection = kGraphicsAction;
+  if (scene == g_pause_options_scene) {
+    // Pause takes a row index. Resolve the action as the game does when restoring focus.
+    const auto list = LoadGuestWord(base, scene + 0x164) + kListView;
+    const auto model = CallGuest(ctx, base, ctx.r1.u32, PcVirtual(base, list, 4), {list});
+    selection = CallGuest(ctx, base, ctx.r1.u32, PcVirtual(base, model, 0x14), {model, kGraphicsAction, 0});
+    if (selection == UINT32_MAX) return OpenPcPage();
+  }
+  const uint32_t select = PcVirtual(base, scene, 0);
+  t_pc_select = true;
+  CallGuest(ctx, base, ctx.r1.u32, select, {scene, 2, 0, selection});
+  if (std::exchange(t_pc_select, false)) OpenPcPage();
 }
 
 NativeTransition PcOwner(const uint8_t* base, uint32_t manager, uint32_t owner) {
@@ -2018,7 +2032,8 @@ void InterruptPcTransition() {
 }
 
 void PcSceneDestroyed(uint32_t scene) {
-  if (g_pc_transition && scene == g_pc_transition->profile) InterruptPcTransition();
+  if (scene == g_pause_options_scene) g_pause_options_scene = 0;
+  if (g_pc_transition && scene == g_pc_transition->scene) InterruptPcTransition();
   if (scene == g_pc_scene.load()) {
     t_build_pc_headers = false;
     g_pc_session->Invalidate();
@@ -2078,10 +2093,6 @@ uint32_t PcStringLookup(uint32_t key) {
   if (field / 4 >= g_pc_view.rows.size()) return 0;
   const auto& row = g_pc_view.rows[field / 4];
   return PcString(field, field % 4 == 0 ? row.label : field % 4 == 1 ? row.help : row.value);
-}
-
-uint32_t PcVirtual(uint8_t* base, uint32_t object, uint32_t slot) {
-  return LoadGuestWord(base, LoadGuestWord(base, object) + slot);
 }
 
 void PcHeader(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t element) {
@@ -2970,26 +2981,56 @@ bool Fm4CareerBuyDesignsItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   return SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
 }
 
-// Action 18 queues FM4's HUD on the profile's screen stack. Accept it only if the
-// manager changed this very stack from idle to the requested transition.
+void Fm4AddPauseOptions(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30,
+                        PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  const auto menu = LoadGuestWord(base, r31.u32 + 0x164);
+  const auto string_id = r1.u32 + 0x68;
+  const auto label = r1.u32 + 0x78;
+  CallGuest(ctx, base, r1.u32, kMakeLocString, {string_id, r30.u32, kGraphicsStringKey});
+  CallGuest(ctx, base, r1.u32, kMakeMenuLabel, {label, string_id});
+  CallGuest(ctx, base, r1.u32, PcVirtual(base, menu, 0x70), {menu, kGraphicsAction, label, 1});
+  if (const auto object = LoadGuestWord(base, string_id)) {
+    CallGuest(ctx, base, r1.u32, PcVirtual(base, object, 8), {object});
+  }
+  g_pause_options_scene = r31.u32;
+}
+
+namespace {
+void OpenNativeOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t scene) {
+  t_pc_select = false;
+  if (g_pc_transition || g_pc_scene) return;
+  const auto manager = CallGuest(ctx, base, stack, fm4_guest::kGetScreenManager, {});
+  const auto owner = PcOwner(base, manager, LoadGuestWord(base, scene + 0x114));
+  if (owner.scene == scene && !LoadGuestWord(base, owner.slot + 0xC)) {
+    if (scene == g_pause_options_scene) {
+      CallGuest(ctx, base, stack, PcVirtual(base, manager, 0x40),
+                {manager, owner.owner, NativeTransition::kHudScene, 0, UINT32_MAX});
+    } else if (LoadGuestWord(base, scene) == fm4_guest::kMyProfileSceneVtable) {
+      CallGuest(ctx, base, stack, fm4_guest::kProfileDispatch, {scene, 18});
+    }
+    if (PcQueued(base, owner, PcOwner(base, manager, owner.owner))) {
+      g_pc_transition = owner;
+      g_pc_shortcut.SetActive(true);
+      return;
+    }
+  }
+  OpenPcPage();
+}
+}  // namespace
+
+// Action 23 skips the stock switch (0–8) but still reaches the game's focus save.
+void Fm4OpenPauseOptions(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3,
+                         PPCRegister& r29) {
+  FM4_HOOK_CENSUS();
+  if (r3.u32 == kGraphicsAction) OpenNativeOptions(ctx, base, r1.u32, r29.u32);
+}
+
 bool Fm4OpenGraphicsOption(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3,
                            PPCRegister& r4) {
   FM4_HOOK_CENSUS();
   if (r4.u32 != kGraphicsAction) return false;
-  t_profile_select = false;
-  if (g_pc_transition || g_pc_scene) return true;
-  const auto manager = CallGuest(ctx, base, r1.u32, fm4_guest::kGetScreenManager, {});
-  const auto owner = PcOwner(base, manager, LoadGuestWord(base, r3.u32 + 0x114));
-  if (owner.profile == r3.u32 && LoadGuestWord(base, r3.u32) == fm4_guest::kMyProfileSceneVtable &&
-      !LoadGuestWord(base, owner.slot + 0xC)) {
-    CallGuest(ctx, base, r1.u32, fm4_guest::kProfileDispatch, {r3.u32, 18});
-    if (PcQueued(base, owner, PcOwner(base, manager, owner.owner))) {
-      g_pc_transition = owner;
-      g_pc_shortcut.SetActive(true);
-      return true;
-    }
-  }
-  OpenPcPage();
+  OpenNativeOptions(ctx, base, r1.u32, r3.u32);
   return true;
 }
 

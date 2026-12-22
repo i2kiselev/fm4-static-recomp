@@ -790,6 +790,18 @@ address = 0x823A42A0
 name = "Fm4WheelUpdate"
 registers = ["r3"]
 
+[[midasm_hook]]
+address = 0x825A3394
+name = "Fm4AddPauseOptions"
+context = true
+registers = ["r1", "r30", "r31"]
+
+[[midasm_hook]]
+address = 0x825BA8B8
+name = "Fm4OpenPauseOptions"
+context = true
+registers = ["r1", "r3", "r29"]
+
 # HUD Options, scoped to the instance requested by the PC OPTIONS entry.
 [[midasm_hook]]
 address = 0x82987254

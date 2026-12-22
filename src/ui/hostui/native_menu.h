@@ -49,13 +49,13 @@ class NativeShortcut {
  public:
   enum class Result { kNone, kDispatch, kFallback };
   bool Request(double now);
-  Result Poll(double now, std::optional<uint32_t> profile = {});
+  Result Poll(double now, std::optional<uint32_t> scene = {});
   void SetActive(bool active);
 
  private:
   std::mutex mutex_;
   bool active_ = false;
-  uint32_t profile_ = 0;
+  uint32_t scene_ = 0;
   double seen_ = 0;
   double deadline_ = 0;
 };
@@ -64,7 +64,7 @@ struct NativeTransition {
   uint32_t owner;
   uint32_t slot;
   uint32_t entry;
-  uint32_t profile;
+  uint32_t scene;
   static constexpr uint32_t kHudScene = 0x3A;
   bool operator==(const NativeTransition&) const = default;
   bool Matches(const NativeTransition& current, uint32_t target) const {

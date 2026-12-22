@@ -62,28 +62,28 @@ std::string HelpText(const MenuRow& row) {
 bool NativeShortcut::Request(double now) {
   const std::lock_guard lock(mutex_);
   if (active_ || deadline_) return true;
-  if (!profile_ || now - seen_ > 0.12) return false;
+  if (!scene_ || now - seen_ > 0.12) return false;
   deadline_ = now + 0.25;
   return true;
 }
 
-NativeShortcut::Result NativeShortcut::Poll(double now, std::optional<uint32_t> profile) {
+NativeShortcut::Result NativeShortcut::Poll(double now, std::optional<uint32_t> scene) {
   const std::lock_guard lock(mutex_);
-  const auto owner = profile_;
-  if (profile) {
-    profile_ = *profile;
+  const auto owner = scene_;
+  if (scene) {
+    scene_ = *scene;
     seen_ = now;
   }
-  if (!deadline_ || (!profile && now < deadline_)) return Result::kNone;
+  if (!deadline_ || (!scene && now < deadline_)) return Result::kNone;
   const auto deadline = std::exchange(deadline_, 0.0);
-  return now < deadline && profile == owner ? Result::kDispatch : Result::kFallback;
+  return now < deadline && scene == owner ? Result::kDispatch : Result::kFallback;
 }
 
 void NativeShortcut::SetActive(bool active) {
   const std::lock_guard lock(mutex_);
   active_ = active;
   deadline_ = 0;
-  profile_ = 0;
+  scene_ = 0;
 }
 
 void NativeSession::Invalidate() {

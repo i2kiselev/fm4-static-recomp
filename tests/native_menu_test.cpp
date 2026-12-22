@@ -16,7 +16,7 @@ using namespace fm4_static_recomp::hostui;
 const std::string tabs[] = {"GRAPHICS", "KEYBOARD", "MOUSE", "GAMEPLAY", "WHEEL", "DEV TOOLS"};
 float Width(std::string_view text) { return float(text.size()) * 7.0f; }
 
-TEST_CASE("A stalled profile shortcut falls back exactly once", "[native_options]") {
+TEST_CASE("A stalled native shortcut falls back exactly once", "[native_options]") {
   using Result = NativeShortcut::Result;
   NativeShortcut request;
   CHECK_FALSE(request.Request(1.0));
@@ -46,7 +46,23 @@ TEST_CASE("A stalled profile shortcut falls back exactly once", "[native_options
   }
 }
 
-TEST_CASE("A pending HUD transition belongs to one profile stack", "[native_options]") {
+TEST_CASE("Pause shortcuts stay with the menu that received them", "[native_options]") {
+  using Result = NativeShortcut::Result;
+  NativeShortcut request;
+  request.Poll(1.0, 100);
+  CHECK(request.Request(1.01));
+  CHECK(request.Request(1.02));
+  SECTION("one dispatch while pause stays active") {
+    CHECK(request.Poll(1.03, 100) == Result::kDispatch);
+    CHECK(request.Poll(1.04, 100) == Result::kNone);
+  }
+  SECTION("another menu cannot inherit the request") {
+    CHECK(request.Poll(1.03, 200) == Result::kFallback);
+    CHECK(request.Poll(1.04, 200) == Result::kNone);
+  }
+}
+
+TEST_CASE("A pending HUD transition belongs to one menu stack", "[native_options]") {
   const NativeTransition requested{1, 200, 300, 400};
   CHECK(requested.Matches(requested, 0x3A));
   CHECK_FALSE(requested.Matches(requested, 0x7D));

@@ -173,12 +173,16 @@ image = "rev1"
 0x8259A1A8 = { at = 0x825A05A0, fingerprint = "1acdb4bc6de2dff7" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x8259BE00 = { at = 0x825A2210, fingerprint = "59e63f9ae9a5584c" }
+# hook Fm4AddPauseOptions
+0x825A3394 = { at = 0x825A997C, fingerprint = "58d72d310e927190", changed = "reviewed: earlier checks use +3105 and +2E04 instead of +30F5 and +2DF4. Same list insertion, registers and stack slots after HUD" }
 # hook Fm4RaceSubmenuSceneCreated: identical function
 0x825A90A8 = { at = 0x825AF638, fingerprint = "53f6a43c2f460734" }
 # hook Fm4RaceMenuSceneDestroyed: identical function
 0x825A9100 = { at = 0x825AF690, fingerprint = "477c4ecd604792d3" }
 # kPauseMenuRestartConfirmed: identical function
 0x825A9C40 = { at = 0x825B0220, fingerprint = "433499a2c49c08ba" }
+# hook Fm4OpenPauseOptions
+0x825BA8B8 = { at = 0x825C1280, fingerprint = "e10e24ce5db83232", changed = "reviewed: unrelated +2F5C load became +2F6C. Same action in r3, pause in r29 and saved selection at +87C" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x825BF700 = { at = 0x825C6278, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4RaceMenuSceneCreated: identical function
