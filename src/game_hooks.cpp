@@ -1372,7 +1372,7 @@ void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
 namespace {
 using fm4_static_recomp::hostui::NativeShortcut;
 NativeShortcut g_pc_shortcut;
-uint32_t g_pause_options_scene = 0;
+uint32_t g_race_options_scene = 0;
 void VisitOptionsMenu(uint32_t scene);
 }
 void Fm4CarPickerScene(PPCRegister& r3) {
@@ -1387,7 +1387,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   g_split_screen.store(split_screen, std::memory_order_relaxed);
   if (!split_screen) g_split_menu.store(SplitScreenMenu::kNone, std::memory_order_relaxed);
   const bool race_picker_flow = flow == 5 || split_screen || flow == fm4_static_recomp::kTestDriveFlow;
-  if (!profile_on_stack && !g_pause_options_scene && flow != 0 && flow != 2 && !race_picker_flow &&
+  if (!profile_on_stack && !g_race_options_scene && flow != 0 && flow != 2 && !race_picker_flow &&
       !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
     g_career_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
@@ -1465,7 +1465,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   }
   // Media popups change the flow while retaining the profile; settings replace the scene itself.
   profile_on_stack = profile != 0;
-  if (scene && ((flow == 10 && scene == profile) || scene == g_pause_options_scene) &&
+  if (scene && ((flow == 10 && scene == profile) || scene == g_race_options_scene) &&
       base[scene + 0x4C] && !base[scene + kSceneNavigating] &&
       !LoadGuestWord(base, scene + 0xB4) && !LoadGuestWord(base, scene + 0xBC)) {
     VisitOptionsMenu(scene);
@@ -1997,8 +1997,8 @@ void VisitOptionsMenu(uint32_t scene) {
   auto* base = rex::system::kernel_state()->memory()->virtual_membase();
   auto& ctx = *rex::runtime::current_ppc_context();
   uint32_t selection = kGraphicsAction;
-  if (scene == g_pause_options_scene) {
-    // Pause takes a row index. Resolve the action as the game does when restoring focus.
+  if (scene == g_race_options_scene) {
+    // Race menus take a row index. Resolve the action as the game does when restoring focus.
     const auto list = LoadGuestWord(base, scene + 0x164) + kListView;
     const auto model = CallGuest(ctx, base, ctx.r1.u32, PcVirtual(base, list, 4), {list});
     selection = CallGuest(ctx, base, ctx.r1.u32, PcVirtual(base, model, 0x14), {model, kGraphicsAction, 0});
@@ -2032,7 +2032,7 @@ void InterruptPcTransition() {
 }
 
 void PcSceneDestroyed(uint32_t scene) {
-  if (scene == g_pause_options_scene) g_pause_options_scene = 0;
+  if (scene == g_race_options_scene) g_race_options_scene = 0;
   if (g_pc_transition && scene == g_pc_transition->scene) InterruptPcTransition();
   if (scene == g_pc_scene.load()) {
     t_build_pc_headers = false;
@@ -2981,29 +2981,26 @@ bool Fm4CareerBuyDesignsItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   return SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
 }
 
-void Fm4AddPauseOptions(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30,
-                        PPCRegister& r31) {
-  FM4_HOOK_CENSUS();
-  const auto menu = LoadGuestWord(base, r31.u32 + 0x164);
-  const auto string_id = r1.u32 + 0x68;
-  const auto label = r1.u32 + 0x78;
-  CallGuest(ctx, base, r1.u32, kMakeLocString, {string_id, r30.u32, kGraphicsStringKey});
-  CallGuest(ctx, base, r1.u32, kMakeMenuLabel, {label, string_id});
-  CallGuest(ctx, base, r1.u32, PcVirtual(base, menu, 0x70), {menu, kGraphicsAction, label, 1});
+namespace {
+void AddRaceOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t scene, uint32_t table,
+                    uint32_t string_id, uint32_t label) {
+  const auto menu = LoadGuestWord(base, scene + 0x164);
+  CallGuest(ctx, base, stack, kMakeLocString, {string_id, table, kGraphicsStringKey});
+  CallGuest(ctx, base, stack, kMakeMenuLabel, {label, string_id});
+  CallGuest(ctx, base, stack, PcVirtual(base, menu, 0x70), {menu, kGraphicsAction, label, 1});
   if (const auto object = LoadGuestWord(base, string_id)) {
-    CallGuest(ctx, base, r1.u32, PcVirtual(base, object, 8), {object});
+    CallGuest(ctx, base, stack, PcVirtual(base, object, 8), {object});
   }
-  g_pause_options_scene = r31.u32;
+  g_race_options_scene = scene;
 }
 
-namespace {
 void OpenNativeOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t scene) {
   t_pc_select = false;
   if (g_pc_transition || g_pc_scene) return;
   const auto manager = CallGuest(ctx, base, stack, fm4_guest::kGetScreenManager, {});
   const auto owner = PcOwner(base, manager, LoadGuestWord(base, scene + 0x114));
   if (owner.scene == scene && !LoadGuestWord(base, owner.slot + 0xC)) {
-    if (scene == g_pause_options_scene) {
+    if (scene == g_race_options_scene) {
       CallGuest(ctx, base, stack, PcVirtual(base, manager, 0x40),
                 {manager, owner.owner, NativeTransition::kHudScene, 0, UINT32_MAX});
     } else if (LoadGuestWord(base, scene) == fm4_guest::kMyProfileSceneVtable) {
@@ -3019,8 +3016,21 @@ void OpenNativeOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t 
 }
 }  // namespace
 
-// Action 23 skips the stock switch (0–8) but still reaches the game's focus save.
-void Fm4OpenPauseOptions(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3,
+void Fm4AddPauseOptions(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30,
+                        PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  AddRaceOptions(ctx, base, r1.u32, r31.u32, r30.u32, r1.u32 + 0x68, r1.u32 + 0x78);
+}
+
+void Fm4AddPreRaceOptions(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r29,
+                          PPCRegister& r30, PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  AddRaceOptions(ctx, base, r1.u32, r31.u32, r29.u32, r1.u32 + 0x8C, r1.u32 + 0x50);
+  ++r30.u32;  // Pre-race selects BACKGROUNDSHIFT%dASSIST by row count.
+}
+
+// Action 23 skips both stock switches but still reaches the game's focus save.
+void Fm4OpenRaceOptions(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3,
                          PPCRegister& r29) {
   FM4_HOOK_CENSUS();
   if (r3.u32 == kGraphicsAction) OpenNativeOptions(ctx, base, r1.u32, r29.u32);

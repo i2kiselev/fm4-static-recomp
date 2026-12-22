@@ -798,7 +798,19 @@ registers = ["r1", "r30", "r31"]
 
 [[midasm_hook]]
 address = 0x825BA8B8
-name = "Fm4OpenPauseOptions"
+name = "Fm4OpenRaceOptions"
+context = true
+registers = ["r1", "r3", "r29"]
+
+[[midasm_hook]]
+address = 0x825CA848
+name = "Fm4AddPreRaceOptions"
+context = true
+registers = ["r1", "r29", "r30", "r31"]
+
+[[midasm_hook]]
+address = 0x825CAB20
+name = "Fm4OpenRaceOptions"
 context = true
 registers = ["r1", "r3", "r29"]
 

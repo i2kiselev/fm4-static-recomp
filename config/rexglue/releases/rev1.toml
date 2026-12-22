@@ -181,7 +181,7 @@ image = "rev1"
 0x825A9100 = { at = 0x825AF690, fingerprint = "477c4ecd604792d3" }
 # kPauseMenuRestartConfirmed: identical function
 0x825A9C40 = { at = 0x825B0220, fingerprint = "433499a2c49c08ba" }
-# hook Fm4OpenPauseOptions
+# hook Fm4OpenRaceOptions
 0x825BA8B8 = { at = 0x825C1280, fingerprint = "e10e24ce5db83232", changed = "reviewed: unrelated +2F5C load became +2F6C. Same action in r3, pause in r29 and saved selection at +87C" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
 0x825BF700 = { at = 0x825C6278, fingerprint = "59e63f9ae9a5584c" }
@@ -197,6 +197,10 @@ image = "rev1"
 0x825C10B0 = { at = 0x825C7AB8, fingerprint = "6b4589107dcc75a4" }
 # kPreRaceStartRace: identical function
 0x825C1630 = { at = 0x825C8038, fingerprint = "da6f25f2104cbcd3" }
+# hook Fm4AddPreRaceOptions
+0x825CA848 = { at = 0x825D1048, fingerprint = "3461eeca3ae151c5", changed = "reviewed: four unrelated fields at +30F5, +2DF4, +30BA and +30A0 move by 16. Same list, count and temporaries before Quit" }
+# hook Fm4OpenRaceOptions
+0x825CAB20 = { at = 0x825D1320, fingerprint = "2db08f8f3b434a7b", changed = "reviewed: only the +2F5C load became +2F6C. Same action in r3, scene in r29 and saved selection at +880" }
 # switch 0x825CAB50: most similar function, aligned
 0x825CAB50 = { at = 0x825D1350, fingerprint = "e505a6b675c3b370", changed = "reviewed: only a field after the switch moved (0x2F5C became 0x2F6C at 0x825CAC48); the switch, its byte table and labels are unchanged" }
 # switch 0x825CAB50 label: most similar function, aligned

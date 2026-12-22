@@ -2,12 +2,13 @@
 
 [← Back to the README](../README.md)
 
-Pause a race and choose **PC OPTIONS** just below **HUD**. When you leave PC OPTIONS,
-the race stays paused. Choose **RESUME** to keep driving.
+Choose **PC OPTIONS** just below **HUD** on the pre-race screen or in the pause menu.
+When you leave PC OPTIONS, you return to the same menu. Choose **START RACE** to begin
+or **RESUME** to keep driving.
 
 You can also find **PC OPTIONS** in **Play Career → My Profile → Options**.
 Press **F6** or hold **BACK + START** on a controller to open the game's settings screen
-from the pause menu or My Profile. Elsewhere those shortcuts open the same settings
+from either race menu or My Profile. Elsewhere those shortcuts open the same settings
 in an overlay.
 
 Both open on **GRAPHICS**. Click a tab or use **LB** and **RB** (**Q** and **E** by
