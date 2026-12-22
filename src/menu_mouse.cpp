@@ -54,10 +54,7 @@ using fm4_guest::kSliderVtable;
 // CSpinner rows (AUDIO's SFX FOCUS, IN RACE MUSIC...): no data item either; a click steps to the next
 // value (as RIGHT does), A does nothing on them.
 using fm4_guest::kSpinnerVtable;
-// A CTuneSlider's value as drawn on its bar, 0..1 (animated toward the value), and its value, range and
-// step (doubles: TIRES' FRONT 30.0 psi, steps of 1.5). 0x82649340(slider, f1 = steps) moves it that many
-// steps at once, the game's own way: rounding, clamping, the change sound, the screen told.
-constexpr uint32_t kSliderFraction = 0xE0;
+constexpr uint32_t kSliderDisabled = 0x20;
 constexpr uint32_t kSliderValue = 0xA8, kSliderMin = 0xB8, kSliderMax = 0xC0, kSliderStepSize = 0xF8;
 using fm4_guest::kSliderSteps;
 // Render element: world translation, bounds (min, max; inverted when none), first child, next sibling.
@@ -210,13 +207,12 @@ void Forget(uint32_t container) {
   g_any_unlit = !g_unlit.empty();
 }
 
-// A slider being dragged (game thread only): which row, and the step size seen so far.
 struct Drag {
-  bool active = false;
-  uint32_t container = 0;
-  int item = -1;
+  uint32_t container = 0, id = 0;
+  int slot = -1, entry = -1;
 } g_drag;
 
+uint32_t Word(const uint8_t* base, uint32_t a);
 double Double(const uint8_t* base, uint32_t a);
 
 // Calls one of the game's functions from the UI frame (game thread), on the stack below the caller's;
@@ -242,19 +238,30 @@ bool CallGuest(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t address,
 
 // Moves a slider by whole steps toward the place on its bar the pointer asks for, in one call of its
 // own step routine.
-void DragSlider(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::MenuItem& item, float target) {
+bool DragSlider(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::MenuItem& item, float target) {
+  // Native input checks both the bound data and the control here. The step routine bypasses that check.
+  const uint32_t vtable = Word(base, item.id);
+  if (vtable != kTuneSliderVtable && vtable != kSliderVtable) return false;
+  uint32_t disabled;
+  if (!CallGuest(ctx, base, stack, Word(base, vtable + kSliderDisabled),
+                 [&](PPCContext& c) { c.r3.u64 = item.id; }, nullptr, &disabled) || (disabled & 0xFF)) {
+    return false;
+  }
   const double value = Double(base, item.id + kSliderValue), low = Double(base, item.id + kSliderMin);
   const double high = Double(base, item.id + kSliderMax), step = Double(base, item.id + kSliderStepSize);
-  if (!(step > 0) || !(high > low) || !std::isfinite(value)) return;
-  const double steps = std::round((low + double(target) * (high - low) - value) / step);
-  if (steps == 0 || std::fabs(steps) > 10000) return;
-  CallGuest(ctx, base, stack, kSliderSteps, [&](PPCContext& c) {
+  if (!(step > 0) || !(high > low) || !std::isfinite(value)) return false;
+  const double steps = input::SliderSteps(value, low, high, step, target);
+  if (steps == 0) return true;
+  if (!std::isfinite(steps) || std::fabs(steps) > 10000) return false;
+  const bool moved = CallGuest(ctx, base, stack, kSliderSteps, [&](PPCContext& c) {
     c.r3.u64 = item.id;
     c.f1.f64 = steps;
   });
+  if (!moved) return false;
   if (REXCVAR_GET(fm4_menu_mouse_log)) {
     REXLOG_INFO("Menu mouse: slider {:08X} {} -> {} steps of {} toward {:.3f}", item.id, value, steps, step, target);
   }
+  return true;
 }
 
 void StopDrag() { g_drag = Drag{}; }
@@ -463,7 +470,7 @@ bool ShownOnScreen(const uint8_t* base, uint32_t element) {
   return true;
 }
 
-void Extend(input::MenuItem& out, bool& any, float min_x, float min_y, float max_x, float max_y) {
+void Extend(auto& out, bool& any, float min_x, float min_y, float max_x, float max_y) {
   if (!any) {
     out.min_x = min_x, out.min_y = min_y, out.max_x = max_x, out.max_y = max_y;
     any = true;
@@ -472,6 +479,8 @@ void Extend(input::MenuItem& out, bool& any, float min_x, float min_y, float max
     out.max_x = std::max(out.max_x, max_x), out.max_y = std::max(out.max_y, max_y);
   }
 }
+
+constexpr uint8_t kElementImage = 2;
 
 // The union of the visible element's and its visible descendants' drawn bounds, in UI space. A leaf
 // with no bounds (a text) counts as the point it is drawn at.
@@ -485,11 +494,17 @@ void Bounds(const uint8_t* base, uint32_t element, int depth, input::MenuItem& o
     // Anark stores local bounds. The world matrix already includes UI placement.
     const float xx = Float(base, element + 0x7C), xy = Float(base, element + 0x80);
     const float yx = Float(base, element + 0x8C), yy = Float(base, element + 0x90);
+    input::UiRect image;
+    bool placed = false;
     for (float u : {min_x, max_x}) {
       for (float v : {min_y, max_y}) {
         const float px = x + xx * u + yx * v, py = y + xy * u + yy * v;
-        Extend(out, any, px, py, px, py);
+        Extend(image, placed, px, py, px, py);
       }
+    }
+    Extend(out, any, image.min_x, image.min_y, image.max_x, image.max_y);
+    if ((out.slider || out.spinner) && Byte(base, element + 0x0A) == kElementImage) {
+      input::ConsiderControlImage(out, image);
     }
   } else if (!GuestPointer(first_child) && std::isfinite(x) && std::isfinite(y) && std::fabs(x) < 2000 &&
              std::fabs(y) < 2000) {
@@ -503,7 +518,6 @@ void Bounds(const uint8_t* base, uint32_t element, int depth, input::MenuItem& o
 }
 
 // A carousel tile's panel: the largest image in its subtree, as drawn (its box scaled by +0x7C across, +0x90 down).
-constexpr uint8_t kElementImage = 2;
 void LargestImage(const uint8_t* base, uint32_t element, int depth, input::MenuItem& out, float& area) {
   if (!GuestPointer(element) || depth > 10 || !Visible(base, element)) return;
   if (Byte(base, element + 0x0A) == kElementImage) {
@@ -522,35 +536,6 @@ void LargestImage(const uint8_t* base, uint32_t element, int depth, input::MenuI
   for (int n = 0; GuestPointer(child) && n < 64; ++n) {
     LargestImage(base, child, depth + 1, out, area);
     child = Word(base, child + kSibling);
-  }
-}
-
-// A CSlider's bar is a 100-unit image scaled to size (+0x7C across, +0x90 down): the widest flat one.
-void WidestScaledBar(const uint8_t* base, uint32_t element, int depth, float& left, float& right) {
-  if (!GuestPointer(element) || depth > 10 || !Visible(base, element)) return;
-  const float min_x = Float(base, element + kMin), max_x = Float(base, element + kMax);
-  const float min_y = Float(base, element + kMin + 4), max_y = Float(base, element + kMax + 4);
-  const float scale_x = std::fabs(Float(base, element + 0x7C)), scale_y = std::fabs(Float(base, element + 0x90));
-  const float width = (max_x - min_x) * scale_x, height = (max_y - min_y) * scale_y;
-  if (min_x <= max_x && height <= 24 && width >= 100 && width > right - left) {
-    const float x = Float(base, element + kWorldX);
-    left = x + min_x * scale_x, right = x + max_x * scale_x;
-  }
-  uint32_t child = Word(base, element + kChild);
-  for (int n = 0; GuestPointer(child) && n < 64; ++n) {
-    WidestScaledBar(base, child, depth + 1, left, right);
-    child = Word(base, child + kSibling);
-  }
-}
-
-void SliderOf(const uint8_t* base, uint32_t entry, uint32_t element, input::MenuItem& item) {
-  float left = 0, right = 0;
-  WidestScaledBar(base, element, 0, left, right);
-  const float fraction = Float(base, entry + kSliderFraction);
-  if (right > left && fraction >= 0 && fraction <= 1) {
-    item.slider = true;
-    item.bar_left = left, item.bar_right = right, item.fraction = fraction;
-    item.id = entry;
   }
 }
 
@@ -744,14 +729,12 @@ std::optional<input::MenuList> ReadSliderGroup(const uint8_t* base, uint32_t gro
     if (slider == focused) list.focus = int(list.items.size());
     input::MenuItem item;
     item.id = slider;
+    item.slider = true;
     const uint32_t element = ElementOf(base, Word(base, slider + kItemObject));
     bool any = false;
     if (ShownOnScreen(base, element)) Bounds(base, element, 0, item, any);
     item.shown = any;
-    if (any) {
-      item.anchor_y = Float(base, element + kWorldY);
-      SliderOf(base, slider, element, item);
-    }
+    if (any) item.anchor_y = Float(base, element + kWorldY);
     list.items.push_back(item);
   }
   if (list.focus < 0) return std::nullopt;
@@ -787,9 +770,10 @@ std::optional<input::MenuList> ReadList(const uint8_t* base, uint32_t container)
   for (uint32_t p = begin; p < end; p += 4) {
     input::MenuItem item;
     const uint32_t entry = Word(base, p);
-    if (GuestPointer(entry) &&
-        (Word(base, entry + kItemData) != 0 || Word(base, entry) == kTuneSliderVtable ||
-         Word(base, entry) == kSliderVtable || Word(base, entry) == kSpinnerVtable)) {
+    const uint32_t type = GuestPointer(entry) ? Word(base, entry) : 0;
+    item.slider = type == kTuneSliderVtable || type == kSliderVtable;
+    item.spinner = type == kSpinnerVtable;
+    if (GuestPointer(entry) && (Word(base, entry + kItemData) != 0 || item.slider || item.spinner)) {
       item.id = entry;
       const uint32_t object = Word(base, entry + kItemObject);
       const uint32_t node = GuestPointer(object) ? Word(base, object + kObjectNode) : 0;
@@ -798,10 +782,6 @@ std::optional<input::MenuList> ReadList(const uint8_t* base, uint32_t container)
       if (ShownOnScreen(base, element)) Bounds(base, element, 0, item, any);
       item.shown = any && !AllPartsHidden(base, element);
       if (item.shown) item.anchor_y = Float(base, element + kWorldY);
-      if (any && (Word(base, entry) == kTuneSliderVtable || Word(base, entry) == kSliderVtable)) {
-        SliderOf(base, entry, element, item);
-      }
-      if (any && Word(base, entry) == kSpinnerVtable) item.spinner = true;
       if (const uint32_t data = Word(base, entry + kItemData); data != 0) {
         for (size_t k = 0; k < entries.size(); ++k) {
           if (entries[k] == data) item.index = int(k);
@@ -1964,20 +1944,8 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   if (moved || click) g_wheel_led = false;
   if (notches != 0) input::MenuWheelTaps().AddNotches(notches, g_wheel_along_row);
   if (sideways_notches != 0) input::MenuWheelTaps().AddNotches(sideways_notches, true);
-  // A slider being dragged: its value follows the pointer, whole steps at a time, the moment it moves.
-  if (g_drag.active) {
-    if (!held || !pointer) {
-      StopDrag();
-    } else if (!input::MenuWheelTaps().Busy()) {
-      const auto list = ReadList(base, g_drag.container);
-      if (!list || g_drag.item >= int(list->items.size()) || !list->items[size_t(g_drag.item)].slider) {
-        StopDrag();
-      } else if (list->focus == input::EntryOf(*list, g_drag.item)) {
-        const input::MenuItem& item = list->items[size_t(g_drag.item)];
-        DragSlider(ctx, base, stack, item, input::SliderTarget(item, pointer->x));
-      }
-    }
-    if (g_drag.active) return;
+  if (g_drag.container && (!held || !pointer || click || input::MenuWheelTaps().Busy() || !input::MouseLast())) {
+    StopDrag();
   }
   // The screen is looked at on every move and click, and a few times a second anyway (a message box that
   // only has OK must be known before Esc is pressed).
@@ -2131,6 +2099,17 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       if (!same_controls) g_back_waiting = false;
     }
     if (click && !pending.Resolve(state.generation)) return;
+  }
+  if (g_drag.container) {
+    const input::MenuItem* slider = nullptr;
+    for (size_t i = 0; i < controls.size(); ++i) {
+      if (active.active[i] && controls[i].container == g_drag.container && controls[i].list) {
+        slider = input::DraggedSlider(*controls[i].list, g_drag.slot, g_drag.id, g_drag.entry);
+        break;
+      }
+    }
+    if (!slider || !DragSlider(ctx, base, stack, *slider, input::SliderTarget(*slider, pointer->x))) StopDrag();
+    return;
   }
   {
     bool viewer_list = false;
@@ -2507,15 +2486,14 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     }
     if (!there) return;
     if (input::OnSliderBar(hit, *pointer)) {
-      StopDrag();
-      g_drag.active = true, g_drag.container = controls[i].container, g_drag.item = item;
-      // At once: a quick click may be let go before the next frame.
-      DragSlider(ctx, base, stack, hit, input::SliderTarget(hit, pointer->x));
+      if (DragSlider(ctx, base, stack, hit, input::SliderTarget(hit, pointer->x)) && held) {
+        g_drag = {controls[i].container, hit.id, item, input::EntryOf(list, item)};
+      }
     } else if (hit.spinner) {
       // A full tap (some screens miss a one-frame press: ASSISTS & DIFFICULTY).
-      const bool back = input::SpinnerClick(hit, pointer->x) < 0;
+      const bool back = input::SpinnerClick(hit, *pointer) < 0;
       input::MenuWheelTaps().AddPress(back ? 0x0004 : 0x0008);
-    } else if (!hit.slider && Word(base, hit.id) != kSliderVtable) {
+    } else if (!hit.slider) {
       ChooseTap();
     }
     return;

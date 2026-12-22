@@ -42,6 +42,14 @@ struct PendingClick {
 // A window pixel to UI space; nullopt outside the picture.
 std::optional<UiPoint> ToUi(float x, float y, const ContentRect& picture);
 
+// A box in UI space (y up).
+struct UiRect {
+  float min_x = 0, min_y = 0, max_x = 0, max_y = 0;
+  bool tile = false;  // the pointer's highlight lights the whole box (a carousel's tile) instead of a line under it
+  bool Contains(UiPoint p) const { return p.x >= min_x && p.x <= max_x && p.y >= min_y && p.y <= max_y; }
+  bool operator==(const UiRect&) const = default;
+};
+
 // One item of a menu list, as the game lays it out (UI space).
 struct MenuItem {
   bool shown = false;
@@ -49,9 +57,8 @@ struct MenuItem {
   // Where the row itself sits (its root element's UI y, at the top of the row as drawn), when known: a row whose
   // drawings reach far past it (AUDIO's choices, with their hidden arrows) is placed by it instead of its bounds.
   float anchor_y = std::numeric_limits<float>::quiet_NaN();
-  // A slider row (TUNE SETUP): its bar's ends (UI x) and where its value sits on it (0..1).
   bool slider = false;
-  float bar_left = 0, bar_right = 0, fraction = 0;
+  UiRect control;  // Placed slider track or spinner left arrow.
   uint32_t id = 0;  // the game's object, for whoever acts on it (0 in tests)
   bool spinner = false;  // a value that steps through choices (a click steps to the next)
   // Which of the list's entries the item shows: a scrolling carousel recycles its items as it moves, and
@@ -62,16 +69,14 @@ struct MenuItem {
 // The entry an item shows (its index, or its place when it has none).
 inline int EntryOf(const struct MenuList& list, int item);
 
-// A click on a spinner row: -1 on its left arrow (the arrow pair sits at the row's right end), +1 on its
-// right arrow or anywhere else on the row (the next value).
-int SpinnerClick(const MenuItem& item, float x);
+void ConsiderControlImage(MenuItem& item, UiRect image);
+int SpinnerClick(const MenuItem& item, UiPoint point);
 
 // Whether a point on a slider row is on its bar (with a little slack at the ends).
 bool OnSliderBar(const MenuItem& item, UiPoint point);
 // Where on the bar (0..1) a pointer x asks the value to be.
 float SliderTarget(const MenuItem& item, float x);
-// The press that brings the value toward the target: +1 right, -1 left, 0 when within half a step.
-int SliderStep(float fraction, float target, float step);
+double SliderSteps(double value, double low, double high, double step, float target);
 
 // A list control: its items in order and the focused entry.
 struct MenuList {
@@ -86,6 +91,8 @@ inline int EntryOf(const MenuList& list, int item) {
   if (item < 0 || item >= int(list.items.size())) return -1;
   return list.items[size_t(item)].index >= 0 ? list.items[size_t(item)].index : item;
 }
+
+const MenuItem* DraggedSlider(const MenuList& list, int slot, uint32_t id, int entry);
 
 // Whether a list is one row of items side by side (the main menu's tiles, the upgrade shop's strip): the
 // wheel moves along it (up = left), as a PC's does on a sideways strip. A grid is not one.
@@ -104,13 +111,6 @@ struct Prompt {
   bool icon_hidden = false;  // the mouse in use: only the label is shown, and only it takes the click
 };
 bool PromptHit(const Prompt& prompt, UiPoint point);
-// A box in UI space (y up).
-struct UiRect {
-  float min_x = 0, min_y = 0, max_x = 0, max_y = 0;
-  bool tile = false;  // the pointer's highlight lights the whole box (a carousel's tile) instead of a line under it
-  bool Contains(UiPoint p) const { return p.x >= min_x && p.x <= max_x && p.y >= min_y && p.y <= max_y; }
-  bool operator==(const UiRect&) const = default;
-};
 UiRect ToWindowRect(UiRect box, const MenuUiProjection& projection);
 
 // The prompt's clickable box (PromptHit), which the pointer's highlight covers too.

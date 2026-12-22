@@ -305,11 +305,12 @@ TEST_CASE("A prompt's box covers its icon, the gap and its label, with a margin"
 }
 
 TEST_CASE("Dragging a slider: the pointer's place on the bar is the target, steps stop within half a step", "[menu_hit]") {
-  // FRONT tire pressure: bar from -208 to 138, value at 0.4444 (steps of 1/45).
   MenuItem front;
   front.shown = true;
   front.slider = true;
-  front.bar_left = -208, front.bar_right = 138, front.fraction = 0.4444f;
+  ConsiderControlImage(front, {-208, 169, 138, 181});
+  ConsiderControlImage(front, {-221, 190, 204, 192});
+  ConsiderControlImage(front, {-221, 160, 204, 191});
   CHECK(OnSliderBar(front, {0, 175}));
   CHECK(OnSliderBar(front, {-215, 175}));  // just past the left end
   CHECK_FALSE(OnSliderBar(front, {-300, 175}));  // the label
@@ -317,23 +318,86 @@ TEST_CASE("Dragging a slider: the pointer's place on the bar is the target, step
   CHECK(SliderTarget(front, 138) == Approx(1));
   CHECK(SliderTarget(front, 500) == Approx(1));  // dragged past the end: the end
   CHECK(SliderTarget(front, -35) == Approx(0.5));
-  const float step = 1.0f / 45;
-  CHECK(SliderStep(0.4444f, 0.5f, step) == 1);
-  CHECK(SliderStep(0.4444f, 0.30f, step) == -1);
-  CHECK(SliderStep(0.4444f, 0.4500f, step) == 0);  // within half a step: stays
+  CHECK(SliderSteps(30, 15, 55, 0.1, SliderTarget(front, -35)) == 50);
+  CHECK(SliderSteps(30, 15, 55, 0.1, SliderTarget(front, 138)) == 250);
+  CHECK(SliderSteps(4.111, 2.2, 6.1, 0.01, 0.5f) == 4);
+  CHECK(SliderSteps(-0.008726648055, -0.08726646, 0.08726646, 0.001745329238, 0.5f) == 6);
+  CHECK(SliderSteps(0.52, 0.07, 0.95, 0.1, 0) == -5);
+  CHECK(SliderSteps(0.52, 0.07, 0.95, 0.1, 1) == 5);
+  CHECK(SliderSteps(30, 15, 55, 0.1, 0.375f) == 0);
+  const auto wide = MenuProjection({0, 0, 1680, 720}, 21.f / 16);
+  CHECK(SliderTarget(front, ToUi(632, 185, wide)->x) == 0);
+  CHECK(SliderTarget(front, ToUi(978, 185, wide)->x) == 1);
   MenuItem row;  // not a slider
   CHECK_FALSE(OnSliderBar(row, {0, 0}));
 }
 
-TEST_CASE("A spinner's left arrow steps back, its right arrow or the row steps on", "[menu_hit]") {
-  MenuItem music;  // IN RACE MUSIC (measured): the row ends at 374, its arrows at 310 and 324
-  music.shown = true, music.spinner = true;
-  music.min_x = -523, music.max_x = 374;
-  CHECK(SpinnerClick(music, 310) == -1);
-  CHECK(SpinnerClick(music, 305) == -1);
-  CHECK(SpinnerClick(music, 324) == 1);
-  CHECK(SpinnerClick(music, -100) == 1);  // the value itself
-  CHECK(SpinnerClick(music, -400) == 1);  // the label
+TEST_CASE("A drag belongs to the same shown slider and focused entry", "[menu_hit]") {
+  MenuList list;
+  auto& row = list.items.emplace_back();
+  row.slider = row.shown = true;
+  row.id = 12;
+  row.control = {-208, 169, 138, 181};
+  row.index = list.focus = 3;
+  CHECK(DraggedSlider(list, 0, 12, 3) == &row);
+  CHECK_FALSE(DraggedSlider(list, 0, 11, 3));
+  CHECK_FALSE(DraggedSlider(list, 1, 12, 3));
+  row.shown = false;
+  CHECK_FALSE(DraggedSlider(list, 0, 12, 3));
+  row.shown = true;
+  row.control = {};
+  CHECK_FALSE(DraggedSlider(list, 0, 12, 3));
+  row.control = {-208, 169, 138, 181};
+  list.focus = 2;
+  CHECK_FALSE(DraggedSlider(list, 0, 12, 3));
+  row.index = 2;
+  CHECK_FALSE(DraggedSlider(list, 0, 12, 3));
+}
+
+TEST_CASE("AUDIO uses the placed arrows and track even when text extends beyond them", "[menu_hit]") {
+  MenuItem music;
+  music.shown = music.spinner = true;
+  music.min_x = -100, music.max_x = 355;
+  ConsiderControlImage(music, {319, 31, 330, 50});
+  ConsiderControlImage(music, {304, 31, 315, 50});
+  ConsiderControlImage(music, {-85, 55, 340, 57});
+  for (float x : {304.f, 309.5f, 314.f}) CHECK(SpinnerClick(music, {x, 40}) == -1);
+  for (float x : {-100.f, 290.f, 303.f, 315.f, 319.f, 324.5f, 330.f}) CHECK(SpinnerClick(music, {x, 40}) == 1);
+  CHECK(SpinnerClick(music, {310, 51}) == 1);
+  CHECK(SpinnerClick(music, {310, 31}) == 1);
+  CHECK(SpinnerClick(music, {310, 50}) == -1);
+  for (const auto& projection : {
+           MenuProjection({0, 0, 1280, 720}, 1),
+           MenuProjection({0, 0, 1280, 800}, 0.9f),
+           MenuProjection({0, 0, 1680, 720}, 21.f / 16),
+           MenuProjection({0, 0, 1920, 540}, 2),
+           MenuProjection({0, 86, 1280, 548}, 21.f / 16),
+       }) {
+    const auto box = ToWindowRect(music.control, projection);
+    const float y = (box.min_y + box.max_y) / 2;
+    const auto click = [&](float x) { return SpinnerClick(music, ToUi(x, y, projection).value()); };
+    CHECK(click(box.min_x - 1) == 1);
+    CHECK(click(box.min_x) == -1);
+    CHECK(click(box.max_x - 1) == -1);
+    CHECK(click(box.max_x) == 1);
+  }
+  MenuItem volume;
+  volume.slider = true;
+  ConsiderControlImage(volume, {-85, 190, 340, 192});
+  ConsiderControlImage(volume, {-72, 169, 274, 181});
+  ConsiderControlImage(volume, {-71, 170, 276, 180});
+  CHECK(SliderTarget(volume, -72) == Approx(0));
+  CHECK(SliderTarget(volume, 101) == Approx(0.5));
+  CHECK(SliderTarget(volume, 274) == Approx(1));
+}
+
+TEST_CASE("Photo Effects keeps its scaled track at partial fill", "[menu_hit]") {
+  MenuItem exposure;
+  exposure.slider = true;
+  ConsiderControlImage(exposure, {-550, -7, -464.05f, 2});
+  ConsiderControlImage(exposure, {-550, -7, -378.1f, 2});
+  CHECK(SliderTarget(exposure, -464.05f) == Approx(0.5));
+  CHECK(SliderSteps(0.5, 0, 1, 0.0125, SliderTarget(exposure, -378.1f)) == 40);
 }
 
 namespace {

@@ -241,31 +241,56 @@ int TabClick(const MenuList& list, UiPoint point) {
   return 0;
 }
 
-int SpinnerClick(const MenuItem& item, float x) {
-  // The arrows are icons, whose bounds are the game's 100-wide icon box: measured on AUDIO, the left arrow's
-  // centre is 64 in from the row's right end, the right arrow's 50. The left arrow's half takes -1.
-  constexpr float kLeftCentre = 64, kRightCentre = 50;
-  const float split = item.max_x - (kLeftCentre + kRightCentre) / 2;
-  if (x >= item.max_x - kLeftCentre - 10 && x < split) return -1;
-  return 1;
+// Exact window pixel edges can land a few float ULPs to either side in UI space.
+constexpr float kEdgeTolerance = 0.001f;
+
+void ConsiderControlImage(MenuItem& item, UiRect image) {
+  const float width = image.max_x - image.min_x, height = image.max_y - image.min_y;
+  auto& box = item.control;
+  if (item.spinner) {
+    // The arrows are the two tall icons. A text anchor can extend past both.
+    if (width > 0 && width < height && height <= 24 && (box.max_x <= box.min_x || image.min_x < box.min_x)) {
+      box = image;
+    }
+  } else if (item.slider && width >= 100 && height >= 6 && height <= 24) {
+    // The 2-high highlight lines span the whole row. A full fill can be wider than its 12-high frame.
+    const float best = box.max_y - box.min_y;
+    if (height > best || (height == best && width > box.max_x - box.min_x)) box = image;
+  }
+}
+
+int SpinnerClick(const MenuItem& item, UiPoint point) {
+  const auto& arrow = item.control;
+  point.x += kEdgeTolerance;
+  point.y -= kEdgeTolerance;
+  return point.x >= arrow.min_x && point.x < arrow.max_x && point.y > arrow.min_y && point.y <= arrow.max_y ? -1 : 1;
 }
 
 bool OnSliderBar(const MenuItem& item, UiPoint point) {
   constexpr float kSlack = 12;
-  return item.slider && item.bar_right > item.bar_left && point.x >= item.bar_left - kSlack &&
-         point.x <= item.bar_right + kSlack;
+  return item.slider && item.control.max_x > item.control.min_x && point.x >= item.control.min_x - kSlack &&
+         point.x <= item.control.max_x + kSlack;
 }
 
 float SliderTarget(const MenuItem& item, float x) {
-  if (item.bar_right <= item.bar_left) return item.fraction;
-  return std::clamp((x - item.bar_left) / (item.bar_right - item.bar_left), 0.0f, 1.0f);
+  const auto& track = item.control;
+  if (x <= track.min_x + kEdgeTolerance) return 0;
+  if (x >= track.max_x - kEdgeTolerance) return 1;
+  return (x - track.min_x) / (track.max_x - track.min_x);
 }
 
-int SliderStep(float fraction, float target, float step) {
-  const float half = std::max(step, 0.001f) / 2;
-  if (target > fraction + half) return 1;
-  if (target < fraction - half) return -1;
-  return 0;
+double SliderSteps(double value, double low, double high, double step, float target) {
+  // The guest adds our count to floor(float(value / step)), then clamps the result to the range.
+  const double start = std::floor(float(value / step));
+  if (target <= 0) return value == low ? 0 : std::floor(low / step) - start;
+  if (target >= 1) return value == high ? 0 : std::ceil(high / step) - start;
+  return std::round((low + double(target) * (high - low)) / step) - start;
+}
+
+const MenuItem* DraggedSlider(const MenuList& list, int slot, uint32_t id, int entry) {
+  if (entry < 0 || list.focus != entry || EntryOf(list, slot) != entry) return nullptr;
+  const auto& item = list.items[size_t(slot)];
+  return item.shown && item.slider && item.id == id && item.control.max_x > item.control.min_x ? &item : nullptr;
 }
 
 Active ChooseActive(const std::vector<Candidate>& candidates) {
