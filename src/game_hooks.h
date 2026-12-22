@@ -5,15 +5,24 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace fm4_static_recomp {
+namespace hostui {
+class NativeSession;
+}
 
-// Runs on a guest thread when the player picks GRAPHICS in My Profile ->
-// Options.
-void SetGraphicsPageOpener(std::function<void()> opener);
+float NativeOptionsAspectScale();
+bool NativeOptionsOpen();
+bool NativeOptionsKeyboard();
+bool RequestNativeOptions();
+
+// Schedules the shared PC options page on the UI thread.
+using GraphicsPageOpener = std::function<void(std::shared_ptr<hostui::NativeSession>)>;
+void SetGraphicsPageOpener(GraphicsPageOpener opener);
 
 // Runs on the game's main loop thread once a tick, after the race flag and the
 // input context are current.

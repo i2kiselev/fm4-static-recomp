@@ -23,6 +23,7 @@
 #include <rex/ui/window.h>
 #include <rex/ui/windowed_app_context.h>
 
+#include "game_hooks.h"
 #include "input/controls.h"
 #include "input/keycap.h"
 #include "ui/hostui/ui_archive.h"
@@ -180,6 +181,7 @@ HostUi::HostUi(rex::ReXApp& app, rex::ui::Presenter& presenter, rex::ui::Immedia
 
 HostUi::~HostUi() {
   alive_.reset();
+  if (native_) native_->Close();
   screen_.reset();
   FinishClose();
 }
@@ -261,7 +263,7 @@ void HostUi::SetMenuKeys(MenuKeys keys) {
   RequestPaint();
 }
 
-bool HostUi::Open(std::vector<MenuTab> tabs, size_t tab) {
+bool HostUi::Open(std::vector<MenuTab> tabs, size_t tab, std::shared_ptr<NativeSession> native) {
   if (tab >= tabs.size() || !LoadAssets()) {
     return false;
   }
@@ -269,6 +271,7 @@ bool HostUi::Open(std::vector<MenuTab> tabs, size_t tab) {
   if (!screen) {
     return false;
   }
+  native_ = std::move(native);
   tabs_ = std::move(tabs);
   tab_ = tab;
   screen_ = std::move(screen);
@@ -281,12 +284,23 @@ bool HostUi::Open(std::vector<MenuTab> tabs, size_t tab) {
   draining_ = false;
   if (!registered_) {
     registered_ = true;
-    SetGuestUiActive(true);
+    if (native_) {
+      app_.AcquireGuestInputCapture();
+    } else {
+      SetGuestUiActive(true);
+    }
     presenter_.AddUIDrawerFromUIThread(this, kZOrder);
     window_.AddInputListener(this, kZOrder);
   }
   RequestPaint();
   return true;
+}
+
+void HostUi::CloseDetachedNativeMenu() {
+  if (native_ && !native_->alive() && !draining_) {
+    Close();
+    if (!applying_) FinishClose();
+  }
 }
 
 void HostUi::Close() {
@@ -300,13 +314,16 @@ void HostUi::Close() {
     screen_->Update(true);
   }
   screen_.reset();
+  native_drag_ = false;
   row_rects_.clear();
   pointer_first_.reset();
   tab_rects_.clear();
   if (!registered_) {
     return;
   }
-  // Stay registered, drawing nothing, until the input is released.
+  // Let FM4 leave immediately. Keep input captured independently so a held
+  // Back cannot also dismiss My Profile.
+  if (native_) native_->Close();
   draining_ = true;
   drain_started_ = std::chrono::steady_clock::now();
   RequestPaint();
@@ -320,7 +337,14 @@ void HostUi::FinishClose() {
   }
   registered_ = false;
   window_.RemoveInputListener(this);
-  SetGuestUiActive(false);
+  if (native_) {
+    native_drag_ = false;
+    captured_key_ = -1;
+    app_.ReleaseGuestInputCapture();
+    native_ = {};
+  } else {
+    SetGuestUiActive(false);
+  }
   presenter_.RemoveUIDrawerFromUIThread(this);
   REXLOG_INFO("Host UI: closed");
   RequestPaint();
@@ -391,6 +415,7 @@ std::optional<bool> HostUi::SwitchTab(size_t tab) {
   screen_->Update(true);
   screen_ = std::move(screen);
   tab_ = tab;
+  native_drag_ = false;
   row_rects_.clear();
   pointer_first_.reset();
   REXLOG_INFO("Host UI: tab {}", screen_->title());
@@ -436,7 +461,7 @@ void HostUi::PlaySlideSound(int direction, bool changed) {
 }
 
 void HostUi::Apply(NavCommand command) {
-  if (!is_open()) {
+  if (!is_open() || (native_ && !native_->alive())) {
     return;
   }
   pointer_first_.reset();
@@ -508,8 +533,8 @@ void HostUi::PollPad() {
   // Polling runs inside Draw, where a setting that resizes the window or
   // recreates the swap chain must not apply; run the commands after it.
   window_.app_context().CallInUIThreadDeferred(
-      [alive = std::weak_ptr<bool>(alive_), this, commands = std::move(commands), slide_steps] {
-        if (alive.expired()) {
+      [alive = std::weak_ptr<bool>(alive_), this, session = native_, commands = std::move(commands), slide_steps] {
+        if (alive.expired() || session != native_ || (session && !session->alive())) {
           return;
         }
         if (slide_steps && is_open()) {
@@ -562,6 +587,7 @@ HostUi::Canvas HostUi::ComputeCanvas(rex::ui::UIDrawContext& context) const {
   canvas.y = y + (height - kTitleHeight * canvas.scale) * 0.5f;
   if (canvas.scale > 0.0f) {
     canvas.wing = (canvas.x - x) / canvas.scale;
+    canvas.bottom = (canvas.y - y) / canvas.scale;
   }
   return canvas;
 }
@@ -837,17 +863,24 @@ void HostUi::Flush() {
 }
 
 void HostUi::Draw(rex::ui::UIDrawContext& context) {
+  // This paint has already acquired its guest image. The scene can be
+  // destroyed while waiting for the next refresh.
+  const auto closing = draining_ && native_ ? native_->ClosingDetails() : std::nullopt;
   PacePaint();
+  CloseDetachedNativeMenu();
   if (draining_) {
     // A second is plenty for a press to end; never hold the guest longer.
     constexpr auto kMaximumDrain = std::chrono::seconds(1);
     const auto since_close = std::chrono::steady_clock::now() - drain_started_;
     const float close_ms = std::chrono::duration<float, std::milli>(since_close).count();
-    if (close_ms >= kCloseFadeMs && (InputReleased() || since_close > kMaximumDrain)) {
+    const bool finished = native_ ? !closing && !native_->alive() : close_ms >= kCloseFadeMs;
+    if (since_close > kMaximumDrain || (finished && InputReleased())) {
       FinishClose();
       return;
     }
-    if (close_ms < kCloseFadeMs && PrepareCanvas(context)) {
+    if (closing) {
+      DrawNativeDetails(context, *closing);
+    } else if (!native_ && close_ms < kCloseFadeMs && PrepareCanvas(context)) {
       drawer_.Begin(context, float(context.render_target_width()),
                     float(context.render_target_height()));
       fade_ = 1.0f - close_ms / kCloseFadeMs;
@@ -864,12 +897,17 @@ void HostUi::Draw(rex::ui::UIDrawContext& context) {
   }
   PollPad();
   // As the pad's commands: a setting the update applies must not apply inside Draw.
-  window_.app_context().CallInUIThreadDeferred([alive = std::weak_ptr<bool>(alive_), this] {
-    if (!alive.expired() && is_open()) {
+  window_.app_context().CallInUIThreadDeferred([alive = std::weak_ptr<bool>(alive_), this, session = native_] {
+    if (!alive.expired() && is_open() && session == native_ && (!session || session->alive())) {
       screen_->Update(false);
     }
   });
-  DrawMenu(context);
+  if (native_) {
+    UpdateNativeLayout(context);
+    RequestPaint();
+  } else {
+    DrawMenu(context);
+  }
 }
 
 bool HostUi::PrepareCanvas(rex::ui::UIDrawContext& context) {
@@ -877,6 +915,11 @@ bool HostUi::PrepareCanvas(rex::ui::UIDrawContext& context) {
   if (canvas_.scale <= 0.0f) {
     return false;
   }
+  UpdateAtlasScale();
+  return true;
+}
+
+void HostUi::UpdateAtlasScale() {
   if (canvas_.scale != atlas_scale_) {
     // New output size: rasterize the fonts again at the new pixel sizes.
     batches_.clear();
@@ -884,7 +927,6 @@ bool HostUi::PrepareCanvas(rex::ui::UIDrawContext& context) {
     atlases_.clear();
     atlas_scale_ = canvas_.scale;
   }
-  return true;
 }
 
 void HostUi::DrawBackdrop() {
@@ -963,7 +1005,7 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
     DrawText(Face::kMedium, kTextSize, headers[i], kValueLeft + float(i - 1) * kSlotPitch,
              kHeaderBaseline + list_shift, kHeader);
   }
-  DrawTabs();
+  DrawTabs(tab_, keyboard_prompts_);
 
   const size_t first =
       FirstVisibleRow(rows.size(), list_begin, visible_rows, screen.focus(), pointer_first_);
@@ -1136,25 +1178,27 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
   RequestPaint();
 }
 
-void HostUi::DrawTabs() {
+void HostUi::DrawTabs(size_t selected, bool keyboard) {
   tab_rects_.assign(tabs_.size(), RowRect{0, 0, -1, -1});
   if (tabs_.size() < 2) {
     return;
   }
-  ImmediateTexture* const previous = keyboard_prompts_ ? key_previous_tab_.get() : tab_lb_.get();
-  ImmediateTexture* const next = keyboard_prompts_ ? key_next_tab_.get() : tab_rb_.get();
-  const float icon_width = keyboard_prompts_ ? kHelpIconSize : kTabIconWidth;
-  const float icon_height = keyboard_prompts_ ? kHelpIconSize : kTabIconHeight;
+  ImmediateTexture* const previous = keyboard ? key_previous_tab_.get() : tab_lb_.get();
+  ImmediateTexture* const next = keyboard ? key_next_tab_.get() : tab_rb_.get();
+  const float icon_width = keyboard ? kHelpIconSize : kTabIconWidth;
+  const float icon_height = keyboard ? kHelpIconSize : kTabIconHeight;
   const float icon_top = kTabBaseline - 6.0f - icon_height * 0.5f;
+  const float slot = native_ ? kTabIconWidth : icon_width;
+  const float inset = (slot - icon_width) * 0.5f;
   float x = kContentLeft - canvas_.wing;
   if (previous) {
-    DrawRect(x, icon_top, icon_width, icon_height, kWhite, previous);
+    DrawRect(x + inset, icon_top, icon_width, icon_height, kWhite, previous);
   }
-  x += icon_width + 16.0f;
+  x += slot + 16.0f;
   for (size_t i = 0; i < tabs_.size(); ++i) {
-    const bool shown = i == tab_;
+    const bool shown = i == selected;
     const float width = DrawText(Face::kCondensed, kTabSize, tabs_[i].title, x, kTabBaseline,
-                                 shown ? kWhite : kValue);
+                                 shown ? kWhite : native_ ? kLabel : kValue);
     if (shown) {
       DrawRect(x, kTabBaseline + 6.0f, width, 2.0f, kRed);
     }
@@ -1165,7 +1209,7 @@ void HostUi::DrawTabs() {
     x += width + kTabGap;
   }
   if (next) {
-    DrawRect(x - kTabGap + 16.0f, icon_top, icon_width, icon_height, kWhite, next);
+    DrawRect(x - kTabGap + 16.0f + inset, icon_top, icon_width, icon_height, kWhite, next);
   }
 }
 
@@ -1210,6 +1254,84 @@ void HostUi::DrawSliderSection(const MenuRow& row, bool focused) {
   if (row.unapplied && row.unapplied()) {
     DrawRect(kSliderNumberLeft + 5.0f, top + (kBarHeight - kUnappliedMark) * 0.5f, kUnappliedMark,
              kUnappliedMark, kRed);
+  }
+}
+
+void HostUi::UpdateNativeLayout(rex::ui::UIDrawContext& context) {
+  const auto output = presenter_.GetPaintedGuestOutputRectFromUIThread();
+  if (!output || !output->width || !output->height) return;
+  // STRETCH TO FILL can scale the axes differently. The guest centers its 16:9
+  // content inside the chosen aspect before the presenter paints that image.
+  const float aspect = NativeOptionsAspectScale();
+  canvas_.scale = float(output->width) / (kTitleWidth * std::max(aspect, 1.0f));
+  native_scale_y_ = float(output->height) * std::min(aspect, 1.0f) / kTitleHeight;
+  canvas_.x = output->x + (output->width - kTitleWidth * canvas_.scale) * 0.5f;
+  canvas_.y = output->y + (output->height - kTitleHeight * native_scale_y_) * 0.5f;
+  canvas_.bottom = (canvas_.y - output->y) / native_scale_y_;
+  const auto rect = [&](float x, float y, float end, float bottom) {
+    return RowRect{canvas_.x + x * canvas_.scale, canvas_.y + y * native_scale_y_,
+                   canvas_.x + end * canvas_.scale, canvas_.y + bottom * native_scale_y_};
+  };
+  const auto width = [&](std::string_view text) {
+    const auto& font = fonts_[size_t(Face::kCondensed)];
+    float pixels = 0;
+    for (auto c : DecodeUtf8(text)) {
+      if (auto glyph = font->Find(c)) pixels += glyph->advance * 16.0f;
+    }
+    return pixels;
+  };
+  native_layout_ = LayoutNativeMenu(*screen_, pointer_first_, keyboard_prompts_, width);
+  shown_first_ = native_layout_.first;
+  const auto& rows = screen_->rows();
+  row_rects_.assign(rows.size(), {});
+  for (size_t n = 0; n < native_layout_.view.rows.size() && n + shown_first_ < rows.size(); ++n) {
+    const float top = kRowsTop + kRowPitch * float(n);
+    row_rects_[shown_first_ + n] = rect(kContentLeft, top, kRowsRight, top + kRowPitch);
+  }
+  native_layout_.view.details.tab = tab_;
+  if (auto shown = native_->Publish(native_layout_.view)) DrawNativeDetails(context, *shown);
+}
+
+void HostUi::DrawNativeDetails(rex::ui::UIDrawContext& context, const NativeMenu::Details& details) {
+  drawer_.Begin(context, float(context.render_target_width()), float(context.render_target_height()));
+  const Canvas guest = canvas_;
+  // Keep the tab icons and type proportional on stretched output, but align
+  // the strip and group lines to the independently scaled guest rows.
+  canvas_.scale = std::min(guest.scale, native_scale_y_);
+  canvas_.x += kContentLeft * (guest.scale - canvas_.scale);
+  canvas_.y += kTabBaseline * (native_scale_y_ - canvas_.scale);
+  canvas_.wing = 0;
+  UpdateAtlasScale();
+  DrawTabs(details.tab, details.keyboard);
+  canvas_ = Canvas{guest.x, guest.y, 1.0f};
+  for (auto index : details.dividers) {
+    const float top = kRowsTop + kRowPitch * float(index);
+    const bool touches_selection = details.focus == index || details.focus + 1 == index;
+    const float right = touches_selection ? kColumnX : kRowsRight;
+    DrawRect(kContentLeft * guest.scale, std::round((top - 1.0f) * native_scale_y_),
+             (right - kContentLeft) * guest.scale, std::max(1.0f, native_scale_y_), kLine);
+  }
+  canvas_ = guest;
+  Flush();
+  drawer_.End();
+}
+
+void HostUi::MoveNativeSlider(float x) {
+  const float local = (x - canvas_.x) / canvas_.scale;
+  const auto& slider = screen_->rows()[screen_->focus()].slider;
+  if (!slider) return;
+  const int old = slider->get();
+  const float span = native_layout_.bar_end - native_layout_.bar_start;
+  if (screen_->SlideTo((local - native_layout_.bar_start) / span) != MenuScreen::Result::kNone) {
+    PlaySlideSound(slider->get() - old, true);
+    RequestPaint();
+  }
+}
+
+void HostUi::OnMouseUp(rex::ui::MouseEvent& e) {
+  if (native_drag_) {
+    native_drag_ = false;
+    e.set_handled(true);
   }
 }
 
@@ -1272,6 +1394,10 @@ void HostUi::OnMouseMove(rex::ui::MouseEvent& e) {
   if (screen_->capturing()) {
     return;
   }
+  if (native_drag_) {
+    MoveNativeSlider(float(e.x()));
+    return;
+  }
   for (size_t i = 0; i < row_rects_.size(); ++i) {
     const RowRect& rect = row_rects_[i];
     if (float(e.x()) >= rect.x0 && float(e.x()) < rect.x1 && float(e.y()) >= rect.y0 &&
@@ -1309,13 +1435,31 @@ void HostUi::OnMouseDown(rex::ui::MouseEvent& e) {
       return;
     }
   }
+  if (native_) {
+    const float x = (float(e.x()) - canvas_.x) / canvas_.scale;
+    const float y = (float(e.y()) - canvas_.y) / native_scale_y_;
+    const float top = kHelpLineY + canvas_.bottom;
+    if (y >= top && y < top + 36) {
+      if (auto command = native_layout_.FooterButton(x)) Apply(*command);
+      return;
+    }
+    for (size_t i = 0; i < row_rects_.size(); ++i) {
+      if (inside(row_rects_[i]) && screen_->SetFocus(i)) pointer_first_ = shown_first_;
+    }
+  }
   const size_t focus = screen_->focus();
   if (focus >= row_rects_.size() || !inside(row_rects_[focus])) {
     return;
   }
   // Clicking a key slot picks it; clicking the label picks the focused one.
   if (const MenuRow& row = screen_->rows()[focus]; row.slots) {
-    const float column = (float(e.x()) - canvas_.x) / canvas_.scale - kValueLeft;
+    const float x = (float(e.x()) - canvas_.x) / canvas_.scale;
+    if (native_ && x >= kRowsRight - kArrowBoxWidth) {
+      Apply(x < kRowsRight - kArrowBoxWidth * 0.5f ? NavCommand::kLeft : NavCommand::kRight);
+      return;
+    }
+    // Padding between native slots is rounded to a whole number of space glyphs.
+    const float column = x - kValueLeft + (native_ ? 5.0f : 0.0f);
     if (column >= 0.0f) {
       screen_->SetSlot(std::min(size_t(column / kSlotPitch),
                                 std::max<size_t>(row.slots().size(), 1) - 1));
@@ -1325,6 +1469,16 @@ void HostUi::OnMouseDown(rex::ui::MouseEvent& e) {
   }
   // Clicking a slider's bar sets the value under the pointer.
   if (screen_->rows()[focus].slider) {
+    if (native_) {
+      const float x = (float(e.x()) - canvas_.x) / canvas_.scale;
+      if (x >= native_layout_.bar_start - 5 && x <= native_layout_.bar_end + 5) {
+        native_drag_ = true;
+        MoveNativeSlider(float(e.x()));
+      } else if (x >= kRowsRight - kArrowBoxWidth) {
+        Apply(x < kRowsRight - kArrowBoxWidth * 0.5f ? NavCommand::kLeft : NavCommand::kRight);
+      }
+      return;
+    }
     const float bar_x0 = canvas_.x + (kSliderBarLeft + 2.0f) * canvas_.scale;
     const float bar_x1 = canvas_.x + (kSliderBarRight - 2.0f) * canvas_.scale;
     const float slack = 6.0f * canvas_.scale;

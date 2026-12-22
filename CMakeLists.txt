@@ -69,6 +69,7 @@ set(FM4_HOST_SOURCES
     src/ui/graphics_page.cpp
     src/ui/hostui/glyph_atlas.cpp
     src/ui/hostui/host_ui.cpp
+    src/ui/hostui/native_menu.cpp
     src/ui/hostui/menu.cpp
     src/ui/hostui/ui_archive.cpp
     src/ui/hostui/ui_fonts.cpp
@@ -132,6 +133,7 @@ if(FM4_BUILD_TESTS)
         tests/tool_mode_test.cpp
         tests/wheel_settings_test.cpp
         tests/wheel_page_test.cpp
+        tests/native_menu_test.cpp
         tests/menu_test.cpp
         tests/dev_tools_page_test.cpp
         tests/quick_restart_test.cpp
@@ -163,6 +165,7 @@ if(FM4_BUILD_TESTS)
         src/ui/hostui/ui_archive.cpp
         src/ui/hostui/ui_fonts.cpp
         src/ui/hostui/vector_font.cpp
+        src/ui/hostui/native_menu.cpp
         src/ui/hostui/menu.cpp
         src/ui/controls_page.cpp
         src/ui/gameplay_page.cpp

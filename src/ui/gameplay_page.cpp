@@ -438,10 +438,12 @@ std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   });
   screen->set_status([draft] {
     if (draft->save_failed) {
-      return hostui::MenuStatus{.text = "COULD NOT SAVE GAMEPLAY.TOML", .warning = true};
+      return hostui::MenuStatus{.text = "COULD NOT SAVE GAMEPLAY.TOML", .warning = true,
+                              .confirm_discard = draft->leave_warned};
     }
     if (!draft->pending.empty()) {
-      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned};
+      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned,
+                              .confirm_discard = draft->leave_warned};
     }
     if (draft->applied) {
       return hostui::MenuStatus{.text = "SETTINGS SAVED AND APPLIED."};

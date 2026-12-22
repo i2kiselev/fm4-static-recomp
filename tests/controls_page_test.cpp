@@ -289,6 +289,7 @@ TEST_CASE("Leaving the keys with unsaved changes warns once", "[controls_page]")
   page.Bind("THROTTLE (RT)", 0, "Up");
   CHECK(!page.screen->MayLeave());
   CHECK(page.screen->status().warning);
+  CHECK(page.screen->status().confirm_discard);
   CHECK(page.screen->MayLeave());
 }
 
@@ -307,10 +308,23 @@ TEST_CASE("A failed save keeps the keys drafted and the file's values as they we
   }
   CHECK(page.applied == 0);
   CHECK(page.screen->status().text == "COULD NOT SAVE CONTROLS.TOML");
+  CHECK_FALSE(page.screen->status().confirm_discard);
+  CHECK_FALSE(page.screen->MayLeave());
+  CHECK(page.screen->status().confirm_discard);
+  CHECK(page.screen->status().text == "COULD NOT SAVE CONTROLS.TOML");
   CHECK(page.Row("THROTTLE (RT)").unapplied());
   CHECK(page.config.Get("driving_right_trigger") == "Up");
   CHECK(!page.config.dirty());
-  page.Bind("THROTTLE (RT)", 0, "Up");
+  SECTION("revert") {
+    page.Bind("THROTTLE (RT)", 0, "Up");
+  }
+  SECTION("retry") {
+    page.screen->Handle(NavCommand::kApply);
+    CHECK(page.applied == 1);
+    CHECK(page.screen->status().text == "KEYS SAVED AND APPLIED.");
+    CHECK_FALSE(page.screen->status().warning);
+    CHECK_FALSE(page.screen->status().confirm_discard);
+  }
   CHECK(!page.Row("THROTTLE (RT)").unapplied());
 }
 
@@ -320,6 +334,9 @@ TEST_CASE("Keys saved but not taken in say they apply at the next start", "[cont
   page.Bind("THROTTLE (RT)", 0, "Up");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.screen->status().text == "KEYS SAVED; THEY APPLY AT THE NEXT START.");
+  CHECK(page.screen->status().warning);
+  CHECK_FALSE(page.screen->status().confirm_discard);
+  CHECK(page.screen->MayLeave());
 }
 
 TEST_CASE("Values written another way compare as the page writes them", "[controls_page]") {

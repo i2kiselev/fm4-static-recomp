@@ -1056,7 +1056,8 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
       return hostui::MenuStatus{.text = "APPLYING SETTINGS", .busy = true};
     }
     if (!draft->values.empty()) {
-      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned};
+      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned,
+                              .confirm_discard = draft->leave_warned};
     }
     if (draft->applied) {
       return hostui::MenuStatus{.text = "SETTINGS APPLIED. YOU CAN CONTINUE."};

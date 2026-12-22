@@ -2,16 +2,20 @@
 
 [← Back to the README](../README.md)
 
-**Play Career → My Profile → Options → PC OPTIONS**, or **F6** or **BACK + START** held
-together on a controller anywhere, opens the PC OPTIONS page in the game's own style, on its
-**GRAPHICS** tab, which this guide describes. Each row explains itself; a changed row is marked red until **SAVE &
-APPLY** (**Y** on a controller, the menu's Y key on the keyboard, **Y** by default) saves the
-changes to `config\graphics.toml` in the state folder and applies them one after another. The
-page then says the settings are applied; a row's change takes effect at once or from the next
-race or screen, as the row says. Leaving with unapplied changes asks once more; leaving again
-discards them. A
-[launch option](launch-options.md) for one of these settings sets its starting value for that
-session only.
+In **Play Career → My Profile → Options**, choose **PC OPTIONS** to open the game's own
+settings screen. **F6** or holding **BACK + START** on a controller also opens it in My
+Profile. Elsewhere those shortcuts bring up the same settings over the game.
+
+Both open on **GRAPHICS**. Click a tab or use **LB** and **RB** (**Q** and **E** by
+default). For **FRAME RATE**, click the range or use **LEFT** and **RIGHT** for one frame
+per second at a time. In the native menu you can also drag along the range.
+
+Each row explains what the setting does and when changes take effect. An asterisk beside
+a setting or a red mark in the overlay means you have a change to save. Choose **SAVE &
+APPLY** in the footer (**Y** by default) to save to `config\graphics.toml` in the state folder.
+Wait for the confirmation while the game applies the changes. Leaving twice discards
+unsaved changes. A [launch option](launch-options.md) overrides a setting's starting
+value for that session only.
 
 ## Presets
 

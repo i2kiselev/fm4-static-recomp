@@ -394,9 +394,11 @@ class Fm4App final : public rex::ReXApp {
         });
       }
     });
-    fm4_static_recomp::SetGraphicsPageOpener([this] {
+    fm4_static_recomp::SetGraphicsPageOpener([this](auto session) {
       if (rex::ui::Window* const window = this->window()) {
-        window->app_context().CallInUIThreadDeferred([this] { OpenGraphicsPage(); });
+        window->app_context().CallInUIThreadDeferred([this, session] { OpenGraphicsPage(session); });
+      } else if (session) {
+        session->Close();
       }
     });
     InstallKeyboard();
@@ -435,7 +437,7 @@ class Fm4App final : public rex::ReXApp {
       if (host_ui_ && host_ui_->is_open()) {
         host_ui_->Leave();
       } else {
-        OpenGraphicsPage();
+        if (!fm4_static_recomp::RequestNativeOptions()) OpenGraphicsPage();
       }
     });
   }
@@ -507,7 +509,9 @@ class Fm4App final : public rex::ReXApp {
       rex::input::mnk::SetMouseLookActive(context == input::InputContext::kDriving);
       // The keyboard is a synthetic device; a pad that has not moved never takes over.
       const auto device = input_system ? input_system->ActiveDevice(0) : std::nullopt;
-      const bool keyboard = device && device->synthetic;
+      const bool keyboard = fm4_static_recomp::NativeOptionsOpen()
+                                ? fm4_static_recomp::NativeOptionsKeyboard()
+                                : device && device->synthetic;
       keyboard_prompts_.store(keyboard, std::memory_order_relaxed);
       fm4_static_recomp::main_menu::SetPadPrompts(!keyboard);
       const std::lock_guard lock(controls_mutex_);
@@ -816,8 +820,12 @@ class Fm4App final : public rex::ReXApp {
     return true;
   }
 
-  void OpenGraphicsPage() {
-    if (host_ui_ && host_ui_->is_open()) {
+  void OpenGraphicsPage(std::shared_ptr<fm4_static_recomp::hostui::NativeSession> session = {}) {
+    if (host_ui_) host_ui_->CloseDetachedNativeMenu();
+    if (session && (!session->alive() || session->closing())) return;
+    if (!session && fm4_static_recomp::NativeOptionsOpen()) return;
+    if (host_ui_ && (host_ui_->is_open() || host_ui_->is_closing())) {
+      if (session) session->Close();
       return;
     }
     rex::ui::Presenter* const presenter =
@@ -825,6 +833,7 @@ class Fm4App final : public rex::ReXApp {
                                                   : nullptr;
     if (!presenter || !immediate_drawer() || !window() || !graphics_config_) {
       REXLOG_WARN("Graphics page: presentation is not ready");
+      if (session) session->Close();
       return;
     }
     if (!host_ui_) {
@@ -908,7 +917,7 @@ class Fm4App final : public rex::ReXApp {
                         return ui::CreateDevToolsPage(std::move(dev));
                       }});
     }
-    host_ui_->Open(std::move(tabs), 0);
+    if (!host_ui_->Open(std::move(tabs), 0, session) && session) session->Close();
   }
 
   std::unique_ptr<fm4_static_recomp::config::HostConfig> graphics_config_;

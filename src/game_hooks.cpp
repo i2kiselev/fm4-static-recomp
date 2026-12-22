@@ -15,6 +15,7 @@
 #include <cstring>
 #include <functional>
 #include <initializer_list>
+#include <memory>
 #include <mutex>
 #include <numbers>
 #include <optional>
@@ -42,6 +43,8 @@
 #include <rex/thread.h>
 #include <rex/ui/upscaler.h>
 
+#include "ui/hostui/glyph_atlas.h"
+#include "ui/hostui/native_menu.h"
 #include "audio_gain.h"
 #include "custom_music.h"
 #include "car_dirt.h"
@@ -318,7 +321,7 @@ using fm4_guest::kMakeMenuLabel;
 using fm4_guest::kMenuAddItem;
 
 std::mutex g_graphics_page_mutex;
-std::function<void()> g_graphics_page_opener;
+fm4_static_recomp::GraphicsPageOpener g_graphics_page_opener;
 std::mutex g_input_tick_mutex;
 std::function<void()> g_input_tick;
 
@@ -1366,6 +1369,11 @@ void Fm4BrandAssetRead(PPCRegister& r31, PPCRegister& r30) {
   }
 }
 
+namespace {
+using fm4_static_recomp::hostui::NativeShortcut;
+NativeShortcut g_pc_shortcut;
+void VisitProfile(uint32_t scene);
+}
 void Fm4CarPickerScene(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
   const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
@@ -1455,6 +1463,12 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   }
   // Media popups change the flow while retaining the profile; settings replace the scene itself.
   profile_on_stack = profile != 0;
+  if (flow == 10 && scene && scene == profile && base[scene + 0x4C] && !base[scene + kSceneNavigating] &&
+      !LoadGuestWord(base, scene + 0xB4) && !LoadGuestWord(base, scene + 0xBC)) {
+    VisitProfile(scene);
+  } else {
+    VisitProfile(0);
+  }
   if (scene && base[scene + 0x4C]) {
     if (profile) {
       g_career_event_seen.store(scene == profile ? CareerPage::kProfile : CareerPage::kProfileChild, std::memory_order_relaxed);
@@ -1941,6 +1955,310 @@ void Fm4MainLoopSession(PPCRegister& r11) {
   UpdateUltrawide();
 }
 
+namespace {
+using fm4_static_recomp::hostui::NativeMenu;
+using fm4_static_recomp::hostui::NativeSession;
+using fm4_static_recomp::hostui::NativeTransition;
+
+constexpr uint32_t kPcRowKey = 0x5043F600, kPcButtonKey = 0x5043F640;
+constexpr uint32_t kPcList = 0x190, kListView = 0x6C, kChoices = 0x18, kChoiceSize = 0x38;
+constexpr uint32_t kPcHelpBar = 0x057B753E;  // FM4's hash of COMPONENT_HELP_BUTTON_BAR
+constexpr uint32_t kPcCategory = 0x941D, kPcOption = 0x500C;
+constexpr uint32_t kSlotSize = 0x94, kSlotRequest = 0x2C;
+
+std::atomic<uint32_t> g_pc_scene{}, g_pc_category{}, g_pc_status{};
+std::atomic<bool> g_pc_keyboard{};
+thread_local bool t_build_pc_headers = false;
+thread_local bool t_profile_select = false;
+
+std::optional<NativeTransition> g_pc_transition;
+std::shared_ptr<NativeSession> g_pc_session;
+NativeMenu g_pc_view;
+std::vector<uint32_t> g_pc_rows;
+uint32_t g_pc_build = 0;
+std::string g_pc_footer;
+
+void OpenPcPage(std::shared_ptr<NativeSession> session = {}) {
+  const std::lock_guard lock(g_graphics_page_mutex);
+  if (g_graphics_page_opener) g_graphics_page_opener(session);
+}
+
+void VisitProfile(uint32_t scene) {
+  const auto action = g_pc_shortcut.Poll(SteadySeconds(), scene);
+  if (action == NativeShortcut::Result::kFallback) return OpenPcPage();
+  if (action != NativeShortcut::Result::kDispatch) return;
+  auto* base = rex::system::kernel_state()->memory()->virtual_membase();
+  auto& ctx = *rex::runtime::current_ppc_context();
+  // My Profile's selection callback checks the component's transition state before dispatching.
+  const uint32_t select = LoadGuestWord(base, LoadGuestWord(base, scene));
+  t_profile_select = true;
+  CallGuest(ctx, base, ctx.r1.u32, select, {scene, 2, 0, kGraphicsAction});
+  if (std::exchange(t_profile_select, false)) OpenPcPage();
+}
+
+NativeTransition PcOwner(const uint8_t* base, uint32_t manager, uint32_t owner) {
+  const auto slots = LoadGuestWord(base, manager + 0x38);
+  const auto begin = LoadGuestWord(base, slots);
+  if (owner >= (LoadGuestWord(base, slots + 4) - begin) / kSlotSize) return {};
+  const auto slot = begin + kSlotSize * owner;
+  if (!LoadGuestWord(base, slot + 4)) return {};
+  const auto entry = LoadGuestWord(base, LoadGuestWord(base, slot) + 4);
+  return {owner, slot, entry, LoadGuestWord(base, entry + 0xC)};
+}
+
+bool PcQueued(const uint8_t* base, const NativeTransition& expected, const NativeTransition& current) {
+  return current.slot && LoadGuestWord(base, current.slot + 0xC) &&
+         expected.Matches(current, LoadGuestWord(base, current.slot + 0x10) >> 16);
+}
+
+void InterruptPcTransition() {
+  g_pc_transition.reset();
+  g_pc_shortcut.SetActive(false);
+  OpenPcPage();
+}
+
+void PcSceneDestroyed(uint32_t scene) {
+  if (g_pc_transition && scene == g_pc_transition->profile) InterruptPcTransition();
+  if (scene == g_pc_scene.load()) {
+    t_build_pc_headers = false;
+    g_pc_session->Invalidate();
+    g_pc_scene = 0;
+    g_pc_category = 0;
+    g_pc_status = 0;
+    g_pc_shortcut.SetActive(false);
+    OpenPcPage(std::exchange(g_pc_session, {}));
+  }
+}
+
+std::u16string PcText(std::string_view value) {
+  std::u16string text;
+  for (auto c : fm4_static_recomp::hostui::DecodeUtf8(value)) {
+    if (c <= 0xFFFF) {
+      text.push_back(char16_t(c));
+    } else {
+      c -= 0x10000;
+      text.push_back(char16_t(0xD800 + (c >> 10)));
+      text.push_back(char16_t(0xDC00 + (c & 1023)));
+    }
+  }
+  return text;
+}
+
+// The guest copies the localized strings into its text elements. Keep a buffer per field instead
+// of retaining every value the player has entered, in particular live camera and status text.
+uint32_t PcString(size_t field, const std::string& value) {
+  struct Field {
+    uint32_t address = 0;
+    std::string text;
+  };
+  static std::array<Field, 72> fields;
+  auto& slot = fields[field];
+  if (!slot.address || slot.text != value) {
+    const auto text = PcText(value);
+    const auto address = GuestText(text.empty() ? u" " : text);
+    if (slot.address) rex::system::kernel_state()->memory()->SystemHeapFree(slot.address);
+    slot.address = address;
+    slot.text = value;
+  }
+  return slot.address;
+}
+
+uint32_t PcStringLookup(uint32_t key) {
+  if (!g_pc_scene.load()) return 0;
+  if (key >= kPcButtonKey && key < kPcButtonKey + 4) {
+    const auto slot = key - kPcRowKey;
+    switch (key - kPcButtonKey) {
+      case 0: return PcString(slot, "SET");
+      case 1: return PcString(slot, g_pc_view.capturing ? "CANCEL" : g_pc_view.discard ? "DISCARD" : "BACK");
+      case 2: return PcString(slot, g_pc_view.clear);
+      default: return PcString(slot, "SAVE & APPLY");
+    }
+  }
+  const auto field = key - kPcRowKey;
+  if (field / 4 >= g_pc_view.rows.size()) return 0;
+  const auto& row = g_pc_view.rows[field / 4];
+  return PcString(field, field % 4 == 0 ? row.label : field % 4 == 1 ? row.help : row.value);
+}
+
+uint32_t PcVirtual(uint8_t* base, uint32_t object, uint32_t slot) {
+  return LoadGuestWord(base, LoadGuestWord(base, object) + slot);
+}
+
+void PcHeader(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t element) {
+  if (g_pc_view.category.empty()) return;
+  if (element != g_pc_category && element != g_pc_status) return;
+  const auto address = element == g_pc_category ? PcString(68, g_pc_view.category) : PcString(69, g_pc_view.status);
+  const auto wanted = ReadGuestText(base, address);
+  if (ReadElementText(base, element) == wanted) return;
+  CallGuest(ctx, base, stack, kTextAssign, {element + kTextElementString, address, uint32_t(wanted.size())});
+  base[element + kTextElementLayout] = 1;
+}
+
+void PcFooter(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t scene) {
+  const auto& view = g_pc_view;
+  const auto state = std::string(view.capturing ? (view.details.keyboard ? "click" : "capture") : "open") +
+                     (view.discard ? "discard" : "back") + view.clear +
+                     (view.can_apply ? "apply" : "");
+  if (g_pc_footer == state) return;
+  const auto bar = CallGuest(ctx, base, stack, fm4_guest::kFindUiComponent, {scene, kPcHelpBar});
+  if (!bar) return;
+  const auto source = LoadGuestWord(base, bar + 0x13C);
+  if (!source) return;
+  auto count = (LoadGuestWord(base, source + 0x1C) - LoadGuestWord(base, source + kChoices)) / kChoiceSize;
+  while (count) CallGuest(ctx, base, stack, fm4_guest::kPromptSourceRemove, {source, --count});
+  const auto add = [&](uint32_t button) {
+    const uint32_t temp = stack - 0x100;
+    std::memset(base + temp + 0x50, 0, 8);
+    CallGuest(ctx, base, temp, kMakeLocString, {temp + 0x50, fm4_guest::kHelpButtonsTable, kPcButtonKey + button});
+    CallGuest(ctx, base, temp, kMakeMenuLabel, {temp + 0x54, temp + 0x50});
+    CallGuest(ctx, base, temp, fm4_guest::kAddHelpButton, {bar, button, temp + 0x54});
+    for (auto offset : {0x54, 0x50}) {
+      const auto object = LoadGuestWord(base, temp + offset);
+      if (object) CallGuest(ctx, base, temp, PcVirtual(base, object, 8), {object});
+    }
+  };
+  if (!view.capturing) {
+    add(0);
+    if (!view.clear.empty()) add(2);
+    if (view.can_apply) add(3);
+  }
+  if (!view.capturing || !view.details.keyboard) add(1);
+  const auto list = bar + kListView;
+  CallGuest(ctx, base, stack, PcVirtual(base, list, 0x28), {list});
+  g_pc_footer = state;
+}
+
+void PcOptionsFrame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
+  if (g_pc_shortcut.Poll(SteadySeconds()) == NativeShortcut::Result::kFallback) OpenPcPage();
+  if (g_pc_transition) {
+    const auto manager = CallGuest(ctx, base, stack, fm4_guest::kGetScreenManager, {});
+    const auto owner = PcOwner(base, manager, g_pc_transition->owner);
+    if (!PcQueued(base, *g_pc_transition, owner)) InterruptPcTransition();
+  }
+  const auto scene = g_pc_scene.load();
+  if (!scene || g_pc_rows.size() != g_pc_view.rows.size() || base[scene + kSceneNavigating]) return;
+  t_build_pc_headers = false;
+  if (g_pc_session->TakeClose()) {
+    const auto manager = CallGuest(ctx, base, stack, fm4_guest::kGetScreenManager, {});
+    CallGuest(ctx, base, stack, PcVirtual(base, manager, 0x38), {manager, LoadGuestWord(base, scene + 0x114)});
+    return;
+  }
+  NativeMenu next;
+  if (!g_pc_session->Take(next)) return;
+  const auto index = uint32_t(next.details.focus);
+  const auto& old = g_pc_view.rows[index];
+  const auto& now = next.rows[index];
+  const bool update_help = old.label != now.label || old.help != now.help;
+  const bool update_rows = g_pc_view.rows != next.rows || g_pc_view.choice != next.choice ||
+                           g_pc_view.single != next.single;
+  g_pc_view = std::move(next);
+  g_pc_keyboard = g_pc_view.details.keyboard;
+  PcFooter(ctx, base, stack, scene);
+  const auto component = LoadGuestWord(base, scene + kPcList);
+  const auto list = component + kListView;
+  const bool moved = LoadGuestWord(base, component + 0x158) != index;
+  if (!moved && !update_rows) return;
+  const auto row = g_pc_rows[index];
+  const auto choices = LoadGuestWord(base, row + 4) + kChoices;
+  // During the refresh RESET ALL has just one choice. Restore the vector end so
+  // all three owned entries are available to later rows and the guest destructor.
+  const auto end = LoadGuestWord(base, choices + 4);
+  if (g_pc_view.single) StoreGuestWord(base + choices + 4, LoadGuestWord(base, choices) + kChoiceSize);
+  CallGuest(ctx, base, stack, PcVirtual(base, row, 0x30), {row, g_pc_view.choice, 0});
+  if (moved) {
+    // Select already dispatches the help event and refreshes the list.
+    CallGuest(ctx, base, stack, PcVirtual(base, list, 0x14), {list, index});
+  } else {
+    // Scrolling can replace the selected row without moving it. Replay just
+    // the scene's event 1 handler so the highlight stays on the current row.
+    if (update_help) {
+      CallGuest(ctx, base, stack, PcVirtual(base, scene, 0), {scene, 1, component + 8, index});
+    }
+    CallGuest(ctx, base, stack, PcVirtual(base, list, 0x28), {list});
+  }
+  if (g_pc_view.single) StoreGuestWord(base + choices + 4, end);
+}
+}  // namespace
+
+bool fm4_static_recomp::RequestNativeOptions() { return g_pc_shortcut.Request(SteadySeconds()); }
+bool fm4_static_recomp::NativeOptionsOpen() { return g_pc_scene.load() != 0; }
+bool fm4_static_recomp::NativeOptionsKeyboard() { return g_pc_keyboard.load(); }
+float fm4_static_recomp::NativeOptionsAspectScale() { return g_view_aspect_scale.load(); }
+
+// The screen manager has just called the scene factory. r29 is this slot's request,
+// r25 the owning stack and scene + 0xC the ID assigned by the factory dispatcher.
+void Fm4PcOptionsCreate(PPCContext&, uint8_t* base, PPCRegister& r3, PPCRegister& r25,
+                        PPCRegister& r29) {
+  if (!g_pc_transition || r25.u32 != g_pc_transition->owner) return;
+  const auto slot = r29.u32 - kSlotRequest;
+  if (slot != g_pc_transition->slot) return InterruptPcTransition();
+  const auto entry = LoadGuestWord(base, LoadGuestWord(base, slot) + 4);
+  const NativeTransition current{r25.u32, slot, entry, LoadGuestWord(base, entry + 0xC)};
+  const auto scene_id = LoadGuestWord(base, r3.u32 + 0xC) >> 16;
+  if (!g_pc_transition->Matches(current, scene_id)) return InterruptPcTransition();
+  g_pc_transition.reset();
+  g_pc_view = {};
+  g_pc_footer.clear();
+  g_pc_rows.clear();
+  g_pc_build = 0;
+  g_pc_keyboard = false;
+  g_pc_session = std::make_shared<NativeSession>();
+  g_pc_scene = r3.u32;
+  t_build_pc_headers = true;
+  OpenPcPage(g_pc_session);
+}
+
+// Repeat the regular two-value HUD constructor for each visible row. Skip every profile read.
+bool Fm4PcOptionsFilter(PPCRegister& r3, PPCRegister& r4) {
+  if (r3.u32 != g_pc_scene.load()) return false;
+  r3.u64 = r4.u32 != 1;
+  return true;
+}
+
+void Fm4PcOptionsLabel(PPCRegister& r30, PPCRegister& r5) {
+  if (r30.u32 == g_pc_scene.load()) r5.u64 = kPcRowKey + g_pc_build * 4;
+}
+
+void Fm4PcOptionsHelp(PPCRegister& r30, PPCRegister& r5) {
+  if (r30.u32 == g_pc_scene.load()) r5.u64 = kPcRowKey + g_pc_build * 4 + 1;
+}
+
+void Fm4PcOptionsTitle(PPCRegister& r31, PPCRegister& r5) {
+  if (r31.u32 == g_pc_scene.load()) r5.u64 = kGraphicsStringKey;
+}
+
+bool Fm4PcOptionsLoad(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30,
+                      PPCRegister& r28, PPCRegister& r31) {
+  if (r30.u32 != g_pc_scene.load()) return false;
+  const auto row = r28.u32;
+  const auto source = LoadGuestWord(base, row + 4);
+  const auto choices = LoadGuestWord(base, source + kChoices);
+  for (uint32_t i = 0; i < 2; ++i) {
+    const auto text = LoadGuestWord(base, choices + i * kChoiceSize + 0xC);
+    StoreGuestWord(base + text + 8, kPcRowKey + g_pc_build * 4 + 2 + i);
+  }
+  CallGuest(ctx, base, r1.u32, fm4_guest::kAppendSpinnerChoice, {source + kChoices, choices});
+  // Appending can move the vector. Give the copy its own ID and value or selecting
+  // the top of a range highlights the first entry's arrows.
+  const auto last = LoadGuestWord(base, source + kChoices) + 2 * kChoiceSize;
+  StoreGuestWord(base + last + 8, 2);
+  StoreGuestWord(base + last + 0x2C, 2);
+  StoreGuestWord(base + row + 0xC, g_pc_build);
+  g_pc_rows.push_back(row);
+  r31.u64 = 0;
+  return true;
+}
+
+void Fm4PcOptionsNext(PPCRegister& r30, PPCRegister& r22) {
+  if (r30.u32 == g_pc_scene.load() && r22.u32 == 1) {
+    r22.u64 = ++g_pc_build < g_pc_view.rows.size() ? 0 : 15;
+  }
+}
+
+bool Fm4PcOptionsInput(PPCRegister& r3) { return r3.u32 == g_pc_scene.load(); }
+bool Fm4PcOptionsSave(PPCRegister& r3) { return r3.u32 == g_pc_scene.load(); }
+bool Fm4PcOptionsReset(PPCRegister& r3) { return r3.u32 == g_pc_scene.load(); }
+
 void Fm4RaceMenuSceneCreated(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
   g_last_race_scene.store(r3.u32, std::memory_order_relaxed);
@@ -1977,6 +2295,7 @@ bool Fm4MainMenuBack(PPCRegister& r30) {
 // other hook on the UI frame: one hook per address, so a merge with one calls both from it.
 void Fm4MainMenuFrame(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
+  PcOptionsFrame(ctx, base, r1.u32);
   fm4_static_recomp::main_menu::Frame(ctx, base, r1.u32);
 }
 
@@ -1989,6 +2308,7 @@ bool Fm4ScreenAnswer(PPCRegister& r3, PPCRegister& r4) {
 void Fm4RaceMenuSceneDestroyed(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
   uint32_t scene = r3.u32;
+  PcSceneDestroyed(scene);
   g_last_race_scene.compare_exchange_strong(scene, 0, std::memory_order_relaxed);
   fm4_static_recomp::input::GameInputContext().RaceMenuSceneDestroyed(r3.u32);
   REXLOG_INFO("Race menu scene destroyed {:08X}", r3.u32);
@@ -2121,7 +2441,7 @@ void SetUltrawideWindowSize(uint32_t width, uint32_t height) {
   ApplyAspectRatio(REXCVAR_GET(fm4_aspect_ratio));
 }
 
-void SetGraphicsPageOpener(std::function<void()> opener) {
+void SetGraphicsPageOpener(GraphicsPageOpener opener) {
   const std::lock_guard lock(g_graphics_page_mutex);
   g_graphics_page_opener = std::move(opener);
 }
@@ -2356,6 +2676,15 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
                            PPCRegister& r4) {
   FM4_HOOK_CENSUS();
   const uint16_t key = uint16_t(r4.u32 & 0xFFFF);
+  if (t_build_pc_headers && g_pc_scene && uint32_t(ctx.lr) == kTextSetupGetTextReturn) {
+    if (r4.u32 == kPcCategory && !g_pc_category) g_pc_category = ctx.r31.u32;
+    if (r4.u32 == kPcOption && !g_pc_status) g_pc_status = ctx.r31.u32;
+    if (g_pc_category && g_pc_status) t_build_pc_headers = false;
+  }
+  if (const auto text = PcStringLookup(r4.u32)) {
+    r3.u64 = text;
+    return true;
+  }
   if (key == kGraphicsStringKey) {
     static const uint32_t text = GuestText(u"PC OPTIONS");
     r3.u64 = text;
@@ -2512,6 +2841,7 @@ void Fm4TextElementUpdate(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRe
   PlayQueuedUiSounds(ctx, base, r1.u32);
   RunQuickRestartRequests(ctx, base, r1.u32);
   const uint32_t element = r30.u32;
+  if (g_pc_scene.load()) PcHeader(ctx, base, r1.u32, element);
   LivePromptText live;
   {
     const std::lock_guard lock(g_live_prompt_mutex);
@@ -2640,17 +2970,26 @@ bool Fm4CareerBuyDesignsItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   return SkipOnlineItem(ctx, base, r1.u32, kCareerMenuLabel);
 }
 
-// The Options dispatcher (this, action): PC OPTIONS opens the host page; the
-// game's own actions go on as before.
-bool Fm4OpenGraphicsOption(PPCRegister& r4) {
+// Action 18 queues FM4's HUD on the profile's screen stack. Accept it only if the
+// manager changed this very stack from idle to the requested transition.
+bool Fm4OpenGraphicsOption(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3,
+                           PPCRegister& r4) {
   FM4_HOOK_CENSUS();
-  if (r4.u32 != kGraphicsAction) {
-    return false;
+  if (r4.u32 != kGraphicsAction) return false;
+  t_profile_select = false;
+  if (g_pc_transition || g_pc_scene) return true;
+  const auto manager = CallGuest(ctx, base, r1.u32, fm4_guest::kGetScreenManager, {});
+  const auto owner = PcOwner(base, manager, LoadGuestWord(base, r3.u32 + 0x114));
+  if (owner.profile == r3.u32 && LoadGuestWord(base, r3.u32) == fm4_guest::kMyProfileSceneVtable &&
+      !LoadGuestWord(base, owner.slot + 0xC)) {
+    CallGuest(ctx, base, r1.u32, fm4_guest::kProfileDispatch, {r3.u32, 18});
+    if (PcQueued(base, owner, PcOwner(base, manager, owner.owner))) {
+      g_pc_transition = owner;
+      g_pc_shortcut.SetActive(true);
+      return true;
+    }
   }
-  const std::lock_guard lock(g_graphics_page_mutex);
-  if (g_graphics_page_opener) {
-    g_graphics_page_opener();
-  }
+  OpenPcPage();
   return true;
 }
 
@@ -3815,11 +4154,34 @@ bool Fm4UltrawideUiText(PPCRegister& r4) {
   return scale != 1.0f && OffUiCanvas(r4.u32, true, scale);
 }
 
+namespace {
+void DimUnavailablePcOption(uint8_t* base, uint32_t stack, uint32_t element) {
+  // The spinner slides horizontally. Labels and values keep their authored baselines,
+  // one unit apart. Check the text too so a slide or another panel can't tint a neighbour.
+  const float y = LoadGuestFloat(base, stack + 0xC4);
+  const int index = int(std::round((175.0f - y) / 35.0f));
+  if (index < 0 || size_t(index) >= g_pc_view.rows.size()) return;
+  const auto& row = g_pc_view.rows[index];
+  if (row.enabled) return;
+  const float offset = 175.0f - index * 35.0f - y;
+  const bool label = std::abs(offset) < 0.25f;
+  if (!label && std::abs(offset - 1.0f) >= 0.25f) return;
+  if (ReadElementText(base, element) != PcText(label ? row.label : row.value)) return;
+
+  // Match the overlay's disabled white while preserving the scene fade in this draw only.
+  const uint32_t alpha = base[stack + 0x124] * 90 / 255;
+  StoreGuestWord(base + stack + 0x124, (alpha << 24) | 0xFFFFFF);
+}
+}  // namespace
+
 // A recycled column's traversal matrix can still belong to the previous caption. Use the published draw origin.
-void Fm4BadgeCaptionDraw(PPCRegister& r1, PPCRegister&) {
-  if (!t_pending_ui_text && t_badge_grid_scale <= 1) return;
+void Fm4BadgeCaptionDraw(PPCRegister& r1, PPCRegister& r11) {
+  const bool pc_options = g_pc_scene.load() != 0;
+  if (!pc_options && !t_pending_ui_text && t_badge_grid_scale <= 1) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t matrix = r1.u32 + 0x90;
+  if (pc_options) DimUnavailablePcOption(base, r1.u32, r11.u32 - 0x10);
+  if (!t_pending_ui_text && t_badge_grid_scale <= 1) return;
   if (t_pending_ui_text) {
     // Native layout has now measured the text. Collapse only this packet if it would leak into the margins.
     const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);

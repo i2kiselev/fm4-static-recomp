@@ -4,6 +4,11 @@
 
 # Guest functions the hooks call.
 [code]
+kProfileDispatch = 0x82589460
+kGetScreenManager = 0x822B99B8
+kFindUiComponent = 0x82979E00
+kAddHelpButton = 0x82639C48
+kAppendSpinnerChoice = 0x82633EF0
 # Makes a string id from a string table key (out, owner, key).
 kMakeLocString = 0x822B1AE8
 # Makes a menu label from a string id (out, string id).

@@ -137,6 +137,7 @@ struct Draft {
     }
     if (!config.Save()) {
       REXLOG_ERROR("Wheel page: could not write {}", config.path().string());
+      config.Load();
       save_failed = true;
       return;
     }
@@ -148,6 +149,7 @@ struct Draft {
     }
     REXLOG_INFO("Wheel page: wheel type {}, saved and applied", WheelTypeOf(config));
     Reset();
+    save_failed = false;
     replace_warned = false;
     leave_warned = false;
     applied = true;
@@ -220,14 +222,16 @@ std::unique_ptr<MenuScreen> CreateWheelPage(config::HostConfig& config) {
   });
   screen->set_status([draft] {
     if (draft->save_failed) {
-      return hostui::MenuStatus{.text = "COULD NOT SAVE WHEEL.TOML", .warning = true};
+      return hostui::MenuStatus{.text = "COULD NOT SAVE WHEEL.TOML", .warning = true,
+                              .confirm_discard = draft->leave_warned};
     }
     if (draft->replace_warned) {
       return hostui::MenuStatus{.text = "THIS REPLACES YOUR CUSTOM VALUES: PRESS Y AGAIN",
-                                .warning = true};
+                                .warning = true, .confirm_discard = draft->leave_warned};
     }
     if (draft->Changed()) {
-      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned};
+      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned,
+                              .confirm_discard = draft->leave_warned};
     }
     if (draft->applied) {
       return hostui::MenuStatus{.text = "SETTINGS SAVED AND APPLIED."};

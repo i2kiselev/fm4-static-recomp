@@ -482,7 +482,8 @@ jump_address_on_true = 0x82583DD0
 [[midasm_hook]]
 address = 0x82589460
 name = "Fm4OpenGraphicsOption"
-registers = ["r4"]
+context = true
+registers = ["r1", "r3", "r4"]
 return_on_true = true
 
 # The showroom's update has just loaded 1/60 s as its camera queue's step
@@ -788,3 +789,61 @@ registers = ["r4"]
 address = 0x823A42A0
 name = "Fm4WheelUpdate"
 registers = ["r3"]
+
+# HUD Options, scoped to the instance requested by the PC OPTIONS entry.
+[[midasm_hook]]
+address = 0x82987254
+name = "Fm4PcOptionsCreate"
+context = true
+registers = ["r3", "r25", "r29"]
+
+[[midasm_hook]]
+address = 0x8251E578
+name = "Fm4PcOptionsFilter"
+registers = ["r3", "r4"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x8252D4DC
+name = "Fm4PcOptionsLabel"
+registers = ["r30", "r5"]
+
+[[midasm_hook]]
+address = 0x8252D518
+name = "Fm4PcOptionsHelp"
+registers = ["r30", "r5"]
+
+[[midasm_hook]]
+address = 0x8251E934
+name = "Fm4PcOptionsTitle"
+registers = ["r31", "r5"]
+
+[[midasm_hook]]
+address = 0x8252D7B8
+name = "Fm4PcOptionsLoad"
+context = true
+registers = ["r1", "r30", "r28", "r31"]
+jump_address_on_true = 0x8252D7EC
+
+[[midasm_hook]]
+address = 0x8252D808
+name = "Fm4PcOptionsNext"
+registers = ["r30", "r22"]
+
+[[midasm_hook]]
+address = 0x82538618
+name = "Fm4PcOptionsInput"
+registers = ["r3"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x8251EA90
+name = "Fm4PcOptionsSave"
+registers = ["r3"]
+return_on_true = true
+
+[[midasm_hook]]
+address = 0x82537BC8
+name = "Fm4PcOptionsReset"
+registers = ["r3"]
+return_on_true = true

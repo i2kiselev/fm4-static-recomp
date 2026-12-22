@@ -17,6 +17,7 @@
 
 #include "ui/hostui/glyph_atlas.h"
 #include "ui/hostui/menu.h"
+#include "ui/hostui/native_menu.h"
 #include "ui/hostui/vector_font.h"
 
 namespace rex {
@@ -38,12 +39,13 @@ struct MenuTab {
   std::function<std::unique_ptr<MenuScreen>()> create;
 };
 
-// A host-drawn menu screen over the title, after FM4's HUD Options screen:
+// The native PC Options scene receives a snapshot on the guest thread. Elsewhere
+// the same pages use the host overlay, after FM4's HUD Options screen:
 // drawn with the title's own vector fonts and UI textures, rasterized at load
 // from the game data, and laid out in the title's 1280x720 space inside the
 // painted guest output so it scales with the window.
 //
-// While open the title sees system UI (XN_SYS_UI), the guest reads untouched
+// Only the overlay signals system UI (XN_SYS_UI). Either way the guest reads untouched
 // pads and no mouse-and-keyboard input, and the menu takes pad, keyboard and
 // mouse input itself. It is a presenter drawer only while open or closing:
 // any registered drawer moves presentation to the UI thread. Everything runs
@@ -63,13 +65,14 @@ class HostUi final : public rex::ui::UIDrawer, public rex::ui::WindowInputListen
   bool is_closing() const { return draining_; }
   // Opens on `tab`; LB and RB (or a click on a title) switch tabs, leaving the shown one as
   // back would. Fails (and logs) when the title's UI assets cannot be loaded.
-  bool Open(std::vector<MenuTab> tabs, size_t tab);
+  bool Open(std::vector<MenuTab> tabs, size_t tab, std::shared_ptr<NativeSession> native = {});
   void SetMenuKeys(MenuKeys keys);
   // Plays the game's menu sounds for what the menu does; null plays none.
   void set_sound(std::function<void(MenuSound)> sound) { sound_ = std::move(sound); }
   // The guest gets its input back only once no pad button or key is held,
   // so the press that closed the menu does not also reach the title.
   void Close();
+  void CloseDetachedNativeMenu();
   // Leaves as Start does; the screen may stay open (unapplied changes).
   void Leave();
 
@@ -78,6 +81,7 @@ class HostUi final : public rex::ui::UIDrawer, public rex::ui::WindowInputListen
   void OnKeyDown(rex::ui::KeyEvent& e) override;
   void OnKeyUp(rex::ui::KeyEvent& e) override;
   void OnKeyChar(rex::ui::KeyEvent& e) override;
+  void OnMouseUp(rex::ui::MouseEvent& e) override;
   void OnMouseDown(rex::ui::MouseEvent& e) override;
   void OnMouseMove(rex::ui::MouseEvent& e) override;
   void OnMouseWheel(rex::ui::MouseEvent& e) override;
@@ -91,6 +95,7 @@ class HostUi final : public rex::ui::UIDrawer, public rex::ui::WindowInputListen
     float y = 0.0f;
     float scale = 1.0f;  // render-target pixels per title pixel
     float wing = 0.0f;  // title pixels beyond each side of the centered layout
+    float bottom = 0.0f;  // the native help bar follows the lower edge on tall displays
   };
 
   struct Batch {
@@ -105,6 +110,12 @@ class HostUi final : public rex::ui::UIDrawer, public rex::ui::WindowInputListen
     bool dirty = true;
   };
 
+  std::shared_ptr<NativeSession> native_;
+  float native_scale_y_ = 1.0f;
+  NativeLayout native_layout_;
+  bool native_drag_ = false;
+  void UpdateNativeLayout(rex::ui::UIDrawContext& context);
+  void MoveNativeSlider(float x);
   bool LoadAssets();
   void LoadKeycaps();
   // False when the shown screen refused to leave; nullopt when nothing was to switch.
@@ -123,7 +134,9 @@ class HostUi final : public rex::ui::UIDrawer, public rex::ui::WindowInputListen
   // A slider stepped by the stick or the pointer: its sound, the end once per stop.
   void PlaySlideSound(int direction, bool changed);
   void DrawMenu(rex::ui::UIDrawContext& context);
-  void DrawTabs();
+  void DrawTabs(size_t selected, bool keyboard);
+  void DrawNativeDetails(rex::ui::UIDrawContext& context, const NativeMenu::Details& details);
+  void UpdateAtlasScale();
   // The game's tuning slider section above the list, for a slider first row.
   void DrawSliderSection(const MenuRow& row, bool focused);
   void DrawBackdrop();

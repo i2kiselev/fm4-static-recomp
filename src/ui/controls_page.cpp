@@ -335,6 +335,7 @@ struct Draft {
     REXLOG_INFO("Controls page: saved {} changes to {}", edits.size(), config.path().string());
     edits.clear();
     effective.reset();
+    save_failed = false;
     apply_failed = services.apply && !services.apply();
     applied = !apply_failed;
     leave_warned = false;
@@ -551,14 +552,16 @@ MenuRow MouseLookSensitivityRow(const std::shared_ptr<Draft>& draft) {
 // What a save reports once no key capture runs: `what` names the page's settings.
 hostui::MenuStatus SavedStatus(const Draft& draft, const std::string& what) {
   if (draft.save_failed) {
-    return hostui::MenuStatus{.text = "COULD NOT SAVE CONTROLS.TOML", .warning = true};
+    return hostui::MenuStatus{.text = "COULD NOT SAVE CONTROLS.TOML", .warning = true,
+                              .confirm_discard = draft.leave_warned};
   }
   if (draft.apply_failed) {
     return hostui::MenuStatus{.text = what + " SAVED; THEY APPLY AT THE NEXT START.",
                               .warning = true};
   }
   if (!draft.edits.empty()) {
-    return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft.leave_warned};
+    return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft.leave_warned,
+                              .confirm_discard = draft.leave_warned};
   }
   if (!draft.message.empty()) {
     return hostui::MenuStatus{.text = draft.message};

@@ -143,8 +143,8 @@ struct MenuStatus {
   std::string text;
   // Applying: the spinner turns, and the rows and leaving wait.
   bool busy = false;
-  // Leaving now discards changes: drawn red, with BACK as DISCARD.
   bool warning = false;
+  bool confirm_discard = false;
 };
 
 class MenuScreen {

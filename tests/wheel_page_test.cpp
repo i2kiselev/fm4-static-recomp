@@ -139,6 +139,29 @@ TEST_CASE("Accept advances a wheel force by one step", "[wheel]") {
   CHECK(page.Value("STRENGTH") == "90 %");
 }
 
+TEST_CASE("Retrying a wheel save clears the native footer warning", "[wheel]") {
+  Page page("");
+  page.Adjust("STRENGTH", NavCommand::kRight);
+  auto blocked = page.path;
+  blocked += ".tmp";
+  REQUIRE(std::filesystem::create_directory(blocked));
+  std::ofstream(blocked / "occupied") << "blocked";
+  page.screen->Handle(NavCommand::kApply);
+  std::filesystem::remove(blocked / "occupied");
+  std::filesystem::remove(blocked);
+  REQUIRE(page.screen->status().text == "COULD NOT SAVE WHEEL.TOML");
+  CHECK_FALSE(page.screen->status().confirm_discard);
+  CHECK_FALSE(page.screen->MayLeave());
+  CHECK(page.screen->status().confirm_discard);
+  CHECK_FALSE(page.config.dirty());
+  CHECK(page.Value("STRENGTH") == "90 %");
+  page.screen->Handle(NavCommand::kApply);
+  CHECK(page.config.Get("wheel_ffb_strength") == "90");
+  CHECK_FALSE(page.screen->status().confirm_discard);
+  CHECK(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
+  CHECK_FALSE(page.screen->status().warning);
+}
+
 TEST_CASE("A wheel force endpoint preserves the applied confirmation", "[wheel]") {
   Page page("");
   for (int i = 0; i < 3; ++i) page.Adjust("STRENGTH", NavCommand::kRight);
