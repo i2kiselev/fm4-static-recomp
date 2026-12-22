@@ -84,4 +84,63 @@ std::string GameLanguageCodes() {
   return codes;
 }
 
+bool IsSaveWarningKey(uint16_t key) {
+  switch (key) {
+    case 0x83F6:  // Main, saving content
+    case 0x10C2:  // InGame, ghost
+    case 0x8BA0:
+    case 0xE0D0:  // InGame, replay
+    case 0x426D:  // InGame, leaderboard
+    case 0x5EAC:
+    case 0x3DCE:  // Storefront, download and save
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool RewriteSaveWarning(std::u16string& text) {
+  // Livery and multiplayer share some of these keys. Match the warning in the loaded
+  // translation so their text and any unrecognized translations stay intact.
+  static constexpr struct {
+    std::u16string_view original;
+    std::u16string_view replacement;
+  } endings[] = {
+      {u"TURN OFF YOUR CONSOLE.", u"TURN OFF YOUR PC."},
+      {u"turn off your console.", u"turn off your PC."},
+      {u"PAS VOTRE CONSOLE.", u"PAS VOTRE PC."},
+      {u"pas votre console.", u"pas votre PC."},
+      {u"IHRE KONSOLE NICHT AUS.", u"IHREN PC NICHT AUS."},
+      {u"Ihre Konsole nicht aus.", u"Ihren PC nicht aus."},
+      {u"spegnere la console.", u"spegnere il PC."},
+      {u"APAGUES TU CONSOLA.", u"APAGUES TU PC."},
+      {u"apagues tu consola.", u"apagues tu PC."},
+      {u"apagues la consola.", u"apagues la PC."},
+      {u"WYŁĄCZAJ KONSOLI.", u"WYŁĄCZAJ PC."},
+      {u"wyłączaj konsoli.", u"wyłączaj PC."},
+      {u"ВЫКЛЮЧАЙТЕ КОНСОЛЬ.", u"ВЫКЛЮЧАЙТЕ ПК."},
+      {u"выключайте консоль.", u"выключайте ПК."},
+      {u"отключайте консоль.", u"выключайте ПК."},
+      {u"Xbox 360 本体の電源を切らないでください", u"PC の電源を切らないでください"},
+      {u"本体の電源を切らないでください", u"PC の電源を切らないでください"},
+      {u"본체를 끄지 마십시오.", u"PC를 끄지 마십시오."},
+      {u"Xbox 360 전원을 끄지 마십시오.", u"PC의 전원을 끄지 마십시오."},
+      {u"請勿關閉主機。", u"請勿關閉電腦。"},
+      {u"DESLIGUE O CONSOLE.", u"DESLIGUE O PC."},
+      {u"desligue o seu console.", u"desligue o seu PC."},
+      {u"KONZOLU NEVYPÍNEJTE.", u"PC NEVYPÍNEJTE."},
+      {u"Nevypínejte konzolu.", u"Nevypínejte PC."},
+      {u"ki a konzolt.", u"ki a PC-t."},
+      {u"DE CONSOLE NIET UIT.", u"DE PC NIET UIT."},
+      {u"de console niet uit.", u"de PC niet uit."},
+  };
+  for (const auto& [original, replacement] : endings) {
+    if (text.ends_with(original)) {
+      text.replace(text.size() - original.size(), original.size(), replacement);
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace fm4_static_recomp

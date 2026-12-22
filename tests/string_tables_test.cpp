@@ -1,3 +1,5 @@
+// Copyright (c) 2026, i2kiselev
+// BSD 3-Clause License: see LICENSE in the repository root.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -9,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "game_language.h"
 #include "input/controls.h"
 #include "input/prompt_strings.h"
 #include "ui/hostui/ui_archive.h"
@@ -174,4 +177,71 @@ TEST_CASE("The prompt strings' keys name the same English entries, which name bu
     CHECK(entry->second.name == expected.name);
     CHECK(KeyboardText(expected.key, entry->second.text, controls));
   }
+}
+
+TEST_CASE("Save warnings preserve the action and leave unknown endings alone", "[string_tables]") {
+  using fm4_static_recomp::RewriteSaveWarning;
+  std::u16string text = u"Saving replay. Please do not turn off your console.";
+  CHECK(RewriteSaveWarning(text));
+  CHECK(text == u"Saving replay. Please do not turn off your PC.");
+  CHECK_FALSE(RewriteSaveWarning(text));
+  text = u"Restart your console.";
+  CHECK_FALSE(RewriteSaveWarning(text));
+  CHECK(text == u"Restart your console.");
+  CHECK_FALSE(fm4_static_recomp::IsSaveWarningKey(0xB1E6));
+}
+
+TEST_CASE("Save warnings use PC wording in each disc language", "[string_tables]") {
+  using fm4_static_recomp::IsSaveWarningKey;
+  using fm4_static_recomp::RewriteSaveWarning;
+  const auto archives = StringTableArchives();
+  if (archives.empty()) {
+    SKIP("Media/StringTables not found under " << TestGameRoot().string());
+  }
+  size_t languages = 0;
+  for (const auto& path : archives) {
+    const auto language = path.stem().string();
+    if (language == "DEV" || language == "LOC") {
+      continue;
+    }
+    INFO(language);
+    const auto archive = UiArchive::Open(path);
+    REQUIRE(archive);
+    size_t warnings = 0;
+    for (const auto& member : archive->MemberNames()) {
+      if (member != "main.str" && member != "ingame.str" && member != "storefront.str" &&
+          member != "livery.str" && member != "multiplayer_flow.str") {
+        continue;
+      }
+      INFO(member);
+      const auto data = archive->Read(member);
+      REQUIRE(data);
+      const auto table = ParseStringTable(*data);
+      REQUIRE(table);
+      for (const auto& [key, entry] : *table) {
+        if (!IsSaveWarningKey(key)) {
+          continue;
+        }
+        INFO(entry.name);
+        auto text = entry.text;
+        if (!entry.name.starts_with("IDS_Saving_") && entry.name != "IDS_DownloadingAndSaving") {
+          CHECK_FALSE(RewriteSaveWarning(text));
+          CHECK(text == entry.text);
+          continue;
+        }
+        ++warnings;
+        if (language == "IT" && key == 0x83F6) {
+          CHECK_FALSE(RewriteSaveWarning(text));
+          CHECK(text == u"Salvataggio...");
+          continue;
+        }
+        CHECK(RewriteSaveWarning(text));
+        CHECK(text.find(language == "RU" ? u"ПК" : language == "CHT" ? u"電腦" : u"PC") != text.npos);
+        CHECK(text.find(u"Xbox") == text.npos);
+      }
+    }
+    CHECK(warnings == 7);
+    ++languages;
+  }
+  CHECK(languages == fm4_static_recomp::GameLanguages().size());
 }

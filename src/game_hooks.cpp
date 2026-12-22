@@ -47,6 +47,7 @@
 #include "car_dirt.h"
 #include "fence_wait.h"
 #include "game_hooks.h"
+#include "game_language.h"
 #include "ui/gameplay_page.h"
 #include "guest_addresses.h"
 #include "input/controller_layout.h"
@@ -2392,7 +2393,8 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
     const std::lock_guard lock(g_prompt_text_mutex);
     source = g_prompt_text_source;
   }
-  if (!source && !log) {
+  const bool save_warning = fm4_static_recomp::IsSaveWarningKey(key);
+  if (!source && !log && !save_warning) {
     return false;
   }
   nested = true;
@@ -2402,7 +2404,15 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
   if (!original) {
     return true;
   }
-  const std::u16string found = ReadGuestText(base, original);
+  std::u16string found = ReadGuestText(base, original);
+  if (save_warning && fm4_static_recomp::RewriteSaveWarning(found)) {
+    const std::lock_guard lock(g_prompt_text_mutex);
+    uint32_t& address = g_prompt_texts[found];
+    if (!address) {
+      address = GuestText(found);
+    }
+    r3.u64 = address;
+  }
   if (log) {
     const double now = std::chrono::duration<double>(
                            std::chrono::steady_clock::now().time_since_epoch())

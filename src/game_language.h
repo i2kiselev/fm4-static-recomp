@@ -31,4 +31,7 @@ std::string GameLanguageCodes();
 // valid codes logged, for a code the game has no text for: the start stops there.
 bool ApplyGameLanguage();
 
+bool IsSaveWarningKey(uint16_t key);
+bool RewriteSaveWarning(std::u16string& text);
+
 }  // namespace fm4_static_recomp
