@@ -2487,6 +2487,14 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     }
     const bool brings_in = FocusScrolls(base, controls[i].container, list, item);
     if (brings_in) EndHover(ctx, base, stack);
+    if (brings_in && Word(base, hit.id) == fm4_guest::kButtonLoadSaveVtable && input::HorizontalList(list)) {
+      // Changing focus directly skips the file carousel's normal navigation and crashes on the first saved replay.
+      const int entry = input::EntryOf(list, item);
+      input::MenuWheelTaps().AddNotches(list.focus - entry, true);
+      g_brought = {controls[i].container, entry, *pointer, NowSeconds()};
+      NoteHighlight(std::nullopt);
+      return;
+    }
     const bool there = FocusItem(ctx, base, stack, controls[i].container, list, item);
     if (brings_in) {
       if (input::HorizontalList(list)) {

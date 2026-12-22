@@ -240,5 +240,7 @@ kButtonVtable = 0x8204D5B4
 kButtonTextVtable = 0x820295A4
 # CButtonTexture's vtable.
 kButtonTextureVtable = 0x8202969C
+# CButtonLoadSave's vtable (file carousel tiles).
+kButtonLoadSaveVtable = 0x8202979C
 # CButtonTextAndTexture's vtable.
 kButtonTextAndTextureVtable = 0x8202A6B4

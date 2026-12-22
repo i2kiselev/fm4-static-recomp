@@ -475,6 +475,8 @@ image = "rev1"
 0x820295A4 = { at = 0x82029DC4, references = 1 }
 # kButtonTextureVtable: data, 1 references in identical functions
 0x8202969C = { at = 0x82029EBC, references = 1 }
+# kButtonLoadSaveVtable: data, 1 reference in matching constructors
+0x8202979C = { at = 0x82029FBC, references = 1 }
 # kTuneSliderVtable: data, 1 references in identical functions
 0x8202A15C = { at = 0x8202A97C, references = 1 }
 # kButtonTextAndTextureVtable: data, 1 references in identical functions
