@@ -24,7 +24,7 @@ void LeftRelease();
 // Right click (back, B) and wheel notches (D-pad steps): played from the game thread, after a focus the
 // pointer turned off is lit again (a list whose focused item is not lit ignores the pad).
 void RightClick();
-void WheelNotches(int notches, bool sideways);
+void WheelNotches(int notches, bool sideways, input::UiPoint point);
 void RightRelease();
 // Leaving the menus (a race): forget the pointer and any click.
 void Reset();
@@ -42,22 +42,19 @@ void RaceSubmenuCreated(uint32_t scene);
 void RaceSubmenuDestroyed(uint32_t scene);
 // The title screen's "Press A" is up.
 bool TitleScreenUp();
-// The screen's BACK is in a left side menu, and a right click does it: it shows the mouse's right button there.
-// (The bottom bars stay plain text.)
-bool SidebarBackIcon();
 // From the keyboard filter: the sticks the mouse works while the viewer is open (a stick at rest is left
 // to the keys).
 void AutovistaSticks(rex::input::X_INPUT_GAMEPAD& pad, double elapsed);
 
 // From the keyboard and pad filters (each with its own `gate`): while the mouse has put a list's focus
 // away (the pointer off its items), the first button press or stick push brings it back where it was and
-// does nothing else; it is held back from the game until let go.
+// is held back until release, except for keyboard Back which also leaves the screen.
 struct FocusBackGate {
   uint16_t last = 0;
   uint16_t held_back = 0;
   bool stick_held_back = false;
 };
-void GateFocusBack(FocusBackGate& gate, rex::input::X_INPUT_GAMEPAD& pad);
+void GateFocusBack(FocusBackGate& gate, rex::input::X_INPUT_GAMEPAD& pad, uint16_t pass_through = 0);
 
 // A message box that only has OK (FEATURE UNAVAILABLE...) is up: the keyboard's and the mouse's back (Esc,
 // right click) close it with OK, as on any PC; a pad's B is left as the game has it.

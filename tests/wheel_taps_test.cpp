@@ -89,12 +89,12 @@ TEST_CASE("The click that focuses the window is not a menu click", "[wheel_taps]
   CHECK(keys.ClickCounts(t0 + std::chrono::milliseconds(300)));
 }
 
-TEST_CASE("Shift is tracked for the wheel and does not take the prompts back", "[wheel_taps]") {
+TEST_CASE("Shift is tracked for the wheel and keeps mouse hover", "[wheel_taps]") {
   fm4_static_recomp::input::MenuMouseKeys keys;
   CHECK_FALSE(keys.shift());
   CHECK_FALSE(keys.Key(true, true));  // Shift down: not "another key"
   CHECK(keys.shift());
-  CHECK(keys.Key(false, true));  // any other key down: the prompts go back to the keys
+  CHECK(keys.Key(false, true));  // any other key down ends mouse hover
   CHECK_FALSE(keys.Key(false, false));
   CHECK_FALSE(keys.Key(true, false));
   CHECK_FALSE(keys.shift());

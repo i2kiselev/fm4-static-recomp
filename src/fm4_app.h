@@ -251,13 +251,15 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
   }
 
   void OnMouseWheel(rex::ui::MouseEvent& e) override {
-    if (!InMenus() || !ToUi(e)) return;
+    if (!InMenus()) return;
+    const auto point = ToUi(e);
+    if (!point) return;
     // Whole notches; a touchpad's small steps add up.
     wheel_ += e.scroll_y();
     const int notches = wheel_ / int(rex::ui::MouseEvent::kScrollPerDetent);
     wheel_ -= notches * int(rex::ui::MouseEvent::kScrollPerDetent);
     if (notches != 0) fm4_static_recomp::input::SetMouseLast(true);
-    if (notches != 0) fm4_static_recomp::menu_mouse::WheelNotches(notches, state_.shift());
+    if (notches != 0) fm4_static_recomp::menu_mouse::WheelNotches(notches, state_.shift(), *point);
   }
 
  private:
@@ -288,7 +290,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
   }
 
   // First in line, so it sees every key: Shift held (the wheel then moves left and right), and any
-  // other key gives the prompts back to the keys.
+  // other key ends mouse hover.
   class KeyWatch final : public rex::ui::WindowInputListener {
    public:
     KeyWatch(rex::ui::Window& window, fm4_static_recomp::input::MenuMouseKeys& state)
@@ -672,8 +674,7 @@ class Fm4App final : public rex::ReXApp {
       binding_switcher_->Update(context);
       if (input_system && prompt_swap_) {
         prompt_swap_->Update(keyboard, context, input::MouseLast(),
-                             fm4_static_recomp::menu_mouse::TitleScreenUp(),
-                             fm4_static_recomp::menu_mouse::SidebarBackIcon());
+                             fm4_static_recomp::menu_mouse::TitleScreenUp());
       }
     });
     fm4_static_recomp::SetPromptTextSource(
@@ -708,7 +709,7 @@ class Fm4App final : public rex::ReXApp {
           ramp.Apply(pad, elapsed, input::CurrentInputContext() == input::InputContext::kDriving,
                      rex::input::mnk::IsHoldLookEngaged());
           if (input::CurrentInputContext() == input::InputContext::kMenu && !fm4_static_recomp::NativeOptionsOpen()) {
-            fm4_static_recomp::menu_mouse::GateFocusBack(gate, pad);
+            fm4_static_recomp::menu_mouse::GateFocusBack(gate, pad, rex::input::X_INPUT_GAMEPAD_B);
             fm4_static_recomp::menu_mouse::AutovistaSticks(pad, elapsed);
             const uint32_t taps = input::MenuWheelTaps().Buttons(elapsed);
             pad.buttons = uint16_t(pad.buttons | (taps & 0xFFFF));

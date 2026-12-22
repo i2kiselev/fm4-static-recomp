@@ -75,8 +75,6 @@ kTimerRestart = 0x822D59C0
 kGroupSetFocus = 0x824C2B10
 # Sets an element's y through its property holder (holder, f1).
 kSetElementY = 0x8298DF70
-# Sets an element's x through its property holder (holder, f1).
-kSetElementX = 0x8237B428
 
 [data]
 kCareerMainMenuVtable = 0x8203E384

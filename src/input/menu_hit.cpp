@@ -161,11 +161,11 @@ int ListUnder(const std::vector<const MenuList*>& lists, UiPoint point) {
   return first;
 }
 
-UiRect PromptBox(const Prompt& prompt) {
+UiRect PromptBox(const Prompt& prompt, bool label_only) {
   // As the bar lays them out: the label's element starts 10 units after the icon's edge.
   constexpr float kPad = 8, kLabelGap = 10;
   const float half = prompt.icon / 2, text = prompt.x + half + kLabelGap;
-  const float left = prompt.icon_hidden ? text - kPad : prompt.x - half - kPad;
+  const float left = label_only ? text - kPad : prompt.x - half - kPad;
   return {left, prompt.y - half - kPad, text + prompt.label + kPad, prompt.y + half + kPad};
 }
 
@@ -179,12 +179,6 @@ bool ClickChooses(const MenuList& list) {
 bool ValuesOnly(const MenuList& list) {
   const auto shown_value = [](const MenuItem& item) { return item.shown && (item.slider || item.spinner); };
   return std::any_of(list.items.begin(), list.items.end(), shown_value) && !ClickChooses(list);
-}
-
-bool PromptTakesClick(const Prompt& prompt, bool clicks_choose) {
-  constexpr uint32_t kA = 0x1000;
-  if (prompt.y > kBottomRowY) return true;  // a dialog's
-  return prompt.buttons != kA || !clicks_choose;  // SELECT is the click on the item itself
 }
 
 uint32_t PromptButtons(std::string_view icon_path) {

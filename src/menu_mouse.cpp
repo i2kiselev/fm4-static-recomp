@@ -106,6 +106,7 @@ struct Shared {
   bool held = false;  // the left button is down
   int right_clicks = 0;
   int notches = 0, sideways_notches = 0;
+  input::UiPoint wheel_point;
 };
 
 // Lists and grids whose focused item the mouse turned off (the pointer off their items; game thread only).
@@ -195,7 +196,7 @@ void ChooseTap() {
 Clock::time_point g_last_keep{};  // a message box is up: key and pad presses are its, never held back
 // The wheel moves the focus away from the pointer: until the mouse moves or clicks again, the resting
 // pointer does not take it back (game thread only).
-bool g_wheel_led = false;
+std::optional<input::UiPoint> g_wheel_at;
 std::atomic<bool> g_relight{false};
 
 bool IsUnlit(uint32_t container) {
@@ -302,7 +303,6 @@ using fm4_guest::kRacePhotoVtable;
 std::atomic<uint32_t> g_race_submenu{0};
 std::atomic<bool> g_race_photo{false};
 std::atomic<bool> g_title_up{false};
-std::atomic<bool> g_sidebar_back_icon{false};
 // Right clicks go back one at a time, a screen's transition apart; one made meanwhile waits its turn, more are dropped.
 constexpr int64_t kBackSpacingMs = 700;
 constexpr int64_t kBackWaitMs = 900;  // a click still unanswered after this is forgotten
@@ -822,7 +822,7 @@ void StoreWord(uint8_t* base, uint32_t a, uint32_t value) {
 }
 
 // The prompts a bar shows now (those laid out somewhere: a hidden bar's sit at the origin).
-std::vector<input::Prompt> ReadPrompts(const uint8_t* base, uint32_t container, bool hidden_labels_too = false) {
+std::vector<input::Prompt> ReadPrompts(const uint8_t* base, uint32_t container) {
   std::vector<input::Prompt> prompts;
   if (!GuestPointer(container) || Word(base, container) != kBarVtable) return prompts;
   const uint32_t begin = Word(base, container + kPromptsBegin), end = Word(base, container + kPromptsEnd);
@@ -847,18 +847,10 @@ std::vector<input::Prompt> ReadPrompts(const uint8_t* base, uint32_t container, 
     // A prompt the bar has laid out has a measured label; a bar left from another screen keeps its
     // prompts piled at one spot with no label.
     if (!(prompt.icon > 0 && prompt.icon < 200 && prompt.label > 0 && prompt.label < 1000)) continue;
-    // Its label moved off the screen (ShowSelectLabel: SELECT where a click on the item does it): not there.
-    if (const uint32_t label = NthChild(base, inner, 0);
-        !hidden_labels_too && label && std::fabs(Float(base, label + 0x10) - 4000.0f) < 1) {
-      continue;
-    }
     char name[128] = {};
     if (!Readable(base, path, sizeof(name) - 1)) continue;
     std::memcpy(name, base + path, sizeof(name) - 1);
     prompt.buttons = input::PromptButtons(std::string_view(name, strnlen(name, sizeof(name) - 1)));
-    // The mouse in use: no icons (PromptSwap clears them), but for BACK where a right click does it; the label
-    // alone takes the click.
-    prompt.icon_hidden = input::MouseLast() && !(prompt.buttons == kButtonBBit && g_sidebar_back_icon);
     if (prompt.buttons) prompts.push_back(prompt);
   }
   return prompts;
@@ -907,11 +899,9 @@ std::optional<HomeButton> ReadHome(const uint8_t* base, uint32_t bar) {
   for (int n = 0; GuestPointer(up) && n < 32; ++n, up = Word(base, up + kParent)) {
     if (!Visible(base, up)) return std::nullopt;
   }
-  const uint32_t key = NthChild(base, icons, 1);
   HomeButton home;
   int count = 0;
   for (uint32_t icon = Word(base, icons + kChild); GuestPointer(icon) && count < 4; icon = Word(base, icon + kSibling)) {
-    if (icon == key && input::MouseLast()) continue;  // the key's icon is clear with the mouse in use
     const float x = Float(base, icon + kWorldX), y = Float(base, icon + kWorldY);
     const float half = kHomeIconHalf * std::fabs(Float(base, icon + kElementScale));
     if (!(std::fabs(x) <= 640 * std::max(1.f, NativeOptionsAspectScale()) && y < input::kBottomRowY && half > 0 && half < 60)) continue;
@@ -1081,83 +1071,6 @@ void LevelPromptLabels(PPCContext& ctx, uint8_t* base, uint32_t stack, const std
       });
     }
   }
-}
-
-// SELECT says nothing to the mouse where a click on the item does it: its label moves off the screen, with the game's
-// own setter (text ignores its element's opacity), and the bar's layout stays as it is. A dialog's OK is its button.
-constexpr float kLabelGoneY = 4000;
-// A side menu's bar is SELECT and BACK alone: with SELECT gone, BACK takes its slot (the prompt's inner group moves,
-// with the game's setter on the button's holder for it; the bar's own layout is left as it is).
-using fm4_guest::kSetElementX;
-constexpr uint32_t kPromptInnerHolder = 0xA4, kLocalX = 0x0C;
-void ShowSelectLabel(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t bar, bool hide) {
-  const uint32_t begin = Word(base, bar + kPromptsBegin), end = Word(base, bar + kPromptsEnd);
-  if (!GuestPointer(begin) || end < begin || (end - begin) / kPromptStride > 16) return;
-  uint32_t select = 0, back = 0;
-  int shown = 0;
-  for (uint32_t p = begin; p + kPromptStride <= end; p += kPromptStride) {
-    const uint32_t button = Word(base, p);
-    if (!GuestPointer(button) || Word(base, button) != kHelpButtonVtable) continue;
-    const uint32_t data = Word(base, button + kPromptData);
-    const uint32_t path = GuestPointer(data) ? Word(base, data + kDataIconPath) : 0;
-    char name[128] = {};
-    if (!GuestPointer(path) || !Readable(base, path, sizeof(name) - 1)) continue;
-    std::memcpy(name, base + path, sizeof(name) - 1);
-    const uint32_t buttons = input::PromptButtons(std::string_view(name, strnlen(name, sizeof(name) - 1)));
-    const bool on_screen = ShownOnScreen(base, PromptElement(base, button));
-    shown += on_screen ? 1 : 0;
-    if (buttons == kButtonBBit && (on_screen || !back)) back = button;
-    if (buttons == kButtonABit && (on_screen || !select)) select = button;
-    const uint32_t element = PromptElement(base, button);
-    // The bar reuses its buttons from screen to screen: one that was SELECT or a moved BACK may now be anything.
-    if (buttons != kButtonBBit) {
-      const uint32_t moved = NthChild(base, element, 0);
-      const uint32_t moved_holder = button + kPromptInnerHolder;
-      const uint32_t moved_target = Word(base, moved_holder + 4);
-      if (moved && GuestPointer(moved_target) && Word(base, moved_target + 4) == moved &&
-          std::fabs(Float(base, moved + kLocalX)) >= 0.5f) {
-        CallGuest(ctx, base, stack, kSetElementX, [&](PPCContext& c) {
-          c.r3.u64 = moved_holder;
-          c.f1.f64 = 0;
-        });
-      }
-    }
-    const uint32_t label = NthChild(base, NthChild(base, element, 0), 0);
-    if (!label) continue;
-    const uint32_t holder = button + kPromptLabelHolder;
-    const uint32_t target = Word(base, holder + 4);
-    if (!GuestPointer(target) || Word(base, target + 4) != label) continue;
-    const float now = Float(base, label + 0x10);
-    const bool gone = std::fabs(now - kLabelGoneY) < 1;
-    const bool want_gone = buttons == kButtonABit && hide && Float(base, element + kWorldY) <= input::kBottomRowY;
-    if (gone == want_gone) continue;
-    CallGuest(ctx, base, stack, kSetElementY, [&](PPCContext& c) {
-      c.r3.u64 = holder;
-      c.f1.f64 = want_gone ? kLabelGoneY : kLabelLevelY;
-    });
-  }
-  if (!back) return;
-  const uint32_t back_root = PromptElement(base, back), inner = NthChild(base, back_root, 0);
-  const uint32_t holder = back + kPromptInnerHolder;
-  const uint32_t target = Word(base, holder + 4);
-  if (!inner || !GuestPointer(target) || Word(base, target + 4) != inner) return;
-  float want = 0;
-  if (hide && select && shown == 2) {
-    const uint32_t select_root = PromptElement(base, select);
-    const float select_x = Float(base, select_root + kWorldX), back_x = Float(base, back_root + kWorldX);
-    if (select_x < 0 && select_x < back_x && Float(base, select_root + kWorldY) <= input::kBottomRowY) {
-      want = select_x - back_x;
-    }
-  } else if (hide && shown != 2 && shown != 0) {
-    want = 0;
-  } else if (hide) {
-    return;  // the bar between layouts: BACK stays where it is until it is back
-  }
-  if (std::fabs(Float(base, inner + kLocalX) - want) < 0.5f) return;
-  CallGuest(ctx, base, stack, kSetElementX, [&](PPCContext& c) {
-    c.r3.u64 = holder;
-    c.f1.f64 = want;
-  });
 }
 
 // The pointer's prompt highlight: the box last reported, and who draws it.
@@ -1605,7 +1518,7 @@ void RightClick() {
   ++state.right_clicks;
 }
 
-void WheelNotches(int notches, bool sideways) {
+void WheelNotches(int notches, bool sideways, input::UiPoint point) {
   if (AutovistaUp() && !g_viewer_list_up) {
     std::lock_guard lock(g_autovista_mutex);
     g_autovista.Notches(notches);
@@ -1613,6 +1526,8 @@ void WheelNotches(int notches, bool sideways) {
   }
   Shared& state = State();
   std::lock_guard lock(state.mutex);
+  state.wheel_point = point;
+  state.moved = false;  // A move before this notch must not replay as hover when its tap finishes.
   (sideways ? state.sideways_notches : state.notches) += notches;
 }
 
@@ -1675,8 +1590,6 @@ void RaceSubmenuDestroyed(uint32_t scene) {
 }
 
 bool TitleScreenUp() { return g_title_up.load(std::memory_order_relaxed); }
-
-bool SidebarBackIcon() { return g_sidebar_back_icon.load(std::memory_order_relaxed); }
 
 void AutovistaSticks(rex::input::X_INPUT_GAMEPAD& pad, double elapsed) {
   input::Sticks sticks;
@@ -1781,12 +1694,12 @@ void DialogAnswered() {
   g_dialog_ok_only = false;
 }
 
-void GateFocusBack(FocusBackGate& gate, rex::input::X_INPUT_GAMEPAD& pad) {
+void GateFocusBack(FocusBackGate& gate, rex::input::X_INPUT_GAMEPAD& pad, uint16_t pass_through) {
   const uint16_t pressed = uint16_t(pad.buttons & ~gate.last);
   gate.last = pad.buttons;
   const bool stick = std::abs(int(pad.thumb_lx)) > 16384 || std::abs(int(pad.thumb_ly)) > 16384;
   if (g_any_unlit && !g_modal && (pressed != 0 || stick)) {
-    gate.held_back = pad.buttons;
+    gate.held_back = uint16_t(pad.buttons & ~pass_through);
     gate.stick_held_back = stick;
     g_any_unlit = false;
     g_relight = true;
@@ -1822,6 +1735,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   input::PendingClick pending;
   bool moved = false, click = false, held = false;
   int right_clicks = 0, notches = 0, sideways_notches = 0;
+  input::UiPoint wheel_point;
   {
     Shared& state = State();
     std::lock_guard lock(state.mutex);
@@ -1832,6 +1746,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       g_choose = {};
       g_wake_click = {};
       g_back_waiting = g_hover_pending = false;
+      g_wheel_at.reset();
       if (state.aspect != NativeOptionsAspectScale()) {
         state.aspect = NativeOptionsAspectScale();
         state.pointer.reset();
@@ -1851,6 +1766,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     right_clicks = std::exchange(state.right_clicks, 0);
     notches = std::exchange(state.notches, 0);
     sideways_notches = std::exchange(state.sideways_notches, 0);
+    wheel_point = state.wheel_point;
   }
   if (right_clicks != 0 || notches != 0 || sideways_notches != 0 || !input::MouseLast()) g_choose = {};
   // The second click of a double-click: the first has already chosen.
@@ -1880,9 +1796,6 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     }
     UpdateTabKeys(base, lists);
     LevelPromptLabels(ctx, base, stack, bars);
-    if (!input::MouseLast()) {
-      for (const uint32_t bar : bars) ShowSelectLabel(ctx, base, stack, bar, false);
-    }
   }
   // The highlight is the mouse's: a key or the pad takes it away at once.
   if (!input::MouseLast()) NoteHighlight(std::nullopt);
@@ -1938,10 +1851,16 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     g_livery_drag = LiveryDrag{};
   }
   if (notches != 0 || sideways_notches != 0) {
-    g_wheel_led = true;
+    EndHover(ctx, base, stack);
+    g_wheel_at = wheel_point;
     g_hover_pending = false;
   }
-  if (moved || click) g_wheel_led = false;
+  if (g_wheel_at && moved && pointer && !click && !held &&
+      std::fabs(pointer->x - g_wheel_at->x) <= input::kClickSlop &&
+      std::fabs(pointer->y - g_wheel_at->y) <= input::kClickSlop) {
+    moved = false;
+  }
+  if (moved || click) g_wheel_at.reset();
   if (notches != 0) input::MenuWheelTaps().AddNotches(notches, g_wheel_along_row);
   if (sideways_notches != 0) input::MenuWheelTaps().AddNotches(sideways_notches, true);
   if (g_drag.container && (!held || !pointer || click || input::MenuWheelTaps().Busy() || !input::MouseLast())) {
@@ -2122,7 +2041,6 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   // (The flag is off behind the viewer's side menu too: a list on screen means the UI is not what is hidden.)
   const bool list_up = std::any_of(controls.begin(), controls.end(), [](const Control& c) { return c.list.has_value(); });
   if (!list_up && !active.modal && AutovistaUp() && !PhotoModeUp() && ViewerUiHidden(base)) {
-    g_sidebar_back_icon = false;
     NoteHighlight(std::nullopt);
     if (click) input::MenuWheelTaps().AddPress(kButtonYBit);
     return;
@@ -2232,7 +2150,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   }
   // With the mouse the last thing used, what is lit follows the resting pointer too: a screen that opens
   // lights the item under it, or nothing.
-  const bool settle = survey && input::MouseLast() && pointer.has_value() && !g_wheel_led;
+  const bool settle = survey && input::MouseLast() && pointer.has_value() && !g_wheel_at;
   if (!moved && !click && !settle && !g_back_waiting && !g_hover_pending) return;
   g_hover_pending = false;  // set again below only while the pointer is on a row it is held back from
   if ((moved || click) && REXCVAR_GET(fm4_menu_mouse_log)) {
@@ -2255,28 +2173,6 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       }
     }
   }
-  // A click on a prompt presses its button (the prompts are drawn over everything); the screen's SELECT is the
-  // click on the item (PromptTakesClick), and its label is gone.
-  // Whether a click on the bar's own screen chooses an item (a list of its scene, not only values to step or
-  // slide: a screen left under an overlay keeps its list on screen); placing a livery layer a left click
-  // drags the layer. When none does, OK (A) is the prompt's.
-  const auto clicks_choose = [&](uint32_t bar) {
-    if (livery) return false;
-    const uint32_t bar_scene = SceneOf(base, bar);
-    for (size_t i = 0; i < controls.size(); ++i) {
-      if (!active.active[i] || !controls[i].list || input::IsTabHeader(*controls[i].list)) continue;
-      if (bar_scene != 0 && SceneOf(base, controls[i].container) != bar_scene) continue;
-      if (input::ClickChooses(*controls[i].list)) return true;
-    }
-    return false;
-  };
-  if (input::MouseLast()) {
-    for (const Control& control : controls) {
-      if (Word(base, control.container) == kBarVtable) {
-        ShowSelectLabel(ctx, base, stack, control.container, clicks_choose(control.container));
-      }
-    }
-  }
   // A right click goes back, also while a screen is still fading in. Not in a dialog with a choice (it would answer
   // it; a box with only OK has nothing to lose, and closes), placing a livery layer, on the viewer's camera or on a
   // page of values whose bar keeps them with A (SAVE, OK: its BACK throws the changes away): those take a click on
@@ -2296,23 +2192,12 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     bool keeps_with_a = false;
     for (size_t i = 0; values && i < controls.size(); ++i) {
       if (!active.active[i] || Word(base, controls[i].container) != kBarVtable) continue;
-      // Its real buttons: a reused A prompt may still have its label parked off the screen.
-      for (const input::Prompt& prompt : ReadPrompts(base, controls[i].container, true)) {
+      for (const input::Prompt& prompt : controls[i].prompts) {
         keeps_with_a |= prompt.buttons == kButtonABit;
       }
     }
     const bool camera = AutovistaUp() && !g_viewer_list_up;
     const bool goes_back = DialogTakesOnlyOk() || (!active.modal && !livery && !(values && keeps_with_a) && !camera);
-    constexpr float kSidebarRight = -300;  // the left side menu's width: the bottom bars' prompts start past it
-    bool back_left = false, back_right = false;
-    for (size_t i = 0; i < controls.size(); ++i) {
-      if (!active.active[i]) continue;
-      for (const input::Prompt& prompt : controls[i].prompts) {
-        if (prompt.buttons != kButtonBBit || prompt.y > input::kBottomRowY) continue;
-        (prompt.x < kSidebarRight ? back_left : back_right) = true;
-      }
-    }
-    g_sidebar_back_icon = goes_back && !active.modal && !MainMenuState() && back_left && !back_right;
     g_back_waiting = g_back_waiting && goes_back && !MainMenuState();
     if (g_back_waiting && SteadyMs() >= g_back_ready_ms && !input::MenuWheelTaps().Busy()) {
       input::MenuWheelTaps().AddClick(true);
@@ -2332,11 +2217,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       if (!active.active[i]) continue;
       for (const input::Prompt& prompt : controls[i].prompts) {
         if (!input::PromptHit(prompt, *pointer)) continue;
-        if (input::PromptTakesClick(prompt, clicks_choose(controls[i].container))) {
-          input::Prompt text = prompt;
-          text.icon_hidden = true;  // under the label alone
-          lit = input::PromptBox(text);
-        }
+        lit = input::PromptBox(prompt, true);
         break;
       }
     }
@@ -2374,7 +2255,6 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       if (!active.active[i]) continue;
       for (const input::Prompt& prompt : controls[i].prompts) {
         if (input::PromptHit(prompt, *pointer)) {
-          if (!input::PromptTakesClick(prompt, clicks_choose(controls[i].container))) return;
           if (!g_unlit.empty()) Relight(ctx, base, stack);
           if (active.modal) DialogAnswered();
           g_chose_at = Clock::now();

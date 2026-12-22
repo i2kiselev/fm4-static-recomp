@@ -1,5 +1,8 @@
+// Copyright (c) 2026, i2kiselev
+// BSD 3-Clause License: see LICENSE in the repository root.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -278,42 +281,45 @@ TEST_CASE("The telemetry exit hint's D-pad goes on keyboard", "[prompt_swap]") {
   }
 }
 
-TEST_CASE("After a click in a menu every icon is clear", "[prompt_swap]") {
+TEST_CASE("Mouse activity keeps the current device's menu hints", "[prompt_swap]") {
+  REQUIRE_GAME_FILES();
+  FakeRegistry registry;
+  const auto textures = Textures();
+  Controls controls = DefaultControls();
+  controls.menu.keys[size_t(PadControl::kA)] = "N";
+  controls.menu.keys[size_t(PadControl::kB)] = "V";
+  PromptSwap swap(textures, *Font(), controls, registry.Hook());
+  const uint64_t a = HashOf(textures, "A_Button_F3"), b = HashOf(textures, "B_Button_F3");
+  swap.Update(true, InputContext::kMenu);
+  const auto keys = registry.images;
+  swap.Update(true, InputContext::kMenu, true);
+  CHECK(registry.images == keys);
+  CHECK(Shows(*registry.images.at(a), {"N"}));
+  CHECK(Shows(*registry.images.at(b), {"V"}));
+
+  swap.Update(false, InputContext::kMenu, true);
+  CHECK(registry.images.empty());
+  swap.Update(true, InputContext::kMenu, true);
+  CHECK(registry.images == keys);
+}
+
+TEST_CASE("Click to start replaces only the title's A prompt", "[prompt_swap]") {
   REQUIRE_GAME_FILES();
   FakeRegistry registry;
   const auto textures = Textures();
   PromptSwap swap(textures, *Font(), DefaultControls(), registry.Hook());
-  const uint64_t a = HashOf(textures, "A_Button_F3"), b = HashOf(textures, "B_Button_F3");
-  const uint64_t x = HashOf(textures, "X_Button_F3");
-  swap.Update(true, InputContext::kMenu);
-  const auto a_keycap = registry.images.at(a), x_keycap = registry.images.at(x);
-  swap.Update(false, InputContext::kMenu, true);  // even with a pad device: the mouse was last
-  REQUIRE(registry.images.contains(a));
-  REQUIRE(registry.images.contains(b));
-  CHECK(registry.images.at(a) != a_keycap);
-  CHECK_FALSE(Shows(*registry.images.at(a), {"ENTER"}));
-  // The title screen keeps A's icon, as the mouse: its line runs up to it.
-  const auto a_clear = registry.images.at(a);
+  const uint64_t a = HashOf(textures, "A_Button_F3");
   swap.Update(false, InputContext::kMenu, true, true);
-  CHECK(registry.images.at(a) != a_clear);
-  CHECK(registry.images.at(x) != x_keycap);
-  swap.Update(false, InputContext::kMenu, true, false);
-  CHECK(registry.images.at(a) == a_clear);
-  // B shows the right button only where a right click goes back.
-  const auto b_clear = registry.images.at(b);
-  swap.Update(false, InputContext::kMenu, true, false, true);
-  CHECK(registry.images.at(b) != b_clear);
-  CHECK(registry.images.at(a) == a_clear);
-  swap.Update(false, InputContext::kMenu, true, false, false);
-  CHECK(registry.images.at(b) == b_clear);
-  REQUIRE(registry.images.contains(x));
-  CHECK(registry.images.at(x) != x_keycap);
-  CHECK_FALSE(Shows(*registry.images.at(x), {"X"}));
-  // Not while driving: the right button is mouse look there.
-  swap.Update(true, InputContext::kDriving, true);
+  REQUIRE(registry.images.contains(a));
+  CHECK(registry.images.size() == 1);
+  const auto mouse = registry.images.at(a);
+  const auto left = RenderMouseButton(false, mouse->width);
+  REQUIRE(mouse->data.size() >= left.pixels.size());
+  CHECK(std::equal(left.pixels.begin(), left.pixels.end(), mouse->data.begin()));
+  swap.Update(false, InputContext::kMenu, true);
+  CHECK(registry.images.empty());
+  swap.Update(true, InputContext::kDriving, true, true);
   CHECK(Shows(*registry.images.at(a), {"SPACE"}));
-  // A key press gives the keycaps back.
-  swap.Update(true, InputContext::kMenu, false);
-  CHECK(registry.images.at(a) == a_keycap);
-  CHECK(registry.images.at(x) == x_keycap);
+  swap.Update(true, InputContext::kMenu, false, true);
+  CHECK(Shows(*registry.images.at(a), {"ENTER"}));
 }

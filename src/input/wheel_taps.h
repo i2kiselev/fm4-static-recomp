@@ -64,7 +64,7 @@ class MenuMouseKeys {
 
   void Focused(Clock::time_point now) { focused_at_ = now; }
   bool ClickCounts(Clock::time_point now) const { return now - focused_at_ >= kFocusClickWindow; }
-  // A key going down or up; true when it was another key than Shift (it gives the prompts back to the keys).
+  // A key going down or up; true when it was another key than Shift.
   bool Key(bool shift_key, bool down) {
     if (shift_key) {
       shift_ = down;
@@ -82,7 +82,7 @@ class MenuMouseKeys {
 // The mouse in menus is on unless the session is launched with --fm4_menu_mouse=false.
 bool MenuMouseEnabled();
 
-// The mouse was the last thing used in a menu (the prompts show its buttons); a key or the pad
+// The mouse was the last thing used in a menu; a key or the pad
 // clears it.
 void SetMouseLast(bool mouse);
 bool MouseLast();

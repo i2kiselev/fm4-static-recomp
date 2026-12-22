@@ -515,8 +515,6 @@ image = "rev1"
 0x822D59C0 = { at = 0x822D5478, fingerprint = "304139d47b5d1f26" }
 # kGameTicks: fragment, neighbours' shift
 0x8234BD70 = { at = 0x8234B888, fingerprint = "bfb5d9e01b8b5738" }
-# kSetElementX: fragment, neighbours' shift
-0x8237B428 = { at = 0x8237AF98, fingerprint = "7fe6edc8d9d9871c" }
 # kLiveryEditsGroup: fragment, neighbours' shift
 0x823E98D8 = { at = 0x823EC310, fingerprint = "f70b02e5574d3f0e" }
 # kLiveryAdjustGroup: identical function

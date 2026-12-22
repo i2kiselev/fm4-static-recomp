@@ -108,23 +108,18 @@ struct Prompt {
   float x = 0, y = 0;  // the icon's centre
   float icon = 20, label = 0;
   uint32_t buttons = 0;  // PromptButtons()
-  bool icon_hidden = false;  // the mouse in use: only the label is shown, and only it takes the click
 };
 bool PromptHit(const Prompt& prompt, UiPoint point);
 UiRect ToWindowRect(UiRect box, const MenuUiProjection& projection);
 
-// The prompt's clickable box (PromptHit), which the pointer's highlight covers too.
 // Of lists side by side (null: not in play), the one the point is on. A row's reach to the left for its label can run
 // over the column beside it: a list whose rows are really under the point comes first. -1: on none.
 int ListUnder(const std::vector<const MenuList*>& lists, UiPoint point);
 
-UiRect PromptBox(const Prompt& prompt);
+UiRect PromptBox(const Prompt& prompt, bool label_only = false);
 // Whether a click on an item of the list chooses it (A): not when every shown item is a value to step or
 // slide (ASSISTS & DIFFICULTY, TUNE SETUP): a click there changes the value, and OK is the prompt's.
 bool ClickChooses(const MenuList& list);
-// Whether a click on a prompt presses its button: all do, but for the bottom row's SELECT where a click on the item
-// itself chooses (its label is gone with the mouse in use).
-bool PromptTakesClick(const Prompt& prompt, bool clicks_choose);
 // A page of values (sliders, spinners) on screen, nothing to choose: its BACK can throw changes away. A list still
 // fading in, with nothing shown yet, is not one.
 bool ValuesOnly(const MenuList& list);

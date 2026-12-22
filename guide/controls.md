@@ -91,7 +91,8 @@ In menus, move the pointer over an item to highlight it. A
 **left click** chooses it. That goes for menu tiles and rows, colour swatches and vinyl shapes, the
 button prompts at the bottom (SAVE, COLOR FINE TUNE...), the tab names and their **Q** / **E**
 arrows, and the buttons of a message box. A click on nothing does nothing. With the pointer on nothing,
-nothing is lit; the first key or pad press lights the menu again where it was.
+the highlight disappears. The first key or pad press brings it back. **Esc** goes back on the
+first press wherever the menu allows it.
 
 **Right click** goes back in menus, including TUNE SETUP. **Esc** or a right click closes an OK-only message.
 Right click does nothing on the main menu, in a dialog with a choice, on settings pages that require
@@ -104,7 +105,8 @@ click the on-screen button instead.
   pointer, a click brings it to the middle, and a second click opens it, even with the mouse left where it was.
   A row cut off at a list's end comes into view and opens with one click.
 - The **mouse wheel** moves up and down through lists, and along a row of tiles (the main menu, the
-  upgrade shop's strip); hold **Shift** to move left and right in a grid, as in the car and track lists.
+  upgrade shop's strip). Hold **Shift** to move left and right in a grid, as in the car and track lists.
+  The selection stays where you scrolled until you move the pointer deliberately or click.
 - **Colours** (livery and paint): the colour under the pointer shows on the car at once; a click picks it.
 - **Placing a layer in the livery editor** (MOVE, SIZE, SPIN, SKEW, TRANSPARENCY): drag on the car to
   change the layer the way the tab says (MOVE follows the pointer), turn the **wheel** to size it and
@@ -112,9 +114,9 @@ click the on-screen button instead.
 
 - **Autovista and photo mode**: left drag walks the camera, right drag turns it, the wheel steps closer or back.
 
-With the mouse in use the prompts are plain text you can click, lit red under the pointer. SELECT goes where a
-click on the item does the same, and a side menu's BACK shows the right mouse button. Any key or pad button gives
-the usual prompts back.
+The bottom bar keeps the keys or controller buttons you used last. Move the pointer over an action to
+highlight it in red. Click the icon or the text to use it.
+
 Mouse controls follow the game picture at 16:9, 16:10, 21:9 and 32:9, including
 [STRETCH TO FILL](aspect-ratio.md). Clicks in the black bars are ignored.
 While driving, the right mouse button still controls mouse look.

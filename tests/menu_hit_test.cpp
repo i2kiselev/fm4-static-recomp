@@ -104,21 +104,6 @@ TEST_CASE("Prompts are clicked on their icon or their label", "[menu_hit]") {
   CHECK(PromptHit(select, {-521, -313}));  // just left of the icon (it is drawn a little right of centre)
 }
 
-TEST_CASE("The screen's SELECT and BACK leave the click to the mouse's buttons; a dialog's take it", "[menu_hit]") {
-  Prompt select{.x = -506, .y = -313, .icon = 20, .label = 48, .buttons = 0x1000};
-  Prompt back{.x = -400, .y = -313, .icon = 20, .label = 34, .buttons = 0x2000};
-  Prompt rename{.x = -300, .y = -313, .icon = 20, .label = 60, .buttons = 0x4000};
-  CHECK_FALSE(PromptTakesClick(select, true));
-  CHECK(PromptTakesClick(select, false));  // nothing else to click on the screen
-  CHECK(PromptTakesClick(back, true));  // BACK is a button of its own
-  CHECK(PromptTakesClick(back, false));
-  CHECK(PromptTakesClick(rename, true));
-  Prompt ok{.x = 300, .y = -40, .icon = 20, .label = 20, .buttons = 0x1000};
-  Prompt cancel{.x = 380, .y = -40, .icon = 20, .label = 50, .buttons = 0x2000};
-  CHECK(PromptTakesClick(ok, true));
-  CHECK(PromptTakesClick(cancel, true));
-}
-
 TEST_CASE("A click chooses an item, unless every item is a value to step or slide", "[menu_hit]") {
   MenuItem row;
   row.shown = true;
@@ -295,13 +280,11 @@ TEST_CASE("A prompt's box covers its icon, the gap and its label, with a margin"
   CHECK(box.Contains({-470, -313}));
   CHECK_FALSE(box.Contains({-425, -313}));
   CHECK(PromptHit(select, {-470, -313}));
-  // The icon hidden (the mouse in use): the label alone.
-  select.icon_hidden = true;
-  CHECK(PromptBox(select).min_x == Approx(-506 + 10 + 10 - 8));
-  // Centred on the text: it runs from 20 after the anchor for the label's width.
-  CHECK((PromptBox(select).min_x + PromptBox(select).max_x) / 2 == Approx(-506 + 20 + 48 / 2.0f));
-  CHECK_FALSE(PromptHit(select, {-510, -313}));
-  CHECK(PromptHit(select, {-470, -313}));
+  const UiRect underline = PromptBox(select, true);
+  CHECK(underline.min_x == Approx(-506 + 10 + 10 - 8));
+  CHECK((underline.min_x + underline.max_x) / 2 == Approx(-506 + 20 + 48 / 2.0f));
+  CHECK_FALSE(underline.Contains({-510, -313}));
+  CHECK(PromptHit(select, {-510, -313}));
 }
 
 TEST_CASE("Dragging a slider: the pointer's place on the bar is the target, steps stop within half a step", "[menu_hit]") {
