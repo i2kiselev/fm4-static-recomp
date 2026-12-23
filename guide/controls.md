@@ -98,10 +98,14 @@ arrows, and the buttons of a message box. A click on nothing does nothing. With 
 the highlight disappears. The first key or pad press brings it back. **Esc** goes back on the
 first press wherever the menu allows it.
 
-**Right click** goes back in menus, including TUNE SETUP. **Esc** or a right click closes an OK-only message.
-Right click does nothing on the main menu, in a dialog with a choice, on settings pages that require
-confirmation, on the Autovista and photo cameras, or while placing a livery layer. In those cases,
-click the on-screen button instead.
+**Right click** goes back in menus. In **TUNE SETUP**, it goes back until you make a change.
+While **APPLY** is visible, right click leaves your changes in place. Click **BACK** to choose
+whether to apply them.
+
+**Esc** or a right click closes an OK-only message.
+If a dialog offers a choice, click the button you want. Right click does nothing on the main menu,
+on settings pages that require confirmation, on the Autovista and photo cameras, or while placing
+a livery layer. In those cases, click the on-screen button instead.
 
 - **Sliders** (TUNE SETUP): click or drag along the bar.
 - **Choices with arrows** (AUDIO): a click on the row picks the next choice, the left arrow the one before.

@@ -2271,11 +2271,8 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
       }
     }
   }
-  // A right click goes back, also while a screen is still fading in. Not in a dialog with a choice (it would answer
-  // it; a box with only OK has nothing to lose, and closes), placing a livery layer, on the viewer's camera or on a
-  // page of values whose bar keeps them with A (SAVE, OK: its BACK throws the changes away): those take a click on
-  // their own prompt. A page of values with no A on its bar (TUNE SETUP, the pre-race menu's pages) keeps them as
-  // they are set, and its BACK is the way out.
+  // Back can discard edits or answer a dialog. Leave that choice to the on-screen prompts.
+  // TUNE SETUP adds A (APPLY) only after an edit, so the same page can allow Back or protect changes.
   {
     bool values = false;
     for (size_t b = 0; b < controls.size(); ++b) {
