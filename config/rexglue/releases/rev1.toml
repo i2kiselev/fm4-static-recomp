@@ -569,3 +569,7 @@ image = "rev1"
 0x8298DF70 = { at = 0x82998D60, fingerprint = "7fe6edc8d9d9871c" }
 # kNatalCursorPointer: data, 62 references in identical functions
 0x82E10C1C = { at = 0x82E10D9C, references = 70 }
+# kManufacturerCountReturn: identical function
+0x824088FC = { at = 0x8240B564, fingerprint = "aaa34637a4fd64ed" }
+# hook Fm4ManufacturerNewCarsQuery: identical function
+0x82857168 = { at = 0x8285E550, fingerprint = "dfcb87fd69046fcb" }

@@ -16,6 +16,7 @@
 #include "quick_race_laps.h"
 #include "quick_restart.h"
 #include "ui/gameplay_page.h"
+#include "ui/manufacturer_query.h"
 #include "ui/hostui/menu.h"
 
 REXCVAR_DEFINE_BOOL(fm4_skip_title_screen, false, "Forza Motorsport 4", "Test stand-in");
@@ -182,6 +183,29 @@ TEST_CASE("Race setup takes the setting on tracks with a Quick Race count", "[qu
   CHECK(QuickRaceLaps(0, 2, 12) == 0);
   CHECK(QuickRaceLaps(4, 1, 12) == 4);
   CHECK(QuickRaceLaps(4, 0x22, 12) == 4);
+}
+
+TEST_CASE("Manufacturer NEW checks the current profile by car key", "[manufacturer_query]") {
+  char sql[256] =
+      "SELECT COUNT() FROM Data_Car WHERE MakeID=54 AND IsCarOnDisc(Id)=0 AND IsCarVisible(Id) "
+      "AND IsDrivableCar(Id)=1 AND Id NOT IN  (SELECT rowid & 4294967295 FROM Profile2_ContentSeen "
+      "WHERE (rowid >> 32)=1) ";
+  const std::string original(sql);
+  fm4_static_recomp::UseSeenCarKey({sql, original.size() + 1});
+  CHECK(sql == original);
+  fm4_static_recomp::UseSeenCarKey(sql);
+  CHECK(std::string_view(sql) ==
+        "SELECT COUNT() FROM Data_Car WHERE MakeID=54 AND IsCarOnDisc(Id)=0 AND IsCarVisible(Id) "
+        "AND IsDrivableCar(Id)=1 AND NOT EXISTS (SELECT 1 FROM Profile2_ContentSeen "
+        "WHERE rowid=4294967296+Data_Car.Id AND (rowid>>32)=1)");
+}
+
+TEST_CASE("Other content types retain their original lookup", "[manufacturer_query]") {
+  char sql[256] = "Id NOT IN  (SELECT rowid & 4294967295 FROM Profile0_ContentSeen "
+                  "WHERE (rowid >> 32)=2) ";
+  const std::string original(sql);
+  fm4_static_recomp::UseSeenCarKey(sql);
+  CHECK(sql == original);
 }
 
 TEST_CASE("Track select's query gives the setting under the same column name",

@@ -791,6 +791,13 @@ address = 0x825E7BB0
 name = "Fm4QuickRaceTrackQuery"
 registers = ["r4"]
 
+# QueryRecordSet's fresh SQL path, under the database lock. Leave the cache path alone.
+[[midasm_hook]]
+address = 0x82857168
+name = "Fm4ManufacturerNewCarsQuery"
+context = true
+registers = ["r1", "r5"]
+
 # The controller poll's wheel force update (r3 = the wheel force state, its byte 5 set while
 # driving): outside driving the wheel driver holds the title's forces.
 [[midasm_hook]]

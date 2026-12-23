@@ -65,6 +65,7 @@
 #include "string_log.h"
 #include "ultrawide.h"
 #include "ui/brand_assets.h"
+#include "ui/manufacturer_query.h"
 #include "ui/saved_item_mask.h"
 
 REXCVAR_DEFINE_BOOL(fm4_road_detail_blur, true, "Forza Motorsport 4",
@@ -2358,6 +2359,13 @@ void Fm4QuickRaceSetupLaps(PPCRegister& r3, PPCRegister& r29) {
     REXLOG_INFO("Quick Race laps: {} instead of {}", laps, int32_t(r3.u32));
     r3.u64 = uint32_t(laps);
   }
+}
+
+void Fm4ManufacturerNewCarsQuery(PPCContext&, uint8_t* base, PPCRegister& r1, PPCRegister& r5) {
+  // QueryRecordSet saves LR at +0x78. Only the manufacturer count owns this stack buffer.
+  if (LoadGuestWord(base, r1.u32 + 0x78) != fm4_guest::kManufacturerCountReturn) return;
+  FM4_HOOK_CENSUS();
+  fm4_static_recomp::UseSeenCarKey({reinterpret_cast<char*>(base + r5.u32), 256});
 }
 
 // Track select's list query (r4), before the game formats it: the copy whose LAPS column
