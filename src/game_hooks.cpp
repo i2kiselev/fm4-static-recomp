@@ -273,6 +273,7 @@ void PublishPickerRows(const uint8_t* base, uint32_t scene, FreePlayPicker picke
 // Main loop ticks, for the UI placement's per-tick content extents.
 std::atomic<uint64_t> g_ui_tick{0};
 std::atomic<bool> g_advanced_camera{false};
+std::atomic<uint32_t> g_upgrade_shop{0}, g_upgrade_car{0};
 // Set when the switches below own gpu_pixel_shader_constant_override (none was given at launch).
 std::atomic<bool> g_switches_own_override{false};
 std::atomic<bool> g_applied_replay_blur{true};
@@ -1396,6 +1397,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
       !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
     g_advanced_camera = false;
+    g_upgrade_shop = 0;
+    fm4_static_recomp::menu_mouse::WorkshopScene(0, 0, 0, false);
     g_career_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
     return;
   }
@@ -1443,6 +1446,11 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   g_advanced_camera = flow == 12 && (active_table == fm4_guest::kLiveryColorSelectVtable ||
                                      active_table == fm4_guest::kLiveryLayerSelectVtable ||
                                      active_table == fm4_guest::kLiveryLayerPositionVtable);
+  const bool shop = flow == 14 && active_table == fm4_guest::kUpgradeShopVtable;
+  g_upgrade_shop = shop ? scene : 0;
+  if (!shop) g_upgrade_car = 0;
+  const uint32_t previous_table = active_table && previous_scene ? LoadGuestWord(base, previous_scene) : 0;
+  fm4_static_recomp::menu_mouse::WorkshopScene(scene, active_table, previous_table, shop && g_upgrade_car == scene);
   if (split_screen) {
     g_split_menu.store(scene ? fm4_static_recomp::SplitScreenMenuForScene(flow, LoadGuestWord(base, scene),
         fm4_guest::kSplitLobbyVtable, fm4_guest::kSplitOptionsVtable, base[scene + 0x4C] != 0) : SplitScreenMenu::kNone,
@@ -3382,6 +3390,22 @@ void PlaceUiChildren(const uint8_t* base, UiScene& scene, uint32_t node, bool ve
                                : fm4_static_recomp::PlaceUiSiblings(siblings);
   for (size_t i = 0; i < children.size(); ++i) scene.decided[children[i]] = placed[i];
 }
+
+// The shop submits its car viewport even behind a category icon or a power graph.
+// Only the live car hides the preview group's opaque backing.
+void ObserveUpgradePreview(uint32_t shop, uint32_t node) {
+  const uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
+  if (base[node + 0xA] != 1 || LoadGuestFloat(base, node + 0x6C) != -525 ||
+      LoadGuestFloat(base, node + 0x70) != 191) return;
+  const uint32_t group = LoadGuestWord(base, node + 4);
+  if (!group || LoadGuestWord(base, group) != 0x0E82C3CC) return;
+  for (uint32_t child = LoadGuestWord(base, node + 0xDC); child; child = LoadGuestWord(base, child + 0xD8)) {
+    const uint32_t record = LoadGuestWord(base, child + 4);
+    if (!record || LoadGuestWord(base, record) != 0x20C710BB) continue;
+    g_upgrade_car = base[child + 8] && LoadGuestFloat(base, child + 0xE0) > 0.01f ? 0 : shop;
+    return;
+  }
+}
 }  // namespace
 
 // Each Anark node after its inherited matrix is pushed (Rev 1 8233D04C in 8233CFF8; r30 = the
@@ -3391,6 +3415,7 @@ void PlaceUiChildren(const uint8_t* base, UiScene& scene, uint32_t node, bool ve
 // and its pushed matrix are mapped, its children recompute from that, and flags 10 (publish
 // now) and 20 (rebuild next tick, so the mapping never accumulates) are set. Cameras stay.
 void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
+  if (const auto shop = g_upgrade_shop.load(std::memory_order_relaxed)) ObserveUpgradePreview(shop, r31.u32);
   using fm4_static_recomp::UiBox;
   using fm4_static_recomp::UiPlacement;
   const bool splash = g_splash_layout.load(std::memory_order_relaxed);

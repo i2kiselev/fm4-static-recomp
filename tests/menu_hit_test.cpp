@@ -34,6 +34,26 @@ MenuList Career() {
 
 }  // namespace
 
+TEST_CASE("The upgrade camera occupies the placed preview above the tiles", "[menu_hit]") {
+  const auto check = [](float aspect, int x, int y, int width) {
+    const auto projection = MenuProjection({0, 0, 1280, 720}, aspect);
+    const auto view = UpgradeCarView(aspect);
+    const auto hit = [&](float px, float py) { return OverCarView(view, *ToUi(px, py, projection)); };
+    CHECK(hit(x, y));
+    CHECK(hit(x + width - 1, y + 311));
+    CHECK_FALSE(hit(x - 1, y));
+    CHECK_FALSE(hit(x, y - 1));
+    CHECK_FALSE(hit(x + width, y));
+    CHECK_FALSE(hit(x, y + 312));
+    CHECK_FALSE(hit(640, 550));
+    CHECK_FALSE(hit(640, 670));
+  };
+  check(1, 115, 169, 880);
+  check(0.9f, 115, 173, 880);
+  check(1.3125f, 88, 169, 975);
+  check(2, 58, 169, 1079);
+}
+
 TEST_CASE("Window pixels map to the game's UI space, letterbox bars outside", "[menu_hit]") {
   const ContentRect full{0, 0, 1920, 1080};
   auto centre = ToUi(960, 540, full);

@@ -151,6 +151,23 @@ TEST_CASE("Autovista: a wheel notch is a short step closer or back", "[autovista
   CHECK(mouse.Update(0.01).ly == 0);
 }
 
+TEST_CASE("A workshop drag keeps turning at the edge and drops a cancelled click", "[autovista_mouse]") {
+  AutovistaMouse mouse;
+  mouse.SetPhotoMode(true);
+  mouse.Press(true, {639, 0});
+  CHECK(mouse.Looking());
+  mouse.MoveBy(30, 0);
+  CHECK(mouse.Update(1.0 / 60).rx > 0);
+  mouse.MoveBy(-30, 0);
+  CHECK_FALSE(mouse.Release(true));
+  CHECK_FALSE(mouse.Looking());
+  mouse.Press(true, {639, 0});
+  mouse.Reset();
+  CHECK_FALSE(mouse.Looking());
+  CHECK_FALSE(mouse.Release(true));
+  CHECK(mouse.Update(1.0 / 60).rx == 0);
+}
+
 TEST_CASE("Autovista: Reset forgets presses, drags and notches", "[autovista_mouse]") {
   AutovistaMouse mouse;
   UiPoint at{0, 0};

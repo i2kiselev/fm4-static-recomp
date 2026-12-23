@@ -34,6 +34,8 @@ class AutovistaMouse {
  public:
   void Press(bool right, UiPoint at);
   void Move(UiPoint at);
+  void MoveBy(float dx, float dy) { Move({at_.x + dx, at_.y + dy}); }
+  bool Looking() const { return right_.down; }
   // True when it is a click: pressed here, never moved past kClickSlop.
   bool Release(bool right);
   void Notches(int notches);

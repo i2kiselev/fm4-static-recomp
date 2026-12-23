@@ -27,14 +27,15 @@ class PromptHighlight final : public rex::ui::UIDrawer {
   ~PromptHighlight();
 
   // The prompt's box in the game's UI space (1280 x 720, centred, y up); nullopt hides it.
-  void Show(std::optional<input::UiRect> box);
+  void Show(std::optional<input::UiRect> box, std::optional<input::UiRect> camera);
   void Draw(rex::ui::UIDrawContext& context) override;
 
  private:
   rex::ui::Presenter& presenter_;
   rex::ui::ImmediateDrawer& drawer_;
   std::unique_ptr<rex::ui::ImmediateTexture> white_;
-  std::optional<input::UiRect> box_;
+  std::unique_ptr<rex::ui::ImmediateTexture> camera_hint_;
+  std::optional<input::UiRect> box_, camera_;
   bool registered_ = false;
   std::chrono::steady_clock::time_point shown_at_{};
 };

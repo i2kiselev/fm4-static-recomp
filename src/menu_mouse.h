@@ -23,7 +23,11 @@ void LeftClick();
 void LeftRelease();
 // Right click (back, B) and wheel notches (D-pad steps): played from the game thread, after a focus the
 // pointer turned off is lit again (a list whose focused item is not lit ignores the pad).
-void RightClick();
+bool RightClick();  // true while the workshop camera owns this press
+void DragCamera(float dx, float dy);
+bool CameraHeld();
+std::optional<input::UiRect> CameraView();
+void WorkshopScene(uint32_t scene, uint32_t table, uint32_t previous_table, bool upgrade_preview);
 void WheelNotches(int notches, bool sideways, input::UiPoint point);
 void RightRelease();
 // Leaving the menus (a race): forget the pointer and any click.

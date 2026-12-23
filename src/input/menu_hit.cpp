@@ -2,6 +2,8 @@
 // BSD 3-Clause License: see LICENSE in the repository root.
 #include "input/menu_hit.h"
 
+#include "ultrawide.h"
+
 #include <set>
 #include <map>
 #include <algorithm>
@@ -90,6 +92,14 @@ UiRect ToWindowRect(UiRect box, const MenuUiProjection& projection) {
   const float sx = p.width / (kUiWidth * projection.squeeze_x);
   const float sy = p.height / (kUiHeight * projection.squeeze_y);
   return {cx + box.min_x * sx, cy - box.max_y * sy, cx + box.max_x * sx, cy - box.min_y * sy, box.tile};
+}
+
+UiRect UpgradeCarView(float aspect) {
+  const auto projection = MenuProjection({}, aspect);
+  const auto inset = UpgradePreviewViewport(projection.squeeze_x);
+  const int y = aspect < 1 ? PlaceUiViewportY(169, 312, 0, 720, {}, aspect).x : 169;
+  return {(inset.x - 640) * projection.squeeze_x, (360 - y - 312) * projection.squeeze_y,
+          (inset.x + inset.width - 640) * projection.squeeze_x, (360 - y) * projection.squeeze_y};
 }
 
 void LayoutGrid(MenuList& list, int shown_columns, float pitch_x, float pitch_y, float scale_x) {

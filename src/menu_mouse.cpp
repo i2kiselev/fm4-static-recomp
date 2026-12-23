@@ -126,6 +126,7 @@ std::vector<Unlit> g_unlit;
 std::atomic<bool> g_any_unlit{false};
 std::atomic<bool> g_dialog_ok_only{false};
 std::atomic<bool> g_modal{false};
+std::atomic<bool> g_color_sliders{false};
 bool g_wheel_along_row = false;  // the screen's lists are sideways strips: the wheel moves along them (Frame)
 
 // The career hub (CMainMenu, 0x8257BBE0 makes it) hides its menu ~9 s after the last button: a timer at
@@ -278,10 +279,12 @@ Shared& State() {
 std::atomic<int64_t> g_autovista_tick_ms{0};
 std::mutex g_autovista_mutex;
 input::AutovistaMouse g_autovista;
-// The paint screens' car (the colour choice, the livery editor): a right drag over the car turns the camera
+// In paint, decals and the upgrade shop a right drag over the car turns the camera
 // round it with the right stick, as fast as the pointer moves; a right click that does not move is still back.
 // Under g_autovista_mutex.
 input::AutovistaMouse g_car_view;
+uint32_t g_camera_scene = 0;
+std::optional<input::UiRect> g_camera_view;
 constexpr int64_t kAutovistaGoneMs = 300;
 constexpr uint32_t kButtonYBit = 0x8000;
 std::atomic<uint32_t> g_autovista_camera{0};
@@ -324,11 +327,6 @@ bool InAutovistaPicture(const std::optional<input::UiPoint>& point) {
 }
 
 int16_t ToStick(double v) { return int16_t(std::lround(std::clamp(v, -1.0, 1.0) * 32767)); }
-
-bool CarViewUp();
-bool OverCarView(const std::optional<input::UiPoint>& point) {
-  return point && point->y > input::kBottomRowY && !AutovistaUp() && CarViewUp();
-}
 
 std::mutex g_containers_mutex;
 std::unordered_set<uint32_t> g_containers;
@@ -971,27 +969,6 @@ struct Layer {
   int layer = -1;
 };
 
-// A paint screen with the car on show: a colour choice (CLiveryColorSelect, CCarColorSelect), the livery
-// editor's layers (CLiveryLayerSelect) or a layer's placement.
-bool CarViewUp() {
-  const uint8_t* const base = g_base;
-  if (!base) return false;
-  if (const uint32_t color = g_livery_color; GuestPointer(color) && Word(base, color) == kLiveryColorSelectVtable) {
-    return true;
-  }
-  if (const uint32_t layers = g_livery_layers;
-      GuestPointer(layers) && Word(base, layers) == kLiveryLayerSelectVtable) {
-    return true;
-  }
-  if (const uint32_t livery = g_livery; GuestPointer(livery) && Word(base, livery) == kLiveryPlacementVtable &&
-                                         Word(base, livery + 4) == kLiveryPlacementVtable2) {
-    return true;
-  }
-  std::lock_guard lock(g_containers_mutex);
-  return std::any_of(g_idle_screens.begin(), g_idle_screens.end(),
-                     [&](uint32_t screen) { return GuestPointer(screen) && Word(base, screen) == kCarColorVtable; });
-}
-
 // The scene (screen) a control belongs to.
 uint32_t ScreenOfControl(const uint8_t* base, uint32_t container) {
   if (SliderGroup(base, container)) container = Word(base, Word(base, container + kGroupControlsBegin));
@@ -1076,11 +1053,11 @@ std::mutex g_highlight_mutex;
 std::optional<input::UiRect> g_highlight;
 std::function<void(std::optional<input::UiRect>)> g_highlight_listener;
 
-void NoteHighlight(std::optional<input::UiRect> box) {
+void NoteHighlight(std::optional<input::UiRect> box, bool camera_changed = false) {
   std::function<void(std::optional<input::UiRect>)> listener;
   {
     std::lock_guard lock(g_highlight_mutex);
-    if (g_highlight == box) return;
+    if (!camera_changed && g_highlight == box) return;
     g_highlight = box;
     listener = g_highlight_listener;
   }
@@ -1512,25 +1489,68 @@ void LeftClick() {
   }
 }
 
-void RightClick() {
+void WorkshopScene(uint32_t scene, uint32_t table, uint32_t previous_table, bool upgrade_preview) {
+  std::optional<input::UiRect> view;
+  if (scene && !g_modal && !AutovistaUp() && input::MenuMouseEnabled() && !NativeOptionsOpen()) {
+    const float aspect = NativeOptionsAspectScale();
+    // Color Fine Tune keeps its colour scene directly underneath the three sliders.
+    const bool fine_tune = (previous_table == kLiveryColorSelectVtable || previous_table == kCarColorVtable) &&
+                           g_color_sliders;
+    if (upgrade_preview) {
+      view = input::UpgradeCarView(aspect);
+    } else if (fine_tune || (table == kLiveryColorSelectVtable && scene == g_livery_color) ||
+               (table == kLiveryLayerSelectVtable && scene == g_livery_layers) ||
+               (table == kLiveryPlacementVtable && scene == g_livery) || table == kCarColorVtable) {
+      const auto projection = input::MenuProjection({}, aspect);
+      const float edge = 640 * projection.squeeze_x;
+      view = input::UiRect{-edge, input::kBottomRowY, edge, 360 * projection.squeeze_y};
+    }
+  }
+  {
+    std::lock_guard lock(g_autovista_mutex);
+    const uint32_t owner = view ? scene : 0;
+    if (g_camera_scene == owner && g_camera_view == view) return;
+    g_camera_scene = owner;
+    g_camera_view = view;
+    g_car_view.Reset();
+  }
+  NoteHighlight(std::nullopt, true);
+}
+
+std::optional<input::UiRect> CameraView() {
+  std::lock_guard lock(g_autovista_mutex);
+  return g_camera_view;
+}
+
+bool CameraHeld() {
+  std::lock_guard lock(g_autovista_mutex);
+  return g_car_view.Looking();
+}
+
+void DragCamera(float dx, float dy) {
+  std::lock_guard lock(g_autovista_mutex);
+  g_car_view.MoveBy(dx, dy);
+}
+
+bool RightClick() {
   Shared& state = State();
   std::lock_guard lock(state.mutex);
+  std::lock_guard autovista(g_autovista_mutex);
   if (REXCVAR_GET(fm4_menu_mouse_log)) {
     REXLOG_INFO("Menu mouse: right press at {} {}, car view {}", state.pointer ? state.pointer->x : -1.f,
-                state.pointer ? state.pointer->y : -1.f, CarViewUp());
+                state.pointer ? state.pointer->y : -1.f, g_camera_view.has_value());
   }
   if (InAutovistaPicture(state.pointer)) {
-    std::lock_guard autovista(g_autovista_mutex);
     g_autovista.Press(true, state.camera);
-    return;
+    return false;
   }
-  // Over a paint screen's car: a drag turns the camera; let go without one, it is back (on the release).
-  if (OverCarView(state.pointer)) {
-    std::lock_guard autovista(g_autovista_mutex);
+  if (g_camera_view && state.pointer && input::OverCarView(*g_camera_view, *state.pointer) && !g_modal &&
+      !AutovistaUp()) {
     g_car_view.Press(true, state.camera);
-    return;
+    return true;
   }
   ++state.right_clicks;
+  return false;
 }
 
 void WheelNotches(int notches, bool sideways, input::UiPoint point) {
@@ -1576,12 +1596,16 @@ void RightRelease() {
 }
 
 void Reset() {
-  NoteHighlight(std::nullopt);
+  bool camera_changed;
   {
     std::lock_guard lock(g_autovista_mutex);
     g_autovista.Reset();
     g_car_view.Reset();
+    camera_changed = g_camera_view.has_value();
+    g_camera_view.reset();
+    g_camera_scene = 0;
   }
+  NoteHighlight(std::nullopt, camera_changed);
   Shared& state = State();
   std::lock_guard lock(state.mutex);
   state.pointer.reset();
@@ -1616,7 +1640,7 @@ void AutovistaSticks(rex::input::X_INPUT_GAMEPAD& pad, double elapsed) {
     std::lock_guard lock(g_autovista_mutex);
     if (!AutovistaUp() || g_viewer_list_up) {
       g_autovista.Reset();
-      // A paint screen's car turned by a right drag (only the right stick: the left one works the screen).
+      // The workshop's car turned by a right drag (only the right stick: the left one works the screen).
       g_car_view.SetPhotoMode(true);
       const input::Sticks turn = g_car_view.Update(elapsed);
       if (turn.rx != 0) pad.thumb_rx = ToStick(turn.rx);
@@ -2020,6 +2044,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
   static std::vector<Target> previous;
   std::vector<Target> layout{{uint32_t(active.modal), 0, 0, 0, {}}};
   bool brought_active = false;
+  bool color_sliders = false;
   for (size_t i = 0; i < controls.size(); ++i) {
     if (!active.active[i]) continue;
     const auto& c = controls[i];
@@ -2027,6 +2052,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     const auto& candidate = candidates[i];
     layout.push_back({candidate.screen, c.container, candidate.opened, candidate.layer, {}});
     if (c.list) {
+      if (c.list->items.size() == 3 && SliderGroup(base, c.container)) color_sliders = true;
       for (const auto& item : c.list->items) {
         if (item.shown) {
           layout.push_back({item.id, uint32_t(item.index), 0, candidate.layer,
@@ -2093,6 +2119,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     if (active.active[i]) home = controls[i].home;
   }
   g_modal = active.modal;
+  g_color_sliders = color_sliders;
   // A delayed choose is for its list as it was: not a box that opened since, nor a list no longer the active one.
   if (g_choose.container) {
     bool still_active = false;

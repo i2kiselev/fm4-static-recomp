@@ -207,10 +207,22 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
     }
   }
   ~MenuMouse() override {
+    ReleaseCamera();
     window_.RemoveListener(this);
     window_.RemoveInputListener(this);
   }
 
+  void ReleaseCamera() {
+    if (!camera_) return;
+    camera_ = false;
+    window_.SetRelativeMouseMode(false);
+  }
+
+  // ReXApp exits the process in OnClosing before later listeners get that event.
+  bool OnCloseRequested(rex::ui::UIEvent&) override {
+    ForgetPointer();
+    return true;
+  }
   void OnResize(rex::ui::UISetupEvent&) override { ForgetPointer(); }
   void OnLostFocus(rex::ui::UISetupEvent&) override { ForgetPointer(); }
 
@@ -219,6 +231,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
 
   void OnMouseDown(rex::ui::MouseEvent& e) override {
     if (!InMenus()) return;
+    if (camera_) return;
     if (!state_.ClickCounts(std::chrono::steady_clock::now())) return;
     const auto point = ToUi(e);
     if (!point) return;
@@ -231,19 +244,30 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
     } else if (e.button() == rex::ui::MouseEvent::Button::kRight) {
       fm4_static_recomp::input::SetMouseLast(true);
       fm4_static_recomp::menu_mouse::PointerMoved(point);  // where it is pressed: a drag over the car turns it
-      fm4_static_recomp::menu_mouse::RightClick();
+      if (fm4_static_recomp::menu_mouse::RightClick()) {
+        // A press at the edge can leave the window before the first motion event arrives.
+        camera_ = window_.SetRelativeMouseMode(true);
+      }
     }
   }
   // The end of a slider drag.
   void OnMouseUp(rex::ui::MouseEvent& e) override {
     if (e.button() == rex::ui::MouseEvent::Button::kLeft) fm4_static_recomp::menu_mouse::LeftRelease();
-    if (e.button() == rex::ui::MouseEvent::Button::kRight) fm4_static_recomp::menu_mouse::RightRelease();
+    if (e.button() == rex::ui::MouseEvent::Button::kRight) {
+      ReleaseCamera();
+      fm4_static_recomp::menu_mouse::RightRelease();
+    }
   }
 
   // The item under the pointer takes the focus (the game thread moves it there).
   void OnMouseMove(rex::ui::MouseEvent& e) override {
     if (!InMenus()) return;
     const auto point = ToUi(e);
+    if (camera_) {
+      const auto& picture = projection_->picture;
+      fm4_static_recomp::menu_mouse::DragCamera(e.dx() * 1280 / picture.width, -e.dy() * 720 / picture.height);
+      return;
+    }
     if (point && last_ && std::fabs(point->x - last_->x) < 1 && std::fabs(point->y - last_->y) < 1) return;
     last_ = point;
     fm4_static_recomp::input::SetMouseLast(true);
@@ -254,6 +278,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
     if (!InMenus()) return;
     const auto point = ToUi(e);
     if (!point) return;
+    if (camera_) return;
     // Whole notches; a touchpad's small steps add up.
     wheel_ += e.scroll_y();
     const int notches = wheel_ / int(rex::ui::MouseEvent::kScrollPerDetent);
@@ -264,6 +289,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
 
  private:
   void ForgetPointer() {
+    ReleaseCamera();
     wheel_ = 0;
     fm4_static_recomp::input::MenuWheelTaps().Clear();
     last_.reset();
@@ -318,6 +344,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
   std::optional<fm4_static_recomp::input::UiPoint> last_;
   fm4_static_recomp::input::MenuMouseKeys state_;
   KeyWatch keys_{window_, state_};
+  bool camera_ = false;
   int wheel_ = 0;
 };
 
@@ -1012,14 +1039,17 @@ class Fm4App final : public rex::ReXApp {
   }
 
   void ShowPromptHighlight(std::optional<fm4_static_recomp::input::UiRect> box) {
+    if (!menu_mouse_) return;
+    const auto camera = fm4_static_recomp::menu_mouse::CameraView();
+    if (!fm4_static_recomp::menu_mouse::CameraHeld()) menu_mouse_->ReleaseCamera();
     if (!prompt_highlight_) {
-      if (!box) return;
+      if (!box && !camera) return;
       rex::ui::Presenter* const presenter =
           runtime() && runtime()->graphics_system() ? runtime()->graphics_system()->presenter() : nullptr;
       if (!presenter || !immediate_drawer()) return;
       prompt_highlight_ = std::make_unique<fm4_static_recomp::ui::PromptHighlight>(*presenter, *immediate_drawer());
     }
-    prompt_highlight_->Show(box);
+    prompt_highlight_->Show(box, camera);
   }
 
   void OpenGraphicsPage(std::shared_ptr<fm4_static_recomp::hostui::NativeSession> session = {}) {
@@ -1119,6 +1149,7 @@ class Fm4App final : public rex::ReXApp {
                         return ui::CreateDevToolsPage(std::move(dev));
                       }});
     }
+    if (fm4_static_recomp::menu_mouse::CameraHeld()) fm4_static_recomp::menu_mouse::Reset();
     if (!host_ui_->Open(std::move(tabs), 0, session) && session) session->Close();
   }
 

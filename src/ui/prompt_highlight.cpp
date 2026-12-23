@@ -3,6 +3,7 @@
 #include "ui/prompt_highlight.h"
 
 #include "game_hooks.h"
+#include "input/keycap.h"
 
 #include <algorithm>
 #include <array>
@@ -32,6 +33,29 @@ float Smooth(float t) {
   return t * t * (3 - 2 * t);
 }
 
+std::unique_ptr<rex::ui::ImmediateTexture> CameraHint(rex::ui::ImmediateDrawer& drawer) {
+  constexpr int size = 96;
+  const auto mouse = input::RenderMouseButton(true, size);
+  std::array<uint32_t, 2 * size * size> pixels{};
+  for (int y = 0; y < size; ++y) {
+    for (int x = 0; x < size; ++x) {
+      const auto* p = &mouse.pixels[4 * (y * size + x)];
+      auto* row = pixels.data() + y * 2 * size;
+      row[size + x] = p[0] < 100 ? kRed | uint32_t(p[3]) << 24 : Rgba(p[0], p[1], p[2], p[3]);
+      const int dx = std::abs(x - 48), dy = std::abs(y - 52);
+      const int radius2 = dx * dx + dy * dy;
+      const bool body = (dx < 43 && dy < 29) || (dx < 17 && y >= 12 && y < 28);
+      if (body) {
+        const bool lens = radius2 < 21 * 21 && radius2 > 13 * 13;
+        const bool flash = x >= 72 && x < 84 && y >= 29 && y < 35;
+        row[x] = lens || flash ? Rgba(32, 32, 32, 255) : Rgba(220, 220, 220, 255);
+      }
+    }
+  }
+  return drawer.CreateTexture(2 * size, size, rex::ui::ImmediateTextureFilter::kLinear, false,
+                              reinterpret_cast<const uint8_t*>(pixels.data()));
+}
+
 }  // namespace
 
 PromptHighlight::PromptHighlight(rex::ui::Presenter& presenter, rex::ui::ImmediateDrawer& drawer)
@@ -44,13 +68,15 @@ PromptHighlight::~PromptHighlight() {
   if (registered_) presenter_.RemoveUIDrawerFromUIThread(this);
 }
 
-void PromptHighlight::Show(std::optional<input::UiRect> box) {
+void PromptHighlight::Show(std::optional<input::UiRect> box, std::optional<input::UiRect> camera) {
   if (box && box_ != box) shown_at_ = std::chrono::steady_clock::now();
   box_ = box;
-  if (box_ && !registered_) {
+  camera_ = camera;
+  if (camera && !camera_hint_) camera_hint_ = CameraHint(drawer_);
+  if ((box_ || camera_) && !registered_) {
     presenter_.AddUIDrawerFromUIThread(this, kZOrder);
     registered_ = true;
-  } else if (!box_ && registered_) {
+  } else if (!box_ && !camera_ && registered_) {
     presenter_.RemoveUIDrawerFromUIThread(this);
     registered_ = false;
   }
@@ -58,21 +84,14 @@ void PromptHighlight::Show(std::optional<input::UiRect> box) {
 }
 
 void PromptHighlight::Draw(rex::ui::UIDrawContext& context) {
-  if (!box_ || !white_) return;
+  if (!white_) return;
   const auto rect = presenter_.GetPaintedGuestOutputRectFromUIThread();
   if (!rect || !rect->width || !rect->height) return;
   const auto projection = input::MenuProjection(
       {float(rect->x), float(rect->y), float(rect->width), float(rect->height)}, NativeOptionsAspectScale());
-  const auto pixels = input::ToWindowRect(*box_, projection);
   const float scale = projection.picture.height / (720 * projection.squeeze_y);
-  // Fading in: drawn again each paint until it is full.
-  const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - shown_at_).count();
-  const float open = float(std::clamp(since / kOpenSeconds, 0.0, 1.0));
-  if (open < 1) presenter_.RequestUIPaintFromUIThread();
-  const float fade = std::min(1.0f, open * 2.5f);
-  const float opened = 1 - (1 - open) * (1 - open) * (1 - open);
-  const auto alpha = [&](uint32_t a) { return uint32_t(std::lround(a * fade)); };
-  const auto submit = [&](const std::vector<rex::ui::ImmediateVertex>& vertices, const std::vector<uint16_t>& indices) {
+  const auto submit = [&](const std::vector<rex::ui::ImmediateVertex>& vertices, const std::vector<uint16_t>& indices,
+                          rex::ui::ImmediateTexture* texture = nullptr) {
     drawer_.Begin(context, float(context.render_target_width()), float(context.render_target_height()));
     rex::ui::ImmediateDrawBatch batch;
     batch.vertices = vertices.data();
@@ -82,11 +101,28 @@ void PromptHighlight::Draw(rex::ui::UIDrawContext& context) {
     drawer_.BeginDrawBatch(batch);
     rex::ui::ImmediateDraw draw;
     draw.count = int(indices.size());
-    draw.texture = white_.get();
+    draw.texture = texture ? texture : white_.get();
     drawer_.Draw(draw);
     drawer_.EndDrawBatch();
     drawer_.End();
   };
+  if (camera_ && camera_hint_) {
+    const auto view = input::ToWindowRect(*camera_, projection);
+    const float x = view.min_x + 14 * scale, y = view.min_y + 12 * scale;
+    const float right = x + 60 * scale, bottom = y + 30 * scale;
+    constexpr uint32_t white = 0xFFFFFFFF;
+    submit({{x, y, 0, 0, white}, {right, y, 1, 0, white}, {right, bottom, 1, 1, white}, {x, bottom, 0, 1, white}},
+           {0, 1, 2, 0, 2, 3}, camera_hint_.get());
+  }
+  if (!box_) return;
+  const auto pixels = input::ToWindowRect(*box_, projection);
+  // Fading in: drawn again each paint until it is full.
+  const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - shown_at_).count();
+  const float open = float(std::clamp(since / kOpenSeconds, 0.0, 1.0));
+  if (open < 1) presenter_.RequestUIPaintFromUIThread();
+  const float fade = std::min(1.0f, open * 2.5f);
+  const float opened = 1 - (1 - open) * (1 - open) * (1 - open);
+  const auto alpha = [&](uint32_t a) { return uint32_t(std::lround(a * fade)); };
   if (box_->tile) {
     const float tx0 = pixels.min_x, tx1 = pixels.max_x, ty0 = pixels.min_y, ty1 = pixels.max_y;
     const uint32_t top = Rgba(255, 255, 255, alpha(uint32_t(kTileTopAlpha)));

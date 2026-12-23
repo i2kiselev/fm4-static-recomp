@@ -51,6 +51,11 @@ struct UiRect {
   bool operator==(const UiRect&) const = default;
 };
 
+UiRect UpgradeCarView(float aspect);
+inline bool OverCarView(UiRect view, UiPoint p) {
+  return p.x >= view.min_x && p.x < view.max_x && p.y > view.min_y && p.y <= view.max_y;
+}
+
 // One item of a menu list, as the game lays it out (UI space).
 struct MenuItem {
   bool shown = false;

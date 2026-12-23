@@ -113,6 +113,9 @@ click the on-screen button instead.
   upgrade shop's strip). Hold **Shift** to move left and right in a grid, as in the car and track lists.
   Turn the wheel one notch at a time for precise selection. After a fast spin, at most one more step
   follows the current one. The selection stays where you scrolled until you move the pointer deliberately or click.
+- In **Paint Car**, the livery editor and **Upgrade Shop**, look for the camera and mouse in the upper
+  left of the car view. Hold the **right mouse button** over the car and drag to turn it. The pointer
+  stays inside the window until you let go. A right click without dragging still works as before.
 - **Colours** (livery and paint): the colour under the pointer shows on the car at once; a click picks it.
 - **Placing a layer in the livery editor** (MOVE, SIZE, SPIN, SKEW, TRANSPARENCY): drag on the car to
   change the layer the way the tab says (MOVE follows the pointer), turn the **wheel** to size it and
