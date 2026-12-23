@@ -397,6 +397,42 @@ MenuList Swatches() {
 }
 }  // namespace
 
+TEST_CASE("Change Badge covers the profile list and uses the placed column width", "[menu_hit]") {
+  Candidate profile{true, 0x6B, 100, false, -735, -487, 148, 1, 10, 230};
+  Candidate bar{false, 0x6B, 100};
+  bar.screen = 1;
+  for (const float width : {220.f, 300.f, 476.f}) {
+    MenuList grid;
+    grid.grid_rows = 3;
+    grid.items = {{true, 25 - width / 2, -101, 25 + width / 2, 22},
+                  {true, 25 + width / 2, -101, 25 + 1.5f * width, 22}, {}};
+    LayoutGrid(grid, 5, 220, 124, width / 220);
+    const float edge = 25 + width / 2;
+    CHECK(ItemAt(grid, {edge - 1, -40}) == 0);
+    CHECK(ItemAt(grid, {edge, -40}) == 1);
+    CHECK(ItemAt(grid, {edge - 0.0001f, -40}) == 1);
+    CHECK(ItemAt(grid, {edge + width - 1, -40}) == 1);
+    CHECK(ItemAt(grid, {edge + width, -40}) == -1);
+    CHECK_FALSE(grid.items.back().shown);
+    Candidate badges{true, 0x6A, 100, false, 25 - 2.5f * width, 25 + 2.5f * width,
+                     -225.5f, 2, 20, 146.5f + grid.grid_header};
+    for (const float shift : {0.f, 40.f}) {
+      auto behind = profile;
+      behind.min_y += shift;
+      behind.max_y += shift;
+      const auto active = ChooseActive({behind, bar, badges});
+      CHECK_FALSE(active.active[0]);
+      CHECK_FALSE(active.active[1]);
+      CHECK(active.active[2]);
+    }
+    CHECK(ItemAt(grid, {25, 170}) == -1);
+  }
+  auto paint = Swatches();
+  LayoutGrid(paint, 22, 45, 12, 1);
+  CHECK(paint.grid_header == 0);
+  CHECK(ItemAt(paint, {-449, -175}) == 9);
+}
+
 TEST_CASE("A grid: the cell under the point, edge to edge", "[menu_hit]") {
   const MenuList grid = Swatches();
   CHECK(ItemAt(grid, {-480, -175}) == 0);

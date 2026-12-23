@@ -11,6 +11,9 @@
 namespace fm4_static_recomp::input {
 namespace {
 
+// Exact window pixel edges can land a few float ULPs to either side in UI space.
+constexpr float kEdgeTolerance = 0.001f;
+
 constexpr float kUiWidth = 1280, kUiHeight = 720;
 
 float CentreX(const MenuItem& item) { return (item.min_x + item.max_x) / 2; }
@@ -89,9 +92,24 @@ UiRect ToWindowRect(UiRect box, const MenuUiProjection& projection) {
   return {cx + box.min_x * sx, cy - box.max_y * sy, cx + box.max_x * sx, cy - box.min_y * sy, box.tile};
 }
 
+void LayoutGrid(MenuList& list, int shown_columns, float pitch_x, float pitch_y, float scale_x) {
+  if (list.grid_rows == 3 && shown_columns == 5 && pitch_x == 220 && pitch_y == 124) {
+    pitch_x *= scale_x;
+    // Change Badge covers the previous rows up to the player card, even when tall layouts lift those rows.
+    list.grid_header = 308 - 146;
+  }
+  for (MenuItem& item : list.items) {
+    if (!item.shown) continue;
+    const float x = CentreX(item), y = CentreY(item);
+    item.min_x = x - pitch_x / 2, item.max_x = x + pitch_x / 2;
+    item.min_y = y - pitch_y / 2, item.max_y = y + pitch_y / 2;
+  }
+}
+
 int ItemAt(const MenuList& list, UiPoint point) {
   // A grid's cells are laid edge to edge: the one the point is in.
   if (list.grid_rows > 0) {
+    point.x += kEdgeTolerance;
     for (int i = 0; i < int(list.items.size()); ++i) {
       const MenuItem& item = list.items[size_t(i)];
       if (item.shown && point.x >= item.min_x && point.x < item.max_x && point.y > item.min_y &&
@@ -234,9 +252,6 @@ int TabClick(const MenuList& list, UiPoint point) {
   if (list.items[2].shown && point.x > centre + spacing / 2) return 1;
   return 0;
 }
-
-// Exact window pixel edges can land a few float ULPs to either side in UI space.
-constexpr float kEdgeTolerance = 0.001f;
 
 void ConsiderControlImage(MenuItem& item, UiRect image) {
   const float width = image.max_x - image.min_x, height = image.max_y - image.min_y;

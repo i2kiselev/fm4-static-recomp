@@ -695,13 +695,9 @@ std::optional<input::MenuList> ReadGrid(const uint8_t* base, uint32_t grid) {
         bool any = false;
         Bounds(base, cell, 0, item, any);
         item.shown = any;
-        if (any) {
-          const float x = (item.min_x + item.max_x) / 2, y = (item.min_y + item.max_y) / 2;
-          item.min_x = x - pitch_x / 2, item.max_x = x + pitch_x / 2;
-          item.min_y = y - pitch_y / 2, item.max_y = y + pitch_y / 2;
-        }
         list.items.push_back(item);
       }
+      input::LayoutGrid(list, shown, pitch_x, pitch_y, Float(base, holder + 0x7C));
       return list;
     }
     holder = Word(base, holder + kSibling);
@@ -1995,6 +1991,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
         candidate.max_y = any ? std::max(candidate.max_y, item.max_y) : item.max_y;
         any = true;
       }
+      candidate.max_y += control.list->grid_header;
       candidate.screen = ScreenOfControl(base, container);
       {
         std::lock_guard lock(g_containers_mutex);

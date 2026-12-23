@@ -86,7 +86,10 @@ struct MenuList {
   // A grid (PAINT CAR's colour swatches, VINYL SELECT): its items are the cells on screen, column by
   // column, this many to a column; an item's index is its cell's. 0: a plain list.
   int grid_rows = 0;
+  float grid_header = 0;
 };
+
+void LayoutGrid(MenuList& list, int shown_columns, float pitch_x, float pitch_y, float scale_x);
 
 inline int EntryOf(const MenuList& list, int item) {
   if (item < 0 || item >= int(list.items.size())) return -1;
