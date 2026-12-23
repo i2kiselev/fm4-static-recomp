@@ -70,6 +70,11 @@ kScreenWake = 0x824E4A60
 kGameTicks = 0x8234BD70
 # Shows the pre-race menu again.
 kPreRaceShow = 0x825BED40
+# Replay playback dispatches a scene event when its controls are hidden.
+kReplaySceneEvent = 0x822B1DC8
+# Replay controls: press and release of A over CAMERA TYPE or CHANGE CAR.
+kReplaySelectorOpen = 0x82651B08
+kReplaySelectorApply = 0x82651D10
 # Restarts a screen timer.
 kTimerRestart = 0x822D59C0
 # Moves a focus group to a control.
@@ -217,6 +222,9 @@ kPhotoCameraVtable = 0x8202695C
 kRacePhotoVtable = 0x820421A4
 # CPreRace's vtable (the pre-race menu).
 kPreRaceVtable = 0x820438FC
+# The race replay scene and the event that reveals its controls.
+kReplayVtable = 0x82043B2C
+kReplayShow = 0x82DDEB30
 # The car colour screen's vtable.
 kCarColorVtable = 0x82027614
 # CUI4CtrlFocusGroup's vtable (which control the D-pad works).

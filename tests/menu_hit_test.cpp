@@ -357,6 +357,27 @@ TEST_CASE("A drag belongs to the same shown slider and focused entry", "[menu_hi
   CHECK_FALSE(DraggedSlider(list, 0, 12, 3));
 }
 
+TEST_CASE("Replay camera and car rows take clicks on arrows, centre and the opening icon", "[menu_hit]") {
+  const UiRect row{-765, -287, -468, -255}, camera{-645, -325, -616, -299}, car{-615, -325, -586, -299};
+  CHECK(ReplayHit(row, camera, {-754, -272}, 0) == ReplayAction::kPrevious);
+  CHECK(ReplayHit(row, car, {-480, -272}, 0) == ReplayAction::kNext);
+  CHECK(ReplayHit(row, camera, {-612, -272}, 0) == ReplayAction::kApply);
+  CHECK(ReplayHit(row, camera, {-631, -312}, 0) == ReplayAction::kApply);
+  CHECK(ReplayHit(row, car, {-601, -312}, 0) == ReplayAction::kApply);
+  CHECK(ReplayHit(row, car, {-631, -312}, 0) == ReplayAction::kNone);
+  CHECK(ReplayHit({-765, -327, -468, -295}, car, {-631, -312}, 0) == ReplayAction::kNone);
+  CHECK(ReplayHit(row, camera, {-612, -288}, 0) == ReplayAction::kNone);
+  CHECK(ReplayHit({}, camera, {0, 0}, 0) == ReplayAction::kNone);
+}
+
+TEST_CASE("The wheel browses a replay selector only over its row", "[menu_hit]") {
+  const UiRect row{-565, -287, -268, -255}, icon{-445, -325, -416, -299};
+  CHECK(ReplayHit(row, icon, {-416, -272}, 2) == ReplayAction::kPrevious);
+  CHECK(ReplayHit(row, icon, {-554, -272}, -1) == ReplayAction::kNext);
+  CHECK(ReplayHit(row, icon, {-431, -312}, 1) == ReplayAction::kNone);
+  CHECK(ReplayHit(row, icon, {-267, -272}, -1) == ReplayAction::kNone);
+}
+
 TEST_CASE("AUDIO uses the placed arrows and track even when text extends beyond them", "[menu_hit]") {
   MenuItem music;
   music.shown = music.spinner = true;

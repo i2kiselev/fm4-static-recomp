@@ -125,6 +125,10 @@ a livery layer. In those cases, click the on-screen button instead.
   change the layer the way the tab says (MOVE follows the pointer), turn the **wheel** to size it and
   **Shift** + wheel to spin it. A click on the car does not confirm the layer: OK does.
 
+- In **Replay Theater** and **View Replay** after a race, move the mouse to bring the controls back.
+  Click **CAMERA TYPE** or **CHANGE CAR** to open its row. Click the arrows or turn the wheel over the
+  row to browse. Click the same icon, click the middle of the row or right-click to apply and close it.
+  Changing cars can resume a paused replay.
 - **Autovista and photo mode**: left drag walks the camera, right drag turns it, the wheel steps closer or back.
 
 The bottom bar keeps the keys or controller buttons you used last. Move the pointer over an action to

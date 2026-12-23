@@ -2332,7 +2332,8 @@ fm4_static_recomp::input::RewindBar TakeRewindBar();
 void Fm4MainMenuFrame(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
   PcOptionsFrame(ctx, base, r1.u32);
-  fm4_static_recomp::menu_mouse::Frame(ctx, base, r1.u32, TakeRewindBar());
+  fm4_static_recomp::menu_mouse::Frame(ctx, base, r1.u32, TakeRewindBar(),
+                                        g_last_race_scene.load(std::memory_order_relaxed));
   fm4_static_recomp::main_menu::Frame(ctx, base, r1.u32);
 }
 

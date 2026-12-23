@@ -68,7 +68,7 @@ void DialogAnswered();
 
 // From the game thread, once a UI frame (the Natal cursor's update); `stack` is free guest stack below
 // which game routines can be called (a slider's step).
-void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBar& rewind);
+void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBar& rewind, uint32_t race_scene);
 bool RewindUp();
 
 // The career hub (CMainMenu), as the game makes it: its menu hides after a while with no input.

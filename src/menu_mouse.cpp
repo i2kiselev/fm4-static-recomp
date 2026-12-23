@@ -351,6 +351,13 @@ constexpr uint32_t kIdleSince = 0x1F8, kIdleHidden = 0x201;
 using fm4_guest::kPreRaceShow;
 constexpr uint32_t kPreRaceTimer = 0x168, kPreRaceHidden = 0x1C0;
 using fm4_guest::kTimerRestart;
+constexpr uint32_t kReplayControls = 0x174, kReplayTimer = 0x188, kReplayHidden = 0x1E0;
+constexpr uint32_t kReplayList = 0x6C, kReplaySpinner = 0x70, kReplaySelecting = 0x83;
+constexpr uint32_t kRaceSceneActive = 0x4C, kRaceSceneNavigating = 0x110;
+struct ReplaySelector {
+  uint32_t owner = 0;
+  input::UiRect icon;
+} g_replay_selector;
 using fm4_guest::kGroupVtable;
 constexpr uint32_t kGroupControlsBegin = 0x18, kGroupControlsEnd = 0x1C;
 using fm4_guest::kGroupSetFocus;
@@ -1257,13 +1264,39 @@ constexpr double kLiveryDragGain[5] = {1.0 / 1.2, 0.005, 0.5, 0.005, 0.003};
 constexpr double kLiveryWheelSize = 0.05, kLiveryWheelSpin = 5.0;
 constexpr int kLiveryMove = 0, kLiverySize = 1, kLiverySpin = 2;
 
+input::UiRect ReplayRow(const uint8_t* base, uint32_t dvr) {
+  const uint32_t spinner = Word(base, dvr + kReplaySpinner);
+  const uint32_t element = ElementOf(base, Word(base, spinner + kItemObject));
+  input::MenuItem row;
+  bool any = false;
+  if (ShownOnScreen(base, element)) Bounds(base, element, 0, row, any);
+  return {row.min_x, row.min_y, row.max_x, row.max_y};
+}
+
+void ApplyReplaySelector(PPCContext& ctx, uint8_t* base, uint32_t stack) {
+  input::MenuWheelTaps().CancelWheel();
+  CallGuest(ctx, base, stack, fm4_guest::kReplaySelectorApply,
+            [&](PPCContext& c) { c.r3.u64 = g_replay_selector.owner; });
+  g_replay_selector = {};
+}
+
 // The mouse is in use: the career hub's idle time starts again (see kMainMenuIdleTimer), at most 4 times a
 // second. Returns how long the hub had been idle (seconds), NaN when there is no hub or it was not looked at.
 // The mouse used on a screen that hides its menu when idle: a hidden menu comes back, a shown one restarts
 // its idle (as a press does; the hub has its own, KeepAwake).
 // True when a hidden menu was brought back.
-bool WakeIdleScreens(PPCContext& ctx, uint8_t* base, uint32_t stack, bool color_covered) {
+bool WakeIdleScreens(PPCContext& ctx, uint8_t* base, uint32_t stack, bool color_covered, uint32_t replay) {
   bool woke = false;
+  if (replay) {
+    CallGuest(ctx, base, stack, kTimerRestart, [&](PPCContext& c) { c.r3.u64 = replay + kReplayTimer; });
+    if (Byte(base, replay + kReplayHidden)) {
+      woke = CallGuest(ctx, base, stack, fm4_guest::kReplaySceneEvent, [&](PPCContext& c) {
+        c.r3.u64 = replay;
+        c.r4.u64 = Word(base, fm4_guest::kReplayShow);
+      });
+      if (woke) base[replay + kReplayHidden] = 0;
+    }
+  }
   std::vector<uint32_t> screens;
   {
     std::lock_guard lock(g_containers_mutex);
@@ -1771,7 +1804,7 @@ uint32_t SceneOf(const uint8_t* base, uint32_t container) {
 
 bool RewindUp() { return g_rewind_up.load(); }
 
-void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBar& rewind) {
+void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBar& rewind, uint32_t race_scene) {
   const bool enabled = REXCVAR_GET(fm4_menu_mouse);
   const bool driving = input::CurrentInputContext() == input::InputContext::kDriving;
   const bool rewinding = enabled && driving && rewind.Active() && !NativeOptionsOpen();
@@ -1779,7 +1812,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
     input::MenuWheelTaps().Clear();
     Reset(true);
   }
-  if (!enabled) return;
+  if (!enabled && !g_replay_selector.owner) return;
   if (rewinding) {
     Shared& state = State();
     const input::Prompt* hit = nullptr;
@@ -1807,7 +1840,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
   if (g_relight.exchange(false) || (!g_unlit.empty() && input::MenuWheelTaps().Busy())) Relight(ctx, base, stack);
   std::optional<input::UiPoint> pointer;
   input::PendingClick pending;
-  bool moved = false, click = false, held = false;
+  bool moved = false, click = false, held = false, reset = false;
   int right_clicks = 0, notches = 0, sideways_notches = 0;
   int wheel_run = 0;
   bool wheel_sideways = false;
@@ -1815,7 +1848,8 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
   {
     Shared& state = State();
     std::lock_guard lock(state.mutex);
-    if (std::exchange(state.reset, false) || state.aspect != NativeOptionsAspectScale()) {
+    reset = std::exchange(state.reset, false) || state.aspect != NativeOptionsAspectScale();
+    if (reset) {
       StopDrag();
       g_livery_drag = {};
       g_brought = {};
@@ -1904,15 +1938,38 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
   } else if (g_back_waiting && SteadyMs() >= g_back_expires_ms) {
     g_back_waiting = false;
   }
+  const bool playback = GuestPointer(race_scene) && Word(base, race_scene) == fm4_guest::kReplayVtable &&
+                        Byte(base, race_scene + kRaceSceneActive) && !Byte(base, race_scene + kRaceSceneNavigating);
+  const uint32_t dvr = playback ? Word(base, race_scene + kReplayControls) : 0;
   static bool color_covered = false;
   double hub_idle = std::numeric_limits<double>::quiet_NaN();
   if (moved || click || right_clicks != 0 || wheel_run != 0) {
     hub_idle = KeepAwake(ctx, base, stack);
-    if (WakeIdleScreens(ctx, base, stack, color_covered)) {
+    if (WakeIdleScreens(ctx, base, stack, color_covered, playback && !g_modal ? race_scene : 0)) {
       g_idle_woke_at = Clock::now();
       click = false;  // it brought the menu back: it chooses nothing on it
     }
   }
+  // While A would be held, the spinner owns input. Only release a row the mouse opened.
+  if (GuestPointer(dvr) && Byte(base, dvr + kReplaySelecting)) {
+    g_back_waiting = false;
+    if (g_replay_selector.owner != dvr) return;
+    if (interrupted || reset) {
+      ApplyReplaySelector(ctx, base, stack);
+    } else if (click || wheel_run) {
+      const auto action = input::ReplayHit(ReplayRow(base, dvr), g_replay_selector.icon,
+                                           click ? *pointer : wheel_point, click ? 0 : wheel_run);
+      if (action == input::ReplayAction::kApply) {
+        ApplyReplaySelector(ctx, base, stack);
+      } else if (action != input::ReplayAction::kNone) {
+        const int steps = action == input::ReplayAction::kPrevious ? 1 : -1;
+        input::MenuWheelTaps().AddNotches(click ? steps : wheel_run, true);
+      }
+    }
+    return;
+  }
+  g_replay_selector = {};
+  if (!enabled) return;
   if ((right_clicks != 0 || wheel_run != 0) && !g_unlit.empty()) Relight(ctx, base, stack);
   // The livery editor placing a layer: the mouse works the layer itself. A drag on the car (above the tabs)
   // follows the tab (MOVE moves, SIZE sizes, SPIN spins...); the wheel sizes, Shift + wheel spins. A click on
@@ -2468,6 +2525,10 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
       // A full tap (some screens miss a one-frame press: ASSISTS & DIFFICULTY).
       const bool back = input::SpinnerClick(hit, *pointer) < 0;
       input::MenuWheelTaps().AddPress(back ? 0x0004 : 0x0008);
+    } else if (GuestPointer(dvr) && (item == 4 || item == 5) && controls[i].container == Word(base, dvr + kReplayList)) {
+      if (CallGuest(ctx, base, stack, fm4_guest::kReplaySelectorOpen, [&](PPCContext& c) { c.r3.u64 = dvr; })) {
+        g_replay_selector = {dvr, {hit.min_x, hit.min_y, hit.max_x, hit.max_y}};
+      }
     } else if (!hit.slider) {
       ChooseTap();
     }

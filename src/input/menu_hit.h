@@ -53,6 +53,9 @@ struct UiRect {
   bool operator==(const UiRect&) const = default;
 };
 
+enum class ReplayAction { kNone, kPrevious, kNext, kApply };
+ReplayAction ReplayHit(UiRect row, UiRect icon, UiPoint point, int wheel);
+
 UiRect UpgradeCarView(float aspect);
 inline bool OverCarView(UiRect view, UiPoint p) {
   return p.x >= view.min_x && p.x < view.max_x && p.y > view.min_y && p.y <= view.max_y;

@@ -308,6 +308,17 @@ void ConsiderControlImage(MenuItem& item, UiRect image) {
   }
 }
 
+ReplayAction ReplayHit(UiRect row, UiRect icon, UiPoint point, int wheel) {
+  if (!wheel && icon.Contains(point)) return ReplayAction::kApply;
+  // The row slides up from behind the icons. Keep the strip out of its hit area.
+  if (row.max_x <= row.min_x || point.y <= icon.max_y || !row.Contains(point)) return ReplayAction::kNone;
+  if (wheel) return wheel > 0 ? ReplayAction::kPrevious : ReplayAction::kNext;
+  constexpr float kArrowWidth = 24;
+  if (point.x < row.min_x + kArrowWidth) return ReplayAction::kPrevious;
+  if (point.x > row.max_x - kArrowWidth) return ReplayAction::kNext;
+  return ReplayAction::kApply;
+}
+
 int SpinnerClick(const MenuItem& item, UiPoint point) {
   const auto& arrow = item.control;
   point.x += kEdgeTolerance;
