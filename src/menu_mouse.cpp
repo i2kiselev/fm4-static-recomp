@@ -2301,15 +2301,11 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       if (item < 0 || !FocusScrolls(base, controls[i].container, list, item)) continue;
       const input::MenuItem& tile = list.items[size_t(item)];
       if (!tile.id || !input::HorizontalList(list)) continue;
-      lit = input::UiRect{tile.min_x, tile.min_y, tile.max_x, tile.max_y, true};
+      lit = input::UiRect{tile.min_x, tile.min_y, tile.max_x, tile.max_y, input::Highlight::kTile};
     }
     for (size_t i = 0; mouse && !lit && !active.modal && i < controls.size(); ++i) {
       if (!active.active[i] || !controls[i].list || controls[i].list->grid_rows <= 0) continue;
-      const input::MenuList& list = *controls[i].list;
-      const int cell = input::ItemAt(list, *pointer);
-      if (cell < 0 || input::EntryOf(list, cell) == list.focus) continue;
-      const input::MenuItem& c = list.items[size_t(cell)];
-      lit = input::UiRect{c.min_x, c.min_y, c.max_x, c.max_y, true};
+      lit = input::GridHover(*controls[i].list, *pointer);
     }
     NoteHighlight(lit);
   }

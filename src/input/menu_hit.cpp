@@ -91,7 +91,7 @@ UiRect ToWindowRect(UiRect box, const MenuUiProjection& projection) {
   const float cx = p.left + p.width / 2, cy = p.top + p.height / 2;
   const float sx = p.width / (kUiWidth * projection.squeeze_x);
   const float sy = p.height / (kUiHeight * projection.squeeze_y);
-  return {cx + box.min_x * sx, cy - box.max_y * sy, cx + box.max_x * sx, cy - box.min_y * sy, box.tile};
+  return {cx + box.min_x * sx, cy - box.max_y * sy, cx + box.max_x * sx, cy - box.min_y * sy, box.highlight};
 }
 
 UiRect UpgradeCarView(float aspect) {
@@ -103,6 +103,9 @@ UiRect UpgradeCarView(float aspect) {
 }
 
 void LayoutGrid(MenuList& list, int shown_columns, float pitch_x, float pitch_y, float scale_x) {
+  if (list.grid_rows == 10 && shown_columns == 31 && pitch_x == 20 && pitch_y == 26) {
+    list.grid_highlight = Highlight::kEvent;
+  }
   if (list.grid_rows == 3 && shown_columns == 5 && pitch_x == 220 && pitch_y == 124) {
     pitch_x *= scale_x;
     // Change Badge covers the previous rows up to the player card, even when tall layouts lift those rows.
@@ -187,6 +190,13 @@ int ListUnder(const std::vector<const MenuList*>& lists, UiPoint point) {
     }
   }
   return first;
+}
+
+std::optional<UiRect> GridHover(const MenuList& list, UiPoint point) {
+  const int cell = ItemAt(list, point);
+  if (cell < 0 || EntryOf(list, cell) == list.focus) return std::nullopt;
+  const auto& item = list.items[size_t(cell)];
+  return UiRect{item.min_x, item.min_y, item.max_x, item.max_y, list.grid_highlight};
 }
 
 UiRect PromptBox(const Prompt& prompt, bool label_only) {

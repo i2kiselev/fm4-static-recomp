@@ -417,6 +417,34 @@ MenuList Swatches() {
 }
 }  // namespace
 
+TEST_CASE("Event List hover frames only the hit cell and keeps the selected event", "[menu_hit]") {
+  MenuList events;
+  events.grid_rows = 10;
+  events.focus = 0;
+  events.items = {{true, -651.4f, 149, -631.4f, 175}, {true, 15.636f, -38.2f, 35.636f, -12.2f}};
+  events.items[1].index = 226;
+  LayoutGrid(events, 31, 20, 26, 1.2f);
+  const auto hover = GridHover(events, {25, -27});
+  REQUIRE(hover);
+  const auto box = ToWindowRect(*hover, MenuProjection({0, 0, 1680, 720}, 1.3125f));
+  CHECK(box.highlight == Highlight::kEvent);
+  CHECK(box.min_x == Approx(855.636f));
+  CHECK(box.max_x == Approx(875.636f));
+  CHECK(box.min_y == Approx(372.2f));
+  CHECK(box.max_y == Approx(398.2f));
+  CHECK_FALSE(GridHover(events, {40, -27}));
+  CHECK_FALSE(GridHover(events, {-641, 162}));
+  CHECK(events.focus == 0);
+  events.focus = 226;
+  CHECK_FALSE(GridHover(events, {25, -27}));
+
+  auto paint = Swatches();
+  LayoutGrid(paint, 22, 45, 12, 1);
+  const auto swatch = GridHover(paint, {-449, -175});
+  REQUIRE(swatch);
+  CHECK(swatch->highlight == Highlight::kTile);
+}
+
 TEST_CASE("Change Badge covers the profile list and uses the placed column width", "[menu_hit]") {
   Candidate profile{true, 0x6B, 100, false, -735, -487, 148, 1, 10, 230};
   Candidate bar{false, 0x6B, 100};

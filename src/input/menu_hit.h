@@ -43,10 +43,12 @@ struct PendingClick {
 // A window pixel to UI space; nullopt outside the picture.
 std::optional<UiPoint> ToUi(float x, float y, const ContentRect& picture);
 
+enum class Highlight { kPrompt, kTile, kEvent };
+
 // A box in UI space (y up).
 struct UiRect {
   float min_x = 0, min_y = 0, max_x = 0, max_y = 0;
-  bool tile = false;  // the pointer's highlight lights the whole box (a carousel's tile) instead of a line under it
+  Highlight highlight = Highlight::kPrompt;
   bool Contains(UiPoint p) const { return p.x >= min_x && p.x <= max_x && p.y >= min_y && p.y <= max_y; }
   bool operator==(const UiRect&) const = default;
 };
@@ -92,6 +94,7 @@ struct MenuList {
   // column, this many to a column; an item's index is its cell's. 0: a plain list.
   int grid_rows = 0;
   float grid_header = 0;
+  Highlight grid_highlight = Highlight::kTile;
 };
 
 void LayoutGrid(MenuList& list, int shown_columns, float pitch_x, float pitch_y, float scale_x);
@@ -110,6 +113,7 @@ bool IsRow(const MenuList& list);
 // The shown item under the point, or -1. An item's area along the list's axis is at most half the
 // distance to its neighbours each way, so rows whose drawings overlap still split at the midpoint.
 int ItemAt(const MenuList& list, UiPoint point);
+std::optional<UiRect> GridHover(const MenuList& list, UiPoint point);
 
 // A button prompt (SELECT, BACK...): its icon's centre, the icon's size and its label's width, as the
 // prompt bar lays them out; the clickable area is the icon, the gap and the label.

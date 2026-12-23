@@ -123,7 +123,32 @@ void PromptHighlight::Draw(rex::ui::UIDrawContext& context) {
   const float fade = std::min(1.0f, open * 2.5f);
   const float opened = 1 - (1 - open) * (1 - open) * (1 - open);
   const auto alpha = [&](uint32_t a) { return uint32_t(std::lround(a * fade)); };
-  if (box_->tile) {
+  if (pixels.highlight == input::Highlight::kEvent) {
+    // Keep the frame at cell size. Enlarging it like the selection would cover adjacent events.
+    const float line = std::max(1.f, std::round(scale));
+    std::vector<rex::ui::ImmediateVertex> vertices;
+    std::vector<uint16_t> indices;
+    const auto strip = [&](float l, float t, float r, float b, uint32_t color) {
+      const auto i = uint16_t(vertices.size());
+      vertices.insert(vertices.end(), {{l, t, 0, 0, color}, {r, t, 1, 0, color},
+                                       {r, b, 1, 1, color}, {l, b, 0, 1, color}});
+      indices.insert(indices.end(), {i, uint16_t(i + 1), uint16_t(i + 2), i, uint16_t(i + 2), uint16_t(i + 3)});
+    };
+    const uint32_t white = Rgba(255, 255, 255, alpha(255));
+    for (int band = 0; band < 3; ++band) {
+      const uint32_t color = band == 1 ? kRed | (alpha(255) << 24) : white;
+      const float inset = (band - 1) * line;
+      const float l = pixels.min_x + inset, r = pixels.max_x - inset;
+      const float t = pixels.min_y + inset, b = pixels.max_y - inset;
+      strip(l, t, r, t + line, color);
+      strip(l, b - line, r, b, color);
+      strip(l, t + line, l + line, b - line, color);
+      strip(r - line, t + line, r, b - line, color);
+    }
+    submit(vertices, indices);
+    return;
+  }
+  if (pixels.highlight == input::Highlight::kTile) {
     const float tx0 = pixels.min_x, tx1 = pixels.max_x, ty0 = pixels.min_y, ty1 = pixels.max_y;
     const uint32_t top = Rgba(255, 255, 255, alpha(uint32_t(kTileTopAlpha)));
     const uint32_t bottom = Rgba(255, 255, 255, alpha(uint32_t(kTileBottomAlpha)));
