@@ -1389,7 +1389,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const bool split_screen = flow == fm4_static_recomp::kSplitScreenFlow;
   g_split_screen.store(split_screen, std::memory_order_relaxed);
   if (!split_screen) g_split_menu.store(SplitScreenMenu::kNone, std::memory_order_relaxed);
-  const bool race_picker_flow = flow == 5 || split_screen || flow == fm4_static_recomp::kTestDriveFlow;
+  const bool solo_free_play = fm4_static_recomp::IsSoloFreePlay(flow);
+  const bool race_picker_flow = solo_free_play || split_screen || flow == fm4_static_recomp::kTestDriveFlow;
   if (!profile_on_stack && !g_race_options_scene && flow != 0 && flow != 2 && !race_picker_flow &&
       !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
@@ -1420,7 +1421,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (flow == 15 && table == fm4_guest::kQuickUpgradeVtable) navigation_page = CareerPage::kWorkshopPicker;
     if (flow == 17 && table == fm4_guest::kRegisterCarVtable && base[candidate + 0x4C]) register_car = candidate;
     if ((flow == 16 || flow == 17) && table == fm4_guest::kLoadingCareerVtable) navigation_page = CareerPage::kRaceLoading;
-    if (flow == 5 && table == fm4_guest::kLoadingFreeplayVtable) navigation_page = CareerPage::kFreePlayLoading;
+    if (solo_free_play && table == fm4_guest::kLoadingFreeplayVtable) navigation_page = CareerPage::kFreePlayLoading;
     if (flow == 17 && table == fm4_guest::kWorldTourVtable && base[candidate + 0x4C]) navigation_page = CareerPage::kWorldTour;
     if (flow == 17 && table == fm4_guest::kWorldTourStartPopupVtable && base[candidate + 0x4C]) {
       navigation_page = CareerPage::kWorldTourStart;
@@ -1493,7 +1494,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   }
   // The flow changes before the outgoing main-menu tile leaves the stack.
   if (flow == 0) home_scene = splash ? scene : 0;
-  else if ((flow != 2 && flow != 5 && flow != 10) || scene != home_scene || !splash) home_scene = 0;
+  else if ((flow != 2 && !solo_free_play && flow != 10) || scene != home_scene || !splash) home_scene = 0;
   if (home_scene) g_splash_seen.store(true, std::memory_order_relaxed);
   if (scene && (race_picker_flow || flow == 10 || flow == 11 || flow == 16 || flow == 17)) {
     if (register_car) scene = register_car;
@@ -3642,11 +3643,11 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   }
   if (!vertical && quad && std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
     const bool picker_fade = workshop || picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer;
-    // The Shop traverses its first fade before the presenter receives the new page.
+    // The upgrade menus traverse their first fade before the presenter receives the new page.
     const uint32_t frontend = !picker_fade && kind == 2 && depth == 4 &&
                                       (career == CareerPage::kNone || career == CareerPage::kCareerMenu)
                                   ? LoadGuestWord(base, fm4_guest::kFrontendFlowPointer) : 0;
-    if (picker_fade || (frontend && LoadGuestWord(base, frontend + 0x10) == 14)) {
+    if (picker_fade || (frontend && fm4_static_recomp::IsUpgradeFlow(LoadGuestWord(base, frontend + 0x10)))) {
       auto box = QuadBox(base, node);
       if (!box.empty()) {
         box.x = {parent.map.Inverse(box.x.lo), parent.map.Inverse(box.x.hi)};

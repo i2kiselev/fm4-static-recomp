@@ -95,9 +95,13 @@ inline float VertPlusFov(float fov, float scale) {
   return 2.0f * std::atan(std::tan(0.5f * fov) / scale);
 }
 
+inline constexpr bool IsSoloFreePlay(uint32_t flow) {
+  return flow == 5 || flow == 6;
+}
+
 inline constexpr uint32_t FrontendShowroomControl(uint32_t flow, uint32_t background_mode,
                                                   uint32_t control) {
-  return ((flow == 2 && background_mode == 15) || ((flow == 5 || flow == 7) && background_mode == 7) ||
+  return ((flow == 2 && background_mode == 15) || ((IsSoloFreePlay(flow) || flow == 7) && background_mode == 7) ||
           (flow == 10 && background_mode == 0) || (flow == 11 && background_mode == 6) ||
           (flow == 12 && (background_mode == 9 || background_mode == 10)) ||
           (flow == 13 && background_mode == 0) || (flow == 14 && background_mode == 1)) ? control : 0;
@@ -136,9 +140,9 @@ inline constexpr FreePlayPicker RacePickerForScene(uint32_t flow, uint32_t scene
                                                    uint32_t track_vtable, uint32_t environment_vtable,
                                                    bool initialized) {
   if (!initialized) return FreePlayPicker::kNone;
-  if ((flow == 5 || flow == kSplitScreenFlow || flow == kTestDriveFlow) &&
+  if ((IsSoloFreePlay(flow) || flow == kSplitScreenFlow || flow == kTestDriveFlow) &&
       (scene_vtable == track_vtable || scene_vtable == environment_vtable)) return FreePlayPicker::kTrack;
-  if (flow != 5 && flow != kSplitScreenFlow) return FreePlayPicker::kNone;
+  if (!IsSoloFreePlay(flow) && flow != kSplitScreenFlow) return FreePlayPicker::kNone;
   if (scene_vtable == car_vtable) return FreePlayPicker::kCar;
   if (scene_vtable == manufacturer_vtable) return FreePlayPicker::kManufacturer;
   return FreePlayPicker::kNone;
@@ -817,6 +821,10 @@ inline XMap SplashRailDrawMap(const UiBox& box, float scale) {
   const float end = (scale - 1.0f) * kUiCanvasHalfWidth + 294.0f;
   const float factor = (end - start) / width;
   return {factor, start * (1.0f - factor)};
+}
+
+inline constexpr bool IsUpgradeFlow(uint32_t flow) {
+  return flow == 14 || flow == 15;
 }
 
 inline bool IsFullPickerFade(const UiBox& box) {

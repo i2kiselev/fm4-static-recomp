@@ -755,6 +755,11 @@ TEST_CASE("Tall Shop keeps dividers in the carousel and the title attached to th
 }
 
 TEST_CASE("Only the full picker fade covers the canvas before sibling bounds are known", "[ultrawide]") {
+  using fm4_static_recomp::IsUpgradeFlow;
+  CHECK(IsUpgradeFlow(14));
+  CHECK(IsUpgradeFlow(15));
+  CHECK_FALSE(IsUpgradeFlow(13));
+  CHECK_FALSE(IsUpgradeFlow(16));
   using fm4_static_recomp::IsFullPickerFade;
   CHECK(IsFullPickerFade({{-640, 640}, {-361, 361}}));
   CHECK_FALSE(IsFullPickerFade({{-525, 640}, {-361, 361}}));
@@ -975,6 +980,18 @@ TEST_CASE("Only initialized Free Play pickers adapt with their own layouts", "[u
   CHECK(RacePickerForScene(5, 104, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
   CHECK(RacePickerForScene(11, 104, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
   CHECK(RacePickerForScene(11, 102, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+}
+
+TEST_CASE("Hot Lap shares Quick Race pickers and showroom", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  CHECK(RacePickerForScene(6, 101, 101, 102, 104, 105, true) == FreePlayPicker::kCar);
+  CHECK(RacePickerForScene(6, 102, 101, 102, 104, 105, true) == FreePlayPicker::kManufacturer);
+  CHECK(RacePickerForScene(6, 104, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(RacePickerForScene(6, 105, 101, 102, 104, 105, true) == FreePlayPicker::kTrack);
+  CHECK(RacePickerForScene(6, 102, 101, 102, 104, 105, false) == FreePlayPicker::kNone);
+  CHECK(RacePickerForScene(6, 103, 101, 102, 104, 105, true) == FreePlayPicker::kNone);
+  CHECK(FrontendShowroomControl(6, 7, 101) == 101);
+  CHECK(FrontendShowroomControl(6, 3, 101) == 0);
 }
 
 TEST_CASE("Test Drive shares only the initialized environment and track layout pickers", "[ultrawide]") {
