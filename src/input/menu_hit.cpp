@@ -209,6 +209,26 @@ UiRect PromptBox(const Prompt& prompt, bool label_only) {
 
 bool PromptHit(const Prompt& prompt, UiPoint point) { return PromptBox(prompt).Contains(point); }
 
+void RewindBar::Observe(uint32_t id, UiRect label, float opacity) {
+  // The HUD parks the actions below the screen while rewinding and dims Further to half opacity
+  // at the start of the race. Each label starts 19 units to the right of its icon's centre.
+  const float y = (label.min_y + label.max_y) / 2;
+  const bool shown = opacity == 1 && y >= -360 && y < kBottomRowY && label.min_x < label.max_x;
+  const auto prompt = [&](uint32_t button) {
+    return shown ? Prompt{label.min_x - 19, y, 18, label.max_x - label.min_x, button} : Prompt{};
+  };
+  if (id == kResume) resume_ = prompt(0x1000);
+  if (id == kFurther) further_ = prompt(0x20);
+  if (id == kCancel) cancel_ = prompt(0x2000);
+}
+
+const Prompt* RewindBar::At(UiPoint point) const {
+  for (const Prompt* p : {&resume_, &further_, &cancel_}) {
+    if (p->buttons && PromptHit(*p, point)) return p;
+  }
+  return nullptr;
+}
+
 bool ClickChooses(const MenuList& list) {
   return std::any_of(list.items.begin(), list.items.end(),
                      [](const MenuItem& item) { return item.shown && !item.slider && !item.spinner; });

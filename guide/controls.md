@@ -128,6 +128,8 @@ highlight it in red. Click the icon or the text to use it.
 
 Mouse controls follow the game picture at 16:9, 16:10, 21:9 and 32:9, including
 [STRETCH TO FILL](aspect-ratio.md). Clicks in the black bars are ignored.
+When Rewind stops, click **Resume from Here**, **Rewind Further** or **Cancel** at the bottom of the screen.
+A dimmed **Rewind Further** means you’ve reached the earliest available point.
 While driving, the right mouse button still controls mouse look.
 
 `--fm4_menu_mouse=false` turns the mouse in menus off for a session ([Launch options](launch-options.md)).

@@ -31,7 +31,7 @@ void WorkshopScene(uint32_t scene, uint32_t table, uint32_t previous_table, bool
 void WheelNotches(int notches, bool sideways, input::UiPoint point);
 void RightRelease();
 // Leaving the menus (a race): forget the pointer and any click.
-void Reset();
+void Reset(bool rewind_changed = false);
 
 // The Autovista viewer (input/autovista_mouse.h): a left drag walks its camera around the car, the wheel
 // steps closer or back and a right drag turns the head; a press let go without moving is the click it
@@ -68,7 +68,8 @@ void DialogAnswered();
 
 // From the game thread, once a UI frame (the Natal cursor's update); `stack` is free guest stack below
 // which game routines can be called (a slider's step).
-void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack);
+void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBar& rewind);
+bool RewindUp();
 
 // The career hub (CMainMenu), as the game makes it: its menu hides after a while with no input.
 void MainMenuCreated(uint32_t menu);

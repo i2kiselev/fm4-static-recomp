@@ -191,8 +191,8 @@ class KeyLog final : public rex::ui::WindowInputListener {
 
 // The mouse in menus (#76): left click selects (A), right click goes back (B), the wheel moves
 // through lists (D-pad up/down; with Shift, left/right for the car and track scrollers). Behind PC
-// OPTIONS, which handles the mouse itself while open; never in a race, where the right button is
-// mouse look. The taps reach the game through the keyboard filter.
+// OPTIONS, which handles the mouse itself while open. Rewind takes left clicks while the driving
+// bindings stay in effect. The taps reach the game through the keyboard filter.
 class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::WindowListener {
  public:
   // `picture`: where the game's picture is painted in the window (the presenter's rect), if known.
@@ -231,6 +231,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
 
   void OnMouseDown(rex::ui::MouseEvent& e) override {
     if (!InMenus()) return;
+    if (fm4_static_recomp::menu_mouse::RewindUp() && e.button() != rex::ui::MouseEvent::Button::kLeft) return;
     if (camera_) return;
     if (!state_.ClickCounts(std::chrono::steady_clock::now())) return;
     const auto point = ToUi(e);
@@ -275,7 +276,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
   }
 
   void OnMouseWheel(rex::ui::MouseEvent& e) override {
-    if (!InMenus()) return;
+    if (!InMenus() || fm4_static_recomp::menu_mouse::RewindUp()) return;
     const auto point = ToUi(e);
     if (!point) return;
     if (camera_) return;
@@ -312,7 +313,8 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
 
   static bool InMenus() {
     return !fm4_static_recomp::NativeOptionsOpen() && fm4_static_recomp::input::MenuMouseEnabled() &&
-           fm4_static_recomp::input::CurrentInputContext() == fm4_static_recomp::input::InputContext::kMenu;
+           (fm4_static_recomp::input::CurrentInputContext() == fm4_static_recomp::input::InputContext::kMenu ||
+            fm4_static_recomp::menu_mouse::RewindUp());
   }
 
   // First in line, so it sees every key: Shift held (the wheel then moves left and right), and any
@@ -689,7 +691,8 @@ class Fm4App final : public rex::ReXApp {
     // under its own device lock.
     fm4_static_recomp::SetInputTick([this, input_system] {
       const input::InputContext context = input::CurrentInputContext();
-      rex::input::mnk::SetMouseLookActive(context == input::InputContext::kDriving);
+      rex::input::mnk::SetMouseLookActive(context == input::InputContext::kDriving &&
+                                          !fm4_static_recomp::menu_mouse::RewindUp());
       // The keyboard is a synthetic device; a pad that has not moved never takes over.
       const auto device = input_system ? input_system->ActiveDevice(0) : std::nullopt;
       const bool keyboard = fm4_static_recomp::NativeOptionsOpen()
@@ -754,6 +757,8 @@ class Fm4App final : public rex::ReXApp {
               back_is_ok = true;
               pad.buttons = uint16_t((pad.buttons & ~kB) | (box ? kA : 0));
             }
+          } else if (fm4_static_recomp::menu_mouse::RewindUp()) {
+            pad.buttons = uint16_t(pad.buttons | input::MenuWheelTaps().Buttons(elapsed));
           } else {
             input::MenuWheelTaps().Clear();
             fm4_static_recomp::menu_mouse::Reset();
@@ -1041,15 +1046,16 @@ class Fm4App final : public rex::ReXApp {
   void ShowPromptHighlight(std::optional<fm4_static_recomp::input::UiRect> box) {
     if (!menu_mouse_) return;
     const auto camera = fm4_static_recomp::menu_mouse::CameraView();
+    const bool rewind = fm4_static_recomp::menu_mouse::RewindUp();
     if (!fm4_static_recomp::menu_mouse::CameraHeld()) menu_mouse_->ReleaseCamera();
     if (!prompt_highlight_) {
-      if (!box && !camera) return;
+      if (!box && !camera && !rewind) return;
       rex::ui::Presenter* const presenter =
           runtime() && runtime()->graphics_system() ? runtime()->graphics_system()->presenter() : nullptr;
       if (!presenter || !immediate_drawer()) return;
       prompt_highlight_ = std::make_unique<fm4_static_recomp::ui::PromptHighlight>(*presenter, *immediate_drawer());
     }
-    prompt_highlight_->Show(box, camera);
+    prompt_highlight_->Show(box, camera, rewind);
   }
 
   void OpenGraphicsPage(std::shared_ptr<fm4_static_recomp::hostui::NativeSession> session = {}) {

@@ -599,3 +599,47 @@ TEST_CASE("Deferred clicks keep the press in its original view", "[menu_mouse_cl
   CHECK_FALSE(press.Resolve(10));
   CHECK_FALSE(PendingClick{}.Resolve(0));
 }
+
+TEST_CASE("Rewind only takes the mouse when its actions are on screen", "[menu_hit]") {
+  RewindBar bar;
+  CHECK_FALSE(bar.Active());
+  bar.Observe(RewindBar::kResume, {365, -383, 497, -369}, 1);
+  bar.Observe(RewindBar::kCancel, {705, -383, 756, -369}, 1);
+  CHECK_FALSE(bar.Active());
+  bar.Observe(RewindBar::kResume, {365, -320, 497, -306}, 1);
+  CHECK_FALSE(bar.Active());
+  bar.Observe(RewindBar::kCancel, {705, -320, 756, -306}, 1);
+  REQUIRE(bar.Active());
+  REQUIRE(bar.At({346, -313}));
+  CHECK(bar.At({346, -313})->buttons == 0x1000);
+  REQUIRE(bar.At({495, -313}));
+  CHECK(bar.At({495, -313})->buttons == 0x1000);
+  REQUIRE(bar.At({706, -313}));
+  CHECK(bar.At({706, -313})->buttons == 0x2000);
+  CHECK_FALSE(bar.At({508, -313}));
+  CHECK_FALSE(bar.At({365, -280}));
+  bar.Observe(RewindBar::kFurther, {546, -320, 656, -306}, 0.5f);
+  CHECK_FALSE(bar.At({580, -313}));
+  bar.Observe(RewindBar::kFurther, {546, -320, 656, -306}, 1);
+  REQUIRE(bar.At({527, -313}));
+  CHECK(bar.At({527, -313})->buttons == 0x20);
+  REQUIRE(bar.At({655, -313}));
+  CHECK(bar.At({655, -313})->buttons == 0x20);
+  bar.Observe(RewindBar::kResume, {365, -320, 497, -306}, 0.8f);
+  CHECK_FALSE(bar.Active());
+}
+
+TEST_CASE("Rewind follows measured labels and tall HUD placement", "[menu_hit]") {
+  RewindBar bar;
+  bar.Observe(RewindBar::kResume, {-24, -360, 196, -346}, 1);
+  bar.Observe(RewindBar::kCancel, {435, -360, 556, -346}, 1);
+  REQUIRE(bar.Active());
+  const auto point = ToUi(597, 753, MenuProjection({0, 0, 1280, 800}, 0.9f));
+  REQUIRE(point);
+  const auto* resume = bar.At(*point);
+  REQUIRE(resume);
+  CHECK(resume->buttons == 0x1000);
+  CHECK(PromptBox(*resume, true).min_x == -32);
+  CHECK(PromptBox(*resume, true).max_x == 204);
+  CHECK_FALSE(bar.At({-43, -313}));
+}

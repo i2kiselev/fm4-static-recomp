@@ -68,19 +68,22 @@ PromptHighlight::~PromptHighlight() {
   if (registered_) presenter_.RemoveUIDrawerFromUIThread(this);
 }
 
-void PromptHighlight::Show(std::optional<input::UiRect> box, std::optional<input::UiRect> camera) {
+void PromptHighlight::Show(std::optional<input::UiRect> box, std::optional<input::UiRect> camera, bool rewind) {
+  rewind_ = rewind;
   if (box && box_ != box) shown_at_ = std::chrono::steady_clock::now();
   box_ = box;
   camera_ = camera;
   if (camera && !camera_hint_) camera_hint_ = CameraHint(drawer_);
-  if ((box_ || camera_) && !registered_) {
+  const bool needed = box_ || camera_ || rewind_;
+  if (needed && !registered_) {
     presenter_.AddUIDrawerFromUIThread(this, kZOrder);
     registered_ = true;
-  } else if (!box_ && !camera_ && registered_) {
+  } else if (!needed && registered_) {
     presenter_.RemoveUIDrawerFromUIThread(this);
     registered_ = false;
   }
-  presenter_.RequestUIPaintFromUIThread();
+  // The race keeps submitting frames throughout Rewind. Extra paints repeat the last frame.
+  if (!rewind_) presenter_.RequestUIPaintFromUIThread();
 }
 
 void PromptHighlight::Draw(rex::ui::UIDrawContext& context) {
@@ -119,7 +122,7 @@ void PromptHighlight::Draw(rex::ui::UIDrawContext& context) {
   // Fading in: drawn again each paint until it is full.
   const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - shown_at_).count();
   const float open = float(std::clamp(since / kOpenSeconds, 0.0, 1.0));
-  if (open < 1) presenter_.RequestUIPaintFromUIThread();
+  if (!rewind_ && open < 1) presenter_.RequestUIPaintFromUIThread();
   const float fade = std::min(1.0f, open * 2.5f);
   const float opened = 1 - (1 - open) * (1 - open) * (1 - open);
   const auto alpha = [&](uint32_t a) { return uint32_t(std::lround(a * fade)); };

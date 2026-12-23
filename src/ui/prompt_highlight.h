@@ -17,7 +17,7 @@ namespace fm4_static_recomp::ui {
 // The mouse's highlight on the prompt under the pointer (#76): the game never lights its prompts (a pad cannot
 // point at them), so the game's red line, fading at its ends, with a faint glow above it, marks the one a click would press.
 // A carousel's tile is lit whole instead, a soft white veil like the selected tile's face.
-// Registered with the presenter only while there is one to draw (a drawer makes it paint every refresh).
+// Rewind keeps the drawer registered across gaps between actions to avoid switching presentation threads.
 // UI thread only.
 class PromptHighlight final : public rex::ui::UIDrawer {
  public:
@@ -27,7 +27,7 @@ class PromptHighlight final : public rex::ui::UIDrawer {
   ~PromptHighlight();
 
   // The prompt's box in the game's UI space (1280 x 720, centred, y up); nullopt hides it.
-  void Show(std::optional<input::UiRect> box, std::optional<input::UiRect> camera);
+  void Show(std::optional<input::UiRect> box, std::optional<input::UiRect> camera, bool rewind);
   void Draw(rex::ui::UIDrawContext& context) override;
 
  private:
@@ -37,6 +37,7 @@ class PromptHighlight final : public rex::ui::UIDrawer {
   std::unique_ptr<rex::ui::ImmediateTexture> camera_hint_;
   std::optional<input::UiRect> box_, camera_;
   bool registered_ = false;
+  bool rewind_ = false;
   std::chrono::steady_clock::time_point shown_at_{};
 };
 

@@ -308,6 +308,7 @@ using fm4_guest::kRacePhotoVtable;
 std::atomic<uint32_t> g_race_submenu{0};
 std::atomic<bool> g_race_photo{false};
 std::atomic<bool> g_title_up{false};
+std::atomic<bool> g_rewind_up{false};
 // Right clicks go back one at a time, a screen's transition apart; one made meanwhile waits its turn, more are dropped.
 constexpr int64_t kBackSpacingMs = 700;
 constexpr int64_t kBackWaitMs = 900;  // a click still unanswered after this is forgotten
@@ -1053,11 +1054,11 @@ std::mutex g_highlight_mutex;
 std::optional<input::UiRect> g_highlight;
 std::function<void(std::optional<input::UiRect>)> g_highlight_listener;
 
-void NoteHighlight(std::optional<input::UiRect> box, bool camera_changed = false) {
+void NoteHighlight(std::optional<input::UiRect> box, bool view_changed = false) {
   std::function<void(std::optional<input::UiRect>)> listener;
   {
     std::lock_guard lock(g_highlight_mutex);
-    if (!camera_changed && g_highlight == box) return;
+    if (!view_changed && g_highlight == box) return;
     g_highlight = box;
     listener = g_highlight_listener;
   }
@@ -1595,7 +1596,7 @@ void RightRelease() {
   ++state.right_clicks;
 }
 
-void Reset() {
+void Reset(bool rewind_changed) {
   bool camera_changed;
   {
     std::lock_guard lock(g_autovista_mutex);
@@ -1605,7 +1606,7 @@ void Reset() {
     g_camera_view.reset();
     g_camera_scene = 0;
   }
-  NoteHighlight(std::nullopt, camera_changed);
+  NoteHighlight(std::nullopt, camera_changed || rewind_changed);
   Shared& state = State();
   std::lock_guard lock(state.mutex);
   state.pointer.reset();
@@ -1768,9 +1769,36 @@ uint32_t SceneOf(const uint8_t* base, uint32_t container) {
   return GuestPointer(object) ? Word(base, object + kObjectScene) : 0;
 }
 
-void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
-  if (!REXCVAR_GET(fm4_menu_mouse)) return;
-  if (NativeOptionsOpen() || input::CurrentInputContext() != input::InputContext::kMenu) {
+bool RewindUp() { return g_rewind_up.load(); }
+
+void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBar& rewind) {
+  const bool enabled = REXCVAR_GET(fm4_menu_mouse);
+  const bool driving = input::CurrentInputContext() == input::InputContext::kDriving;
+  const bool rewinding = enabled && driving && rewind.Active() && !NativeOptionsOpen();
+  if (g_rewind_up.exchange(rewinding) != rewinding) {
+    input::MenuWheelTaps().Clear();
+    Reset(true);
+  }
+  if (!enabled) return;
+  if (rewinding) {
+    Shared& state = State();
+    const input::Prompt* hit = nullptr;
+    bool click;
+    {
+      std::lock_guard lock(state.mutex);
+      const auto press = std::exchange(state.click, {}).Resolve(state.generation);
+      click = press.has_value();
+      const auto point = click ? press : state.pointer;
+      if (point && input::MouseLast() && state.aspect == NativeOptionsAspectScale()) hit = rewind.At(*point);
+    }
+    NoteHighlight(hit ? std::optional(input::PromptBox(*hit, true)) : std::nullopt);
+    if (click && hit && Clock::now() - g_chose_at >= kDoubleClickGuard) {
+      g_chose_at = Clock::now();
+      input::MenuWheelTaps().AddPress(hit->buttons);
+    }
+    return;
+  }
+  if (driving || NativeOptionsOpen()) {
     Reset();
     return;
   }

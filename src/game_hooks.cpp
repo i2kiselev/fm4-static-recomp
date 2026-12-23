@@ -2323,12 +2323,16 @@ bool Fm4MainMenuBack(PPCRegister& r30) {
   return fm4_static_recomp::main_menu::BackPressed(r30.u32);
 }
 
+namespace {
+fm4_static_recomp::input::RewindBar TakeRewindBar();
+}
+
 // The UI frame (the cursor's update, once a UI frame): the main menu's label and box. Shares its address with any
 // other hook on the UI frame: one hook per address, so a merge with one calls both from it.
 void Fm4MainMenuFrame(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();
   PcOptionsFrame(ctx, base, r1.u32);
-  fm4_static_recomp::menu_mouse::Frame(ctx, base, r1.u32);
+  fm4_static_recomp::menu_mouse::Frame(ctx, base, r1.u32, TakeRewindBar());
   fm4_static_recomp::main_menu::Frame(ctx, base, r1.u32);
 }
 
@@ -3342,9 +3346,26 @@ struct UiPlacementState {
   float scale = 1.0f;
   FreePlayPicker row_owner = FreePlayPicker::kNone;
   std::array<uint32_t, fm4_static_recomp::kExpandedPickerRows> picker_rows{};
+  fm4_static_recomp::input::RewindBar rewind;
   std::unordered_map<uint32_t, UiPlacedElement> elements, last_elements;
 };
 UiPlacementState g_ui;
+
+fm4_static_recomp::input::RewindBar TakeRewindBar() {
+  const std::lock_guard lock(g_ui.mutex);
+  return std::exchange(g_ui.rewind, {});
+}
+
+// Rewind uses HUD text nodes instead of the menus' CHelpButtonBar. Their Anark IDs survive translation.
+void ObserveRewindLabel(uint8_t* base, uint32_t node) {
+  using fm4_static_recomp::input::RewindBar;
+  const uint32_t record = LoadGuestWord(base, node + 4);
+  if (!record) return;
+  const uint32_t id = LoadGuestWord(base, record);
+  if (id != RewindBar::kResume && id != RewindBar::kFurther && id != RewindBar::kCancel) return;
+  const auto box = TextBox(base, LoadGuestWord(base, node), node + 0x7C);
+  g_ui.rewind.Observe(id, {box.x.lo, box.y.lo, box.x.hi, box.y.hi}, LoadGuestFloat(base, node + 0xE4));
+}
 
 void PublishPickerRows(const uint8_t* base, uint32_t scene, FreePlayPicker picker) {
   const uint32_t list = LoadGuestWord(base, scene + (picker == FreePlayPicker::kCar ? 0x16C : picker == FreePlayPicker::kTrack ? 0x160 : 0x164));
@@ -3431,12 +3452,13 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     g_ui.elements.clear();
     g_ui.last_elements.clear();
   }
+  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   if (scale == 1.0f) {
+    if (g_race_session.load(std::memory_order_relaxed) && base[r31.u32 + 0xA] == 5) ObserveRewindLabel(base, r31.u32);
     g_ui.scenes.clear();
     return;
   }
   const bool vertical = scale < 1.0f;
-  uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t stack = r30.u32 + 0x2C;
   const uint32_t depth = LoadGuestWord(base, stack + 0x28);
   const uint32_t pushed = LoadGuestWord(base, stack + 0x20) + 0x48 * (depth - 1);
@@ -4024,6 +4046,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     base[node + 0xFB] |= 0x30;
   }
   const UiPathEntry entry{node, depth, parent.map.Then(own), placed, native_picker_row, panel, telemetry};
+  if (kind == 5 && g_race_session.load(std::memory_order_relaxed)) ObserveRewindLabel(base, node);
   if (quad || kind == 5) g_ui.elements[LoadGuestWord(base, node)] = {node, entry.map, texture, native_picker_row, badge_caption};
   UiBox drawn;
   if (LoadGuestFloat(base, node + 0xE4) >= 0.01f) {

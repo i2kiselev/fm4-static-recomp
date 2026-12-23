@@ -123,6 +123,17 @@ struct Prompt {
   uint32_t buttons = 0;  // PromptButtons()
 };
 bool PromptHit(const Prompt& prompt, UiPoint point);
+
+class RewindBar {
+ public:
+  static constexpr uint32_t kResume = 0x4587C941, kFurther = 0x27648B93, kCancel = 0xC35047F4;
+  void Observe(uint32_t id, UiRect label, float opacity);
+  bool Active() const { return resume_.buttons && cancel_.buttons; }
+  const Prompt* At(UiPoint point) const;
+
+ private:
+  Prompt resume_, further_, cancel_;
+};
 UiRect ToWindowRect(UiRect box, const MenuUiProjection& projection);
 
 // Of lists side by side (null: not in play), the one the point is on. A row's reach to the left for its label can run
