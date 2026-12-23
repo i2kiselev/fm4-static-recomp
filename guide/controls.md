@@ -45,8 +45,12 @@ The pre-race screen, pause menu, replays and results use these keys too.
 | LB / RB | Q / E |
 | LT / RT | Z / C |
 | Left stick | Numpad 8 4 2 6 |
+| Press left stick | F |
 | Right stick | I J K L |
 | BACK / START | Tab / P |
+
+In **Paint Car**, use **I J K L** to rotate the car. For **Advanced Camera**, hold **F** while
+using **I J K L** to pan or **Numpad 8** and **Numpad 2** to zoom.
 
 In photo mode, as on a controller, **Numpad 8 4 2 6** (left stick) move the camera, **I J K L**
 (right stick) pan it, and **W A S D** or the arrow keys (D-pad) rotate and zoom it.

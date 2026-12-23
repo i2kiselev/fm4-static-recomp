@@ -151,6 +151,22 @@ TEST_CASE("The keycaps follow the input context", "[prompt_swap]") {
   CHECK(Shows(*registry.images.at(HashOf(textures, "L_Thumbstick_F3")), {"A", "D"}));
 }
 
+TEST_CASE("Advanced Camera shows the left stick press only on the paint screen", "[prompt_swap]") {
+  REQUIRE_GAME_FILES();
+  FakeRegistry registry;
+  const auto textures = Textures();
+  const auto stick = HashOf(textures, "L_Thumbstick_F3");
+  auto controls = DefaultControls();
+  controls.menu.keys[size_t(PadControl::kLStickPress)] = "N,M";
+  PromptSwap swap(textures, *Font(), controls, registry.Hook());
+  swap.Update(true, InputContext::kMenu, false, false, true);
+  CHECK(Shows(*registry.images.at(stick), {"N"}));
+  swap.Update(false, InputContext::kMenu, false, false, true);
+  CHECK_FALSE(registry.images.contains(stick));
+  swap.Update(true, InputContext::kMenu);
+  CHECK(Shows(*registry.images.at(stick), {"NUM 8", "NUM 4", "NUM 2", "NUM 6"}));
+}
+
 TEST_CASE("A rebind shows the new key", "[prompt_swap]") {
   REQUIRE_GAME_FILES();
   FakeRegistry registry;

@@ -1719,8 +1719,10 @@ void GateFocusBack(FocusBackGate& gate, rex::input::X_INPUT_GAMEPAD& pad, uint16
   gate.last = pad.buttons;
   const bool stick = std::abs(int(pad.thumb_lx)) > 16384 || std::abs(int(pad.thumb_ly)) > 16384;
   if (g_any_unlit && !g_modal && (pressed != 0 || stick)) {
+    const bool camera = AdvancedCameraUp() && (pad.buttons & rex::input::X_INPUT_GAMEPAD_LEFT_THUMB);
+    if (camera) pass_through |= rex::input::X_INPUT_GAMEPAD_LEFT_THUMB;
     gate.held_back = uint16_t(pad.buttons & ~pass_through);
-    gate.stick_held_back = stick;
+    gate.stick_held_back = stick && !camera;
     g_any_unlit = false;
     g_relight = true;
   }

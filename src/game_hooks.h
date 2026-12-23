@@ -17,6 +17,7 @@ class NativeSession;
 
 float NativeOptionsAspectScale();
 bool NativeOptionsOpen();
+bool AdvancedCameraUp();
 bool NativeOptionsKeyboard();
 bool RequestNativeOptions();
 

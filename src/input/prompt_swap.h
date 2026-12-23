@@ -50,7 +50,8 @@ class PromptSwap {
   PromptSwap(std::vector<PromptTexture> textures, const hostui::VectorFont& font,
              const Controls& controls,
              Registry registry = rex::graphics::texture_replacement::SetRuntimeReplacement);
-  void Update(bool keyboard_active, InputContext context, bool mouse_last = false, bool mouse_title = false);
+  void Update(bool keyboard_active, InputContext context, bool mouse_last = false, bool mouse_title = false,
+              bool advanced_camera = false);
 
  private:
   using Image = std::shared_ptr<const rex::graphics::texture_replacement::RuntimeImage>;
@@ -58,6 +59,7 @@ class PromptSwap {
   std::vector<PromptTexture> textures_;
   // Per context, per texture.
   std::array<std::vector<Image>, 2> keycaps_;
+  Image advanced_camera_;
   Image mouse_title_;  // A on the title screen
   std::vector<Image> registered_;
   Registry registry_;

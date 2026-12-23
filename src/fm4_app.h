@@ -674,7 +674,8 @@ class Fm4App final : public rex::ReXApp {
       binding_switcher_->Update(context);
       if (input_system && prompt_swap_) {
         prompt_swap_->Update(keyboard, context, input::MouseLast(),
-                             fm4_static_recomp::menu_mouse::TitleScreenUp());
+                             fm4_static_recomp::menu_mouse::TitleScreenUp(),
+                             fm4_static_recomp::AdvancedCameraUp());
       }
     });
     fm4_static_recomp::SetPromptTextSource(

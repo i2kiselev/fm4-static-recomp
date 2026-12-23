@@ -272,6 +272,7 @@ std::atomic<bool> g_picker_carousel_wide{false};
 void PublishPickerRows(const uint8_t* base, uint32_t scene, FreePlayPicker picker);
 // Main loop ticks, for the UI placement's per-tick content extents.
 std::atomic<uint64_t> g_ui_tick{0};
+std::atomic<bool> g_advanced_camera{false};
 // Set when the switches below own gpu_pixel_shader_constant_override (none was given at launch).
 std::atomic<bool> g_switches_own_override{false};
 std::atomic<bool> g_applied_replay_blur{true};
@@ -1394,6 +1395,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   if (!profile_on_stack && !g_race_options_scene && flow != 0 && flow != 2 && !race_picker_flow &&
       !(flow >= 10 && flow <= 17)) {
     home_scene = 0;
+    g_advanced_camera = false;
     g_career_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
     return;
   }
@@ -1436,6 +1438,11 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kSplashSceneVtable) splash = true;
     if (base[candidate + 0x4C] && LoadGuestWord(base, candidate) == fm4_guest::kMyProfileSceneVtable) profile = candidate;
   }
+  const uint32_t active_table = scene && base[scene + 0x4C] && !base[scene + kSceneNavigating]
+                                    ? LoadGuestWord(base, scene) : 0;
+  g_advanced_camera = flow == 12 && (active_table == fm4_guest::kLiveryColorSelectVtable ||
+                                     active_table == fm4_guest::kLiveryLayerSelectVtable ||
+                                     active_table == fm4_guest::kLiveryLayerPositionVtable);
   if (split_screen) {
     g_split_menu.store(scene ? fm4_static_recomp::SplitScreenMenuForScene(flow, LoadGuestWord(base, scene),
         fm4_guest::kSplitLobbyVtable, fm4_guest::kSplitOptionsVtable, base[scene + 0x4C] != 0) : SplitScreenMenu::kNone,
@@ -2196,6 +2203,7 @@ void PcOptionsFrame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
 }  // namespace
 
 bool fm4_static_recomp::RequestNativeOptions() { return g_pc_shortcut.Request(SteadySeconds()); }
+bool fm4_static_recomp::AdvancedCameraUp() { return g_advanced_camera.load(); }
 bool fm4_static_recomp::NativeOptionsOpen() { return g_pc_scene.load() != 0; }
 bool fm4_static_recomp::NativeOptionsKeyboard() { return g_pc_keyboard.load(); }
 float fm4_static_recomp::NativeOptionsAspectScale() { return g_view_aspect_scale.load(); }

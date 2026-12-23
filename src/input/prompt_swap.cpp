@@ -285,14 +285,20 @@ PromptSwap::PromptSwap(std::vector<PromptTexture> textures, const hostui::Vector
   for (const PromptTexture& texture : textures_) {
     if (texture.name == "A_Button_F3") {
       mouse_title_ = ImageOf(texture, KeycapCanvas(RenderMouseButton(false, texture.width * kScale)));
+    } else if (texture.name == "L_Thumbstick_F3") {
+      const auto labels = Labels({PadControl::kLStickPress}, controls.menu);
+      advanced_camera_ = ImageOf(texture, KeycapCanvas(RenderKeycap(labels, texture.width * kScale, font)));
     }
   }
 }
 
-void PromptSwap::Update(bool keyboard_active, InputContext context, bool mouse_last, bool mouse_title) {
+void PromptSwap::Update(bool keyboard_active, InputContext context, bool mouse_last, bool mouse_title,
+                        bool advanced_camera) {
   const bool click_to_start = mouse_last && mouse_title && context == InputContext::kMenu;
   for (size_t i = 0; i < textures_.size(); ++i) {
     Image wanted = keyboard_active ? keycaps_[size_t(context)][i] : nullptr;
+    if (keyboard_active && context == InputContext::kMenu && advanced_camera && textures_[i].name == "L_Thumbstick_F3")
+      wanted = advanced_camera_;
     if (click_to_start && textures_[i].name == "A_Button_F3") wanted = mouse_title_;
     if (wanted != registered_[i]) {
       registered_[i] = wanted;
