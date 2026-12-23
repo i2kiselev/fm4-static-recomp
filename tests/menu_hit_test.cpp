@@ -536,6 +536,21 @@ TEST_CASE("Two screens on one layer: the one opened last covers the lists it ove
   CHECK(b.active[1]);
 }
 
+TEST_CASE("Free Play difficulty covers the colour strip and its overlapping Back prompt", "[menu_hit]") {
+  using namespace fm4_static_recomp::input;
+  for (int layer : {0x6A, 0x6B}) {
+    const Candidate colours{true, layer, 100, false, -774, -694, -291, 1, 50, -250};
+    const Candidate colour_bar{false, layer, 100, false, 0, 0, 0, 1};
+    const Candidate difficulty{true, 0x6A, 100, false, -233, 317, -103, 2, 54, 211.5f, true};
+    const Candidate difficulty_bar{false, 0x6A, 100, false, 0, 0, 0, 2};
+    const auto active = ChooseActive({colour_bar, colours, difficulty_bar, difficulty});
+    CHECK_FALSE(active.active[0]);
+    CHECK_FALSE(active.active[1]);
+    CHECK(active.active[2]);
+    CHECK(active.active[3]);
+  }
+}
+
 TEST_CASE("Of two lists under a point, the one whose rows are there takes it", "[menu_hit]") {
   const auto column = [](float left, float right) {
     fm4_static_recomp::input::MenuList list;

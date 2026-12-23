@@ -181,6 +181,7 @@ struct Candidate {
   uint32_t screen = 0;
   uint64_t opened = 0;
   float max_y = 0;
+  bool covers_screen = false;
 };
 inline constexpr float kDialogWidth = 700;
 // A dialog's box from its prompts: the right end of the rightmost one is the box's right edge.

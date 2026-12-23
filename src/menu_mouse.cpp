@@ -1262,7 +1262,7 @@ constexpr int kLiveryMove = 0, kLiverySize = 1, kLiverySpin = 2;
 // The mouse used on a screen that hides its menu when idle: a hidden menu comes back, a shown one restarts
 // its idle (as a press does; the hub has its own, KeepAwake).
 // True when a hidden menu was brought back.
-bool WakeIdleScreens(PPCContext& ctx, uint8_t* base, uint32_t stack) {
+bool WakeIdleScreens(PPCContext& ctx, uint8_t* base, uint32_t stack, bool color_covered) {
   bool woke = false;
   std::vector<uint32_t> screens;
   {
@@ -1279,7 +1279,7 @@ bool WakeIdleScreens(PPCContext& ctx, uint8_t* base, uint32_t stack) {
       if (hidden && REXCVAR_GET(fm4_menu_mouse_log)) REXLOG_INFO("Menu mouse: screen {:08X} woken", screen);
       continue;
     }
-    if (vtable != kCarColorVtable) continue;
+    if (vtable != kCarColorVtable || color_covered) continue;
     if (base[screen + kIdleHidden] != 0) {
       woke = true;
       CallGuest(ctx, base, stack, kScreenWake, [&](PPCContext& c) { c.r3.u64 = screen; });
@@ -1904,10 +1904,11 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
   } else if (g_back_waiting && SteadyMs() >= g_back_expires_ms) {
     g_back_waiting = false;
   }
+  static bool color_covered = false;
   double hub_idle = std::numeric_limits<double>::quiet_NaN();
   if (moved || click || right_clicks != 0 || wheel_run != 0) {
     hub_idle = KeepAwake(ctx, base, stack);
-    if (WakeIdleScreens(ctx, base, stack)) {
+    if (WakeIdleScreens(ctx, base, stack, color_covered)) {
       g_idle_woke_at = Clock::now();
       click = false;  // it brought the menu back: it chooses nothing on it
     }
@@ -2049,6 +2050,11 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
       candidate.screen = ScreenOfControl(base, container);
       {
         std::lock_guard lock(g_containers_mutex);
+        // Assists & Difficulty covers the colour picker even though its rows miss the swatches entirely.
+        candidate.covers_screen = std::any_of(g_idle_screens.begin(), g_idle_screens.end(),
+                                               [&](uint32_t s) { return Word(base, s) == kCarColorVtable; }) &&
+                                  std::all_of(control.list->items.begin(), control.list->items.end(),
+                                              [](const input::MenuItem& item) { return !item.shown || item.spinner; });
         const auto made = g_container_opened.find(container);
         candidate.opened = made != g_container_opened.end() ? made->second : 0;
       }
@@ -2071,6 +2077,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
   };
   static std::vector<Target> previous;
   std::vector<Target> layout{{uint32_t(active.modal), 0, 0, 0, {}}};
+  color_covered = false;
   bool brought_active = false;
   bool color_sliders = false;
   for (size_t i = 0; i < controls.size(); ++i) {
@@ -2078,6 +2085,7 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
     const auto& c = controls[i];
     brought_active |= c.container == g_brought.container && Word(base, c.container + kDataSource) == g_brought.source;
     const auto& candidate = candidates[i];
+    color_covered |= candidate.covers_screen;
     layout.push_back({candidate.screen, c.container, candidate.opened, candidate.layer, {}});
     if (c.list) {
       if (c.list->items.size() == 3 && SliderGroup(base, c.container)) color_sliders = true;

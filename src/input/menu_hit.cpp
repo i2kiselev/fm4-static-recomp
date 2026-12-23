@@ -400,8 +400,9 @@ Active ChooseActive(const std::vector<Candidate>& candidates) {
       if (!a.list || !current(a) || !a.screen) continue;
       for (const Candidate& b : candidates) {
         if (!b.list || !current(b) || !b.screen || a.screen == b.screen) continue;
-        if (opened[a.screen] < opened[b.screen] && std::min(a.max_x, b.max_x) - std::max(a.min_x, b.min_x) > kOverlap &&
-            std::min(a.max_y, b.max_y) - std::max(a.min_y, b.min_y) > kOverlap) {
+        const bool overlap = std::min(a.max_x, b.max_x) - std::max(a.min_x, b.min_x) > kOverlap &&
+                             std::min(a.max_y, b.max_y) - std::max(a.min_y, b.min_y) > kOverlap;
+        if (opened[a.screen] < opened[b.screen] && (b.covers_screen || overlap)) {
           covered.insert(a.screen);
           covering.insert(b.screen);
         }
