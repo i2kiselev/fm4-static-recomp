@@ -26,6 +26,8 @@ constexpr float kEndFade = 20, kEndFadeShare = 0.4f;  // the taper at each end: 
 constexpr int kEndSteps = 8, kGlowSteps = 5;
 constexpr float kTileTopAlpha = 74, kTileBottomAlpha = 30;  // the veil on a hovered tile, top to bottom
 constexpr double kOpenSeconds = 0.09;  // the line opens from its centre, easing out
+// Allow even a 30 Hz menu to supply the next frame before repainting the same image.
+constexpr auto kFrameGrace = std::chrono::milliseconds(40);
 constexpr float kOpenFrom = 0.55f;     // of its width
 
 float Smooth(float t) {
@@ -58,32 +60,78 @@ std::unique_ptr<rex::ui::ImmediateTexture> CameraHint(rex::ui::ImmediateDrawer& 
 
 }  // namespace
 
-PromptHighlight::PromptHighlight(rex::ui::Presenter& presenter, rex::ui::ImmediateDrawer& drawer)
-    : presenter_(presenter), drawer_(drawer) {
+PromptHighlight::PromptHighlight(rex::ui::WindowedAppContext& context, rex::ui::Presenter& presenter,
+                                 rex::ui::ImmediateDrawer& drawer)
+    : context_(context), presenter_(presenter), drawer_(drawer) {
   const uint8_t white[4] = {255, 255, 255, 255};
   white_ = drawer_.CreateTexture(1, 1, rex::ui::ImmediateTextureFilter::kNearest, false, white);
 }
 
 PromptHighlight::~PromptHighlight() {
+  if (timer_) {
+    if (auto timer = timer_->lock()) timer->Disarm();
+  }
   if (registered_) presenter_.RemoveUIDrawerFromUIThread(this);
 }
 
 void PromptHighlight::Show(std::optional<input::UiRect> box, std::optional<input::UiRect> camera, bool rewind) {
+  const auto now = Clock::now();
+  if (box && box_ != box) shown_at_ = now;
+  const bool was_empty = !box_ && !camera_;
+  const bool leaving_rewind = rewind_ && !rewind;
   rewind_ = rewind;
-  if (box && box_ != box) shown_at_ = std::chrono::steady_clock::now();
   box_ = box;
   camera_ = camera;
   if (camera && !camera_hint_) camera_hint_ = CameraHint(drawer_);
   const bool needed = box_ || camera_ || rewind_;
+  clear_pending_ = !needed;
   if (needed && !registered_) {
     presenter_.AddUIDrawerFromUIThread(this, kZOrder);
     registered_ = true;
-  } else if (!needed && registered_) {
+  } else if (!needed && leaving_rewind) {
     presenter_.RemoveUIDrawerFromUIThread(this);
     registered_ = false;
   }
-  // The race keeps submitting frames throughout Rewind. Extra paints repeat the last frame.
-  if (!rewind_) presenter_.RequestUIPaintFromUIThread();
+  if (rewind_ || !registered_) {
+    deadline_.reset();
+    return;
+  }
+  // Clear on the next frame, but keep the drawer across short gaps between targets.
+  if (!needed || was_empty || !deadline_) deadline_ = now + kFrameGrace;
+  ScheduleCheck();
+}
+
+void PromptHighlight::ScheduleCheck() {
+  if (timer_) return;
+  timer_ = rex::thread::QueueTimerOnce(
+      [this, alive = std::weak_ptr<bool>(alive_), &context = context_](void*) {
+        context.CallInUIThreadDeferred([this, alive] {
+          if (!alive.expired()) CheckPaint();
+        });
+      },
+      nullptr, *deadline_);
+}
+
+void PromptHighlight::CheckPaint() {
+  timer_.reset();
+  if (!deadline_) return;
+  if (Clock::now() < *deadline_) {
+    ScheduleCheck();
+    return;
+  }
+  deadline_.reset();
+  if (clear_pending_) {
+    // Removing the last drawer can leave the old image on screen when the game stops presenting.
+    presenter_.RequestUIPaintFromUIThread();
+    clear_pending_ = false;
+    deadline_ = Clock::now() + kFrameGrace;
+    ScheduleCheck();
+  } else if (box_ || camera_) {
+    presenter_.RequestUIPaintFromUIThread();
+  } else {
+    presenter_.RemoveUIDrawerFromUIThread(this);
+    registered_ = false;
+  }
 }
 
 void PromptHighlight::Draw(rex::ui::UIDrawContext& context) {
@@ -117,12 +165,21 @@ void PromptHighlight::Draw(rex::ui::UIDrawContext& context) {
     submit({{x, y, 0, 0, white}, {right, y, 1, 0, white}, {right, bottom, 1, 1, white}, {x, bottom, 0, 1, white}},
            {0, 1, 2, 0, 2, 3}, camera_hint_.get());
   }
-  if (!box_) return;
+  if (!box_) {
+    clear_pending_ = false;
+    if (camera_) deadline_.reset();
+    return;
+  }
   const auto pixels = input::ToWindowRect(*box_, projection);
-  // Fading in: drawn again each paint until it is full.
-  const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - shown_at_).count();
+  const auto now = Clock::now();
+  const double since = std::chrono::duration<double>(now - shown_at_).count();
   const float open = float(std::clamp(since / kOpenSeconds, 0.0, 1.0));
-  if (!rewind_ && open < 1) presenter_.RequestUIPaintFromUIThread();
+  if (!rewind_ && open < 1) {
+    deadline_ = now + kFrameGrace;
+    ScheduleCheck();
+  } else {
+    deadline_.reset();
+  }
   const float fade = std::min(1.0f, open * 2.5f);
   const float opened = 1 - (1 - open) * (1 - open) * (1 - open);
   const auto alpha = [&](uint32_t a) { return uint32_t(std::lround(a * fade)); };

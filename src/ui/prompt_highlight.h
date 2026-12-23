@@ -6,9 +6,11 @@
 #include <memory>
 #include <optional>
 
+#include <rex/thread/timer_queue.h>
 #include <rex/ui/immediate_drawer.h>
 #include <rex/ui/presenter.h>
 #include <rex/ui/ui_drawer.h>
+#include <rex/ui/windowed_app_context.h>
 
 #include "input/menu_hit.h"
 
@@ -23,7 +25,8 @@ class PromptHighlight final : public rex::ui::UIDrawer {
  public:
   static constexpr size_t kZOrder = 1;  // under the PC OPTIONS pages
 
-  PromptHighlight(rex::ui::Presenter& presenter, rex::ui::ImmediateDrawer& drawer);
+  PromptHighlight(rex::ui::WindowedAppContext& context, rex::ui::Presenter& presenter,
+                  rex::ui::ImmediateDrawer& drawer);
   ~PromptHighlight();
 
   // The prompt's box in the game's UI space (1280 x 720, centred, y up); nullopt hides it.
@@ -31,14 +34,23 @@ class PromptHighlight final : public rex::ui::UIDrawer {
   void Draw(rex::ui::UIDrawContext& context) override;
 
  private:
+  using Clock = std::chrono::steady_clock;
+  void ScheduleCheck();
+  void CheckPaint();
+
+  rex::ui::WindowedAppContext& context_;
   rex::ui::Presenter& presenter_;
   rex::ui::ImmediateDrawer& drawer_;
   std::unique_ptr<rex::ui::ImmediateTexture> white_;
   std::unique_ptr<rex::ui::ImmediateTexture> camera_hint_;
   std::optional<input::UiRect> box_, camera_;
   bool registered_ = false;
+  bool clear_pending_ = false;
   bool rewind_ = false;
-  std::chrono::steady_clock::time_point shown_at_{};
+  Clock::time_point shown_at_{};
+  std::optional<Clock::time_point> deadline_;
+  std::optional<std::weak_ptr<rex::thread::TimerQueueWaitItem>> timer_;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 }  // namespace fm4_static_recomp::ui

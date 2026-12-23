@@ -1053,7 +1053,8 @@ class Fm4App final : public rex::ReXApp {
       rex::ui::Presenter* const presenter =
           runtime() && runtime()->graphics_system() ? runtime()->graphics_system()->presenter() : nullptr;
       if (!presenter || !immediate_drawer()) return;
-      prompt_highlight_ = std::make_unique<fm4_static_recomp::ui::PromptHighlight>(*presenter, *immediate_drawer());
+      prompt_highlight_ = std::make_unique<fm4_static_recomp::ui::PromptHighlight>(
+          app_context(), *presenter, *immediate_drawer());
     }
     prompt_highlight_->Show(box, camera, rewind);
   }
