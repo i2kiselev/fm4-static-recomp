@@ -3406,7 +3406,7 @@ std::optional<UiPlacedElement> FindPlacedUiElement(uint32_t element, float scale
 }
 
 // Places the children of a group that took no placement itself (child at +DC, sibling at +D8).
-void PlaceUiChildren(const uint8_t* base, UiScene& scene, uint32_t node, bool vertical) {
+void PlaceUiChildren(const uint8_t* base, UiScene& scene, uint32_t node, bool vertical, bool car_preview) {
   std::vector<uint32_t> children;
   std::vector<fm4_static_recomp::UiSibling> siblings;
   for (uint32_t child = LoadGuestWord(base, node + 0xDC); child != 0 && children.size() < 1024;
@@ -3414,8 +3414,12 @@ void PlaceUiChildren(const uint8_t* base, UiScene& scene, uint32_t node, bool ve
     const auto last = scene.last.find(child);
     const uint8_t kind = base[child + 0xA];
     children.push_back(child);
-    siblings.push_back({last == scene.last.end() ? fm4_static_recomp::UiBox{} : last->second,
-                        kind == 2 || kind == 9});
+    auto box = last == scene.last.end() ? fm4_static_recomp::UiBox{} : last->second;
+    if (car_preview && kind == 1) {
+      const uint32_t record = LoadGuestWord(base, child + 4);
+      if (record) box = fm4_static_recomp::PickerSiblingBounds(LoadGuestWord(base, record), box);
+    }
+    siblings.push_back({box, kind == 2 || kind == 9});
   }
   const auto placed = vertical ? fm4_static_recomp::PlaceUiSiblingsY(siblings)
                                : fm4_static_recomp::PlaceUiSiblings(siblings);
@@ -4045,7 +4049,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
                      : fm4_static_recomp::UiPlacementMap(placement, box.x, scale,
                                                          picker_layout || workshop);
     } else {
-      PlaceUiChildren(base, scene, node, vertical);
+      PlaceUiChildren(base, scene, node, vertical, depth == 3 && picker == FreePlayPicker::kCar);
     }
   }
   if (!vertical && quad && (career == CareerPage::kWorldTour || career == CareerPage::kRaceInfo)) {

@@ -998,13 +998,21 @@ inline std::optional<XMap> FreePlayLoadingMap(uint32_t depth, uint32_t id, float
   return {};
 }
 
+inline constexpr uint32_t kPickerTitleGroup = 0xF0AECE62;
+
+inline UiBox PickerSiblingBounds(uint32_t id, UiBox box) {
+  // The left edge touches the title plate even in Grid View. Long names can reach the unrelated stats.
+  if (id == kPickerTitleGroup && !box.empty()) box.x.hi = box.x.lo;
+  return box;
+}
+
 inline std::optional<XMap> PickerPreviewMap(uint32_t depth, uint32_t id, float x, float scale) {
   // The My Cars action sheet grows from the left. Its partial bounds would anchor it to the edge.
   if (depth == 5 && id == 0x640A63D8 && std::abs(x + 335) < 0.5f) return XMap{};
   if (scale < 1.0f) return {};
   // The title loses its measured bounds for one tick when the selection changes.
   // The grid reuses the ribbon group at x = -525, away from the carousel's left edge.
-  if (depth == 4 && (id == 0xF0AECE62 || (id == 0x0EE529E8 && std::abs(x + 1) < 0.5f) ||
+  if (depth == 4 && (id == kPickerTitleGroup || (id == 0x0EE529E8 && std::abs(x + 1) < 0.5f) ||
                      (id == 0x7F038A5D && std::abs(x + 1265) < 0.5f))) {
     return UiPlacementMap(UiPlacement::kLeft, {}, scale);
   }

@@ -49,6 +49,22 @@ TEST_CASE("Picker preview titles, help and disc ribbons follow their edges immed
   }
 }
 
+TEST_CASE("Car titles stay with their own panel when long names reach the stats", "[ultrawide][picker]") {
+  using namespace fm4_static_recomp;
+  for (const float end : {-18.6f, 212.9f, 359.3f, 378.8f}) {
+    const UiBox title{{-509, end}, {205, 297}};
+    const UiBox stats{{355, 655}, {-122, 208}};
+    std::vector<UiSibling> groups{
+        {PickerSiblingBounds(0xF0AECE62, title)},
+        {{{-525, 640}, {-122, 360}}},
+        {PickerSiblingBounds(0xF79D6AA1, stats)}};
+    CHECK(PlaceUiSiblings(groups)[2] == UiPlacement::kRight);
+    CHECK(PlaceUiSiblingsY(groups)[0] == UiPlacement::kRight);
+    groups[1].box.y = {191, 360};
+    CHECK(PlaceUiSiblingsY(groups)[0] == UiPlacement::kCentre);
+  }
+}
+
 TEST_CASE("My Cars keeps the action sheet centred throughout its reveal", "[ultrawide][picker]") {
   using namespace fm4_static_recomp;
   CHECK_FALSE(PickerPreviewMap(4, 0xF0AECE62, 640, .9f));
