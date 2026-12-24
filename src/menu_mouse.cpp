@@ -345,6 +345,7 @@ using fm4_guest::kPreRaceVtable;
 using fm4_guest::kCarColorVtable;
 using fm4_guest::kScreenWake;
 using fm4_guest::kGameTicks;
+constexpr uint32_t kCarColorFixedCamera = 0x209;
 constexpr uint32_t kIdleSince = 0x1F8, kIdleHidden = 0x201;
 using fm4_guest::kPreRaceShow;
 constexpr uint32_t kPreRaceTimer = 0x168, kPreRaceHidden = 0x1C0;
@@ -1524,10 +1525,12 @@ void LeftClick() {
   }
 }
 
-void WorkshopScene(uint32_t scene, uint32_t table, uint32_t previous_table, bool upgrade_preview) {
+void WorkshopScene(const uint8_t* base, uint32_t scene, uint32_t table, uint32_t previous_table,
+                   bool upgrade_preview) {
   std::optional<input::UiRect> view;
   if (scene && !g_modal && !AutovistaUp() && input::MenuMouseEnabled() && !NativeOptionsOpen()) {
     const float aspect = NativeOptionsAspectScale();
+    const bool free_look = table == kCarColorVtable && !base[scene + kCarColorFixedCamera];
     // Color Fine Tune keeps its colour scene directly underneath the three sliders.
     const bool fine_tune = (previous_table == kLiveryColorSelectVtable || previous_table == kCarColorVtable) &&
                            g_color_sliders;
@@ -1535,7 +1538,7 @@ void WorkshopScene(uint32_t scene, uint32_t table, uint32_t previous_table, bool
       view = input::UpgradeCarView(aspect);
     } else if (fine_tune || (table == kLiveryColorSelectVtable && scene == g_livery_color) ||
                (table == kLiveryLayerSelectVtable && scene == g_livery_layers) ||
-               (table == kLiveryPlacementVtable && scene == g_livery) || table == kCarColorVtable) {
+               (table == kLiveryPlacementVtable && scene == g_livery) || free_look) {
       const auto projection = input::MenuProjection({}, aspect);
       const float edge = 640 * projection.squeeze_x;
       view = input::UiRect{-edge, input::kBottomRowY, edge, 360 * projection.squeeze_y};

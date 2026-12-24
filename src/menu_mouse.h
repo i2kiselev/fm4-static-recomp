@@ -27,7 +27,8 @@ bool RightClick();  // true while the workshop camera owns this press
 void DragCamera(float dx, float dy);
 bool CameraHeld();
 std::optional<input::UiRect> CameraView();
-void WorkshopScene(uint32_t scene, uint32_t table, uint32_t previous_table, bool upgrade_preview);
+void WorkshopScene(const uint8_t* base, uint32_t scene, uint32_t table, uint32_t previous_table,
+                   bool upgrade_preview);
 void WheelNotches(int notches, bool sideways, input::UiPoint point);
 void RightRelease();
 // Leaving the menus (a race): forget the pointer and any click.

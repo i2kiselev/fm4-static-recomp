@@ -42,15 +42,20 @@ std::unique_ptr<rex::ui::ImmediateTexture> CameraHint(rex::ui::ImmediateDrawer& 
   for (int y = 0; y < size; ++y) {
     for (int x = 0; x < size; ++x) {
       const auto* p = &mouse.pixels[4 * (y * size + x)];
-      auto* row = pixels.data() + y * 2 * size;
-      row[size + x] = p[0] < 100 ? kRed | uint32_t(p[3]) << 24 : Rgba(p[0], p[1], p[2], p[3]);
-      const int dx = std::abs(x - 48), dy = std::abs(y - 52);
-      const int radius2 = dx * dx + dy * dy;
-      const bool body = (dx < 43 && dy < 29) || (dx < 17 && y >= 12 && y < 28);
-      if (body) {
-        const bool lens = radius2 < 21 * 21 && radius2 > 13 * 13;
-        const bool flash = x >= 72 && x < 84 && y >= 29 && y < 35;
-        row[x] = lens || flash ? Rgba(32, 32, 32, 255) : Rgba(220, 220, 220, 255);
+      if (p[3]) {
+        pixels[y * 2 * size + size / 2 + x] =
+            p[0] < 100 ? kRed | uint32_t(p[3]) << 24 : Rgba(p[0], p[1], p[2], p[3]);
+      }
+
+      const float u = x + 0.5f, v = y + 0.5f - size / 2;
+      const float radius = std::hypot(u - 39, v);
+      const bool arc = u >= 42 && v < 13 && radius >= 36 && radius < 44;
+      const float along = 0.42f * (u - 67) + 0.91f * (35 - v);
+      const float across = 0.91f * (u - 67) - 0.42f * (35 - v);
+      const bool head = along >= 0 && along < 27 && std::abs(across) < along * 0.49f;
+      if (arc || head) {
+        const size_t i = y * 2 * size + size + x;
+        pixels[i] = pixels[pixels.size() - 1 - i] = Rgba(245, 245, 245, 255);
       }
     }
   }

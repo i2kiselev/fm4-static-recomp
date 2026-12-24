@@ -1398,7 +1398,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     home_scene = 0;
     g_advanced_camera = false;
     g_upgrade_shop = 0;
-    fm4_static_recomp::menu_mouse::WorkshopScene(0, 0, 0, false);
+    fm4_static_recomp::menu_mouse::WorkshopScene(base, 0, 0, 0, false);
     g_career_navigation.store(CareerPage::kNone, std::memory_order_relaxed);
     return;
   }
@@ -1450,7 +1450,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   g_upgrade_shop = shop ? scene : 0;
   if (!shop) g_upgrade_car = 0;
   const uint32_t previous_table = active_table && previous_scene ? LoadGuestWord(base, previous_scene) : 0;
-  fm4_static_recomp::menu_mouse::WorkshopScene(scene, active_table, previous_table, shop && g_upgrade_car == scene);
+  fm4_static_recomp::menu_mouse::WorkshopScene(base, scene, active_table, previous_table, shop && g_upgrade_car == scene);
   if (split_screen) {
     g_split_menu.store(scene ? fm4_static_recomp::SplitScreenMenuForScene(flow, LoadGuestWord(base, scene),
         fm4_guest::kSplitLobbyVtable, fm4_guest::kSplitOptionsVtable, base[scene + 0x4C] != 0) : SplitScreenMenu::kNone,

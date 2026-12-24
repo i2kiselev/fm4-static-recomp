@@ -120,9 +120,12 @@ a livery layer. In those cases, click the on-screen button instead.
   In other grids, hold **Shift** to move left and right.
   Turn the wheel one notch at a time for precise selection. After a fast spin, at most one more step
   follows the current one. The selection stays where you scrolled until you move the pointer deliberately or click.
-- In **Paint Car**, the livery editor and **Upgrade Shop**, look for the camera and mouse in the upper
-  left of the car view. Hold the **right mouse button** over the car and drag to turn it. The pointer
-  stays inside the window until you let go. A right click without dragging still works as before.
+- In **Quick Race**, **Hot Lap**, **Buy Cars** and **Garage** > **View Car**, select **FREE LOOK**
+  to rotate the car. Select it again to return to the fixed view.
+- In **FREE LOOK**, **Paint Car**, the livery editor and **Upgrade Shop**, look for the mouse with
+  a red right button and two curved arrows in the upper left of the car view. Hold the **right mouse
+  button** over the car and drag to turn it. The pointer stays inside the window until you let go or
+  leave the view. A right click without dragging still works as before.
 - **Colours** (livery and paint): the colour under the pointer shows on the car at once; a click picks it.
 - **Placing a layer in the livery editor** (MOVE, SIZE, SPIN, SKEW, TRANSPARENCY): drag on the car to
   change the layer the way the tab says (MOVE follows the pointer), turn the **wheel** to size it and
