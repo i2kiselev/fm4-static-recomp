@@ -531,6 +531,9 @@ TEST_CASE("Each frontend showroom selects only its fullscreen background control
   CHECK(FrontendShowroomControl(5, 3, 101) == 0);
   CHECK(FrontendShowroomControl(10, 0, 101) == 101);
   CHECK(FrontendShowroomControl(0, 0, 101) == 0);
+  CHECK(FrontendShowroomControl(10, 5, 101) == 101);
+  CHECK(FrontendShowroomControl(10, 3, 101) == 0);
+  CHECK(FrontendShowroomControl(11, 5, 101) == 0);
   CHECK(FrontendShowroomControl(10, 7, 101) == 0);
   CHECK(FrontendShowroomControl(12, 9, 101) == 101);
   CHECK(FrontendShowroomControl(12, 10, 101) == 101);
