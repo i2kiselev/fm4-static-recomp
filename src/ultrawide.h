@@ -988,6 +988,9 @@ inline std::optional<XMap> FreePlayLoadingMap(uint32_t depth, uint32_t id, float
 }
 
 inline std::optional<XMap> PickerPreviewMap(uint32_t depth, uint32_t id, float x, float scale) {
+  // The My Cars action sheet grows from the left. Its partial bounds would anchor it to the edge.
+  if (depth == 5 && id == 0x640A63D8 && std::abs(x + 335) < 0.5f) return XMap{};
+  if (scale < 1.0f) return {};
   // The title loses its measured bounds for one tick when the selection changes.
   // The grid reuses the ribbon group at x = -525, away from the carousel's left edge.
   if (depth == 4 && (id == 0xF0AECE62 || (id == 0x0EE529E8 && std::abs(x + 1) < 0.5f) ||

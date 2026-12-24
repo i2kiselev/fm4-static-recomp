@@ -49,6 +49,19 @@ TEST_CASE("Picker preview titles, help and disc ribbons follow their edges immed
   }
 }
 
+TEST_CASE("My Cars keeps the action sheet centred throughout its reveal", "[ultrawide][picker]") {
+  using namespace fm4_static_recomp;
+  CHECK_FALSE(PickerPreviewMap(4, 0xF0AECE62, 640, .9f));
+  CHECK_FALSE(PickerPreviewMap(5, 0x19EDDEE5, 0, .9f));
+  for (const float scale : {.9f, 1.3125f, 2.f}) {
+    const auto sheet = PickerPreviewMap(5, 0x640A63D8, -335, scale);
+    REQUIRE(sheet);
+    CHECK(sheet->identity());
+    CHECK_FALSE(PickerPreviewMap(4, 0x640A63D8, -335, scale));
+    CHECK_FALSE(PickerPreviewMap(5, 0x640A63D8, 0, scale));
+  }
+}
+
 TEST_CASE("Picker grid rows and columns share the expanded bounds", "[ultrawide][picker]") {
   using namespace fm4_static_recomp;
   for (const float scale : {1.f, 1.3125f, 2.f}) {

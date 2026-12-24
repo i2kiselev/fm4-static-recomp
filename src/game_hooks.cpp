@@ -3963,14 +3963,12 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   }
   auto panel = parent.panel;
   if ((picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer) && kind == 1 &&
-      (depth == 4 || (depth == 5 && !vertical && panel == PickerPanel::kNone))) {
+      (depth == 4 || (depth == 5 && panel == PickerPanel::kNone))) {
     const uint32_t record = LoadGuestWord(base, node + 4);
     const uint32_t id = record ? LoadGuestWord(base, record) : 0;
-    if (!vertical) {
-      if (const auto map = fm4_static_recomp::PickerPreviewMap(depth, id, LoadGuestFloat(base, node + 0x6C), scale)) {
-        own = parent.map.Inverted().Then(*map);
-        placed = true;
-      }
+    if (const auto map = fm4_static_recomp::PickerPreviewMap(depth, id, LoadGuestFloat(base, node + 0x6C), scale)) {
+      own = parent.map.Inverted().Then(*map);
+      placed = true;
     }
     // The scrolling cells and stationary separators are siblings, sometimes in separate layers.
     if (depth == 4 && (id == 0xCAE137FE || id == 0x7CDAFE42)) panel = PickerPanel::kGrid;
