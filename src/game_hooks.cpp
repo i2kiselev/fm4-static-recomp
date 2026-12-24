@@ -2771,7 +2771,8 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
     source = g_prompt_text_source;
   }
   const bool save_warning = fm4_static_recomp::IsSaveWarningKey(key);
-  if (!source && !log && !save_warning) {
+  const bool credits_only = fm4_static_recomp::IsCarTokenKey(key) && REXCVAR_GET(fm4_hide_online_items);
+  if (!source && !log && !save_warning && !credits_only) {
     return false;
   }
   nested = true;
@@ -2782,7 +2783,8 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
     return true;
   }
   std::u16string found = ReadGuestText(base, original);
-  if (save_warning && fm4_static_recomp::RewriteSaveWarning(found)) {
+  if ((save_warning && fm4_static_recomp::RewriteSaveWarning(found)) ||
+      (credits_only && fm4_static_recomp::RemoveCarTokenOffer(key, found))) {
     const std::lock_guard lock(g_prompt_text_mutex);
     uint32_t& address = g_prompt_texts[found];
     if (!address) {
@@ -2962,6 +2964,11 @@ constexpr uint32_t kMainMenuLabel = 0x78;
 constexpr uint32_t kCareerMenuLabel = 0xC0;
 
 }  // namespace
+
+bool Fm4HideOnlineItem() {
+  FM4_HOOK_CENSUS();
+  return REXCVAR_GET(fm4_hide_online_items);
+}
 
 bool Fm4MainMenuCommunityItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
   FM4_HOOK_CENSUS();

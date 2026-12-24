@@ -485,6 +485,47 @@ context = true
 registers = ["r1"]
 jump_address_on_true = 0x82583DD0
 
+# Skip the dealer token prompt and its independent Y handler.
+[[midasm_hook]]
+address = 0x82507514
+name = "Fm4HideOnlineItem"
+jump_address_on_true = 0x8250757C
+
+[[midasm_hook]]
+address = 0x8250DED0
+name = "Fm4HideOnlineItem"
+jump_address_on_true = 0x8250E170
+
+# Insufficient funds keeps the initial OK button and the non-purchase result, as for a full garage.
+[[midasm_hook]]
+address = 0x82510C70
+name = "Fm4HideOnlineItem"
+jump_address_on_true = 0x825112FC
+
+# After BUY WITH CR and BACK, use the two-button path. It copies and destroys exactly the
+# two constructed entries at stack +0x140 and +0x16C, leaving the credit callback intact.
+[[midasm_hook]]
+address = 0x82511224
+name = "Fm4HideOnlineItem"
+jump_address_on_true = 0x82510FC0
+
+# Skip the post-race Leaderboards row before constructing its label.
+[[midasm_hook]]
+address = 0x825C6D4C
+name = "Fm4HideOnlineItem"
+jump_address_on_true = 0x825C6DBC
+
+# Track Select registers the Leaderboards prompt separately from handling Y.
+[[midasm_hook]]
+address = 0x825E797C
+name = "Fm4HideOnlineItem"
+jump_address_on_true = 0x825E79E4
+
+[[midasm_hook]]
+address = 0x825F081C
+name = "Fm4HideOnlineItem"
+jump_address_on_true = 0x825F0A48
+
 # The Options dispatcher (this, action): action 23 opens the host page. The
 # game ignores actions it has no scene for, so nothing else changes.
 [[midasm_hook]]

@@ -245,3 +245,46 @@ TEST_CASE("Save warnings use PC wording in each disc language", "[string_tables]
   }
   CHECK(languages == fm4_static_recomp::GameLanguages().size());
 }
+
+TEST_CASE("Credit purchases keep the price and omit token offers in each disc language", "[string_tables]") {
+  using fm4_static_recomp::IsCarTokenKey;
+  using fm4_static_recomp::RemoveCarTokenOffer;
+  const auto archives = StringTableArchives();
+  if (archives.empty()) {
+    SKIP("Media/StringTables not found under " << TestGameRoot().string());
+  }
+  size_t languages = 0;
+  for (const auto& path : archives) {
+    const auto language = path.stem().string();
+    if (language == "DEV" || language == "LOC") continue;
+    INFO(language);
+    const auto archive = UiArchive::Open(path);
+    REQUIRE(archive);
+    const auto data = archive->Read("carflow.str");
+    REQUIRE(data);
+    const auto table = ParseStringTable(*data);
+    REQUIRE(table);
+    size_t changed = 0;
+    for (const auto& [key, entry] : *table) {
+      if (!IsCarTokenKey(key)) continue;
+      INFO(entry.name);
+      auto text = entry.text;
+      REQUIRE(RemoveCarTokenOffer(key, text));
+      CHECK(text.find(u"{1}") == text.npos);
+      if (entry.name == "IDS_Buy_Confirm_Msg") {
+        CHECK(text.find(u"{0}") != text.npos);
+        CHECK(text.find(u"  ") == text.npos);
+      } else if (entry.name == "IDS_Buy_Car_NotEnoughCredits") {
+        CHECK_FALSE(text.empty());
+        CHECK(text.find(u"{0}") == text.npos);
+      } else {
+        CHECK(entry.name == "IDS_TokenCost");
+        CHECK(text.empty());
+      }
+      ++changed;
+    }
+    CHECK(changed == 3);
+    ++languages;
+  }
+  CHECK(languages == fm4_static_recomp::GameLanguages().size());
+}

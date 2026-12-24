@@ -31,6 +31,9 @@ std::string GameLanguageCodes();
 // valid codes logged, for a code the game has no text for: the start stops there.
 bool ApplyGameLanguage();
 
+bool IsCarTokenKey(uint16_t key);
+bool RemoveCarTokenOffer(uint16_t key, std::u16string& text);
+
 bool IsSaveWarningKey(uint16_t key);
 bool RewriteSaveWarning(std::u16string& text);
 

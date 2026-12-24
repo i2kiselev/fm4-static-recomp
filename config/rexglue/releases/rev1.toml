@@ -127,6 +127,14 @@ image = "rev1"
 0x824EF660 = { at = 0x824F3588, fingerprint = "b2435a953e4a58ed" }
 # hook Fm4ShowroomBackgroundMode: identical function
 0x824FB6F0 = { at = 0x824FFA48, fingerprint = "f70db89d861a12cf" }
+# hook Fm4HideOnlineItem: identical function
+0x82507514 = { at = 0x8250C544, fingerprint = "3a227a5e87edf0af" }
+# hook Fm4HideOnlineItem jump_address_on_true: identical function
+0x8250757C = { at = 0x8250C5AC, fingerprint = "b1e772c3a35f5606" }
+# hook Fm4HideOnlineItem: identical function
+0x8250DED0 = { at = 0x82513108, fingerprint = "9eed56dd60bb7ad2" }
+# hook Fm4HideOnlineItem jump_address_on_true: identical function
+0x8250E170 = { at = 0x825133A8, fingerprint = "c52bf7c1a476387d" }
 # hook Fm4CommunityClubItem: identical function
 0x8250F510 = { at = 0x825146F8, fingerprint = "52ab6a76977c47cd" }
 # hook Fm4CommunityClubItem jump_address_on_true: identical function
@@ -151,6 +159,14 @@ image = "rev1"
 0x8250F70C = { at = 0x825148F4, fingerprint = "8cfaa0a7011f8a3c" }
 # hook Fm4CommunityMessageCenterItem jump_address_on_true: identical function
 0x8250F710 = { at = 0x825148F8, fingerprint = "576a3b1d4456512b" }
+# hook Fm4HideOnlineItem: identical function
+0x82510C70 = { at = 0x82515E08, fingerprint = "bf8c85339d8e4f2b" }
+# hook Fm4HideOnlineItem jump_address_on_true: identical function
+0x82510FC0 = { at = 0x82516158, fingerprint = "c9e2d38d4d62e423" }
+# hook Fm4HideOnlineItem: identical function
+0x82511224 = { at = 0x825163BC, fingerprint = "6cbb395c3f10a19c" }
+# hook Fm4HideOnlineItem jump_address_on_true: identical function
+0x825112FC = { at = 0x82516494, fingerprint = "df9676c01b163fbb" }
 # hook Fm4XpBarsDone: identical function
 0x82537E8C = { at = 0x8253D1D4, fingerprint = "aab093449ef1a75e" }
 # hook Fm4AddGraphicsOption: identical function
@@ -197,6 +213,10 @@ image = "rev1"
 0x825C10B0 = { at = 0x825C7AB8, fingerprint = "6b4589107dcc75a4" }
 # kPreRaceStartRace: identical function
 0x825C1630 = { at = 0x825C8038, fingerprint = "da6f25f2104cbcd3" }
+# hook Fm4HideOnlineItem: identical function
+0x825C6D4C = { at = 0x825CD704, fingerprint = "366c65ae868a59b5" }
+# hook Fm4HideOnlineItem jump_address_on_true: identical function
+0x825C6DBC = { at = 0x825CD774, fingerprint = "d8f78c75c67fded4" }
 # hook Fm4AddPreRaceOptions
 0x825CA848 = { at = 0x825D1048, fingerprint = "3461eeca3ae151c5", changed = "reviewed: four unrelated fields at +30F5, +2DF4, +30BA and +30A0 move by 16. Same list, count and temporaries before Quit" }
 # hook Fm4OpenRaceOptions
@@ -237,8 +257,16 @@ image = "rev1"
 0x825E41A4 = { at = 0x825EA814, fingerprint = "52ab6a76977c47cd", changed = "reviewed: the hooked AddItem call and its arguments are unchanged; only call targets, string keys and a later call moved" }
 # hook Fm4MainMenuMarketplaceItem jump_address_on_true: changed function, aligned
 0x825E41A8 = { at = 0x825EA818, fingerprint = "16c4b6209661a516", changed = "reviewed: the hooked AddItem call and its arguments are unchanged; only call targets, string keys and a later call moved" }
+# hook Fm4HideOnlineItem: identical function
+0x825E797C = { at = 0x825EDFEC, fingerprint = "2182ff1a703428cc" }
+# hook Fm4HideOnlineItem jump_address_on_true: identical function
+0x825E79E4 = { at = 0x825EE054, fingerprint = "67e18a8eadd3c078" }
 # hook Fm4QuickRaceTrackQuery: identical function
 0x825E7BB0 = { at = 0x825EE220, fingerprint = "bb2f4c0ea3bc95eb" }
+# hook Fm4HideOnlineItem: identical function
+0x825F081C = { at = 0x825F6E8C, fingerprint = "373b1a7891153f56" }
+# hook Fm4HideOnlineItem jump_address_on_true: identical function
+0x825F0A48 = { at = 0x825F70B8, fingerprint = "ac65854266ff5c38" }
 # hook Fm4MainMenuBack: identical function
 0x826114D0 = { at = 0x82617950, fingerprint = "754ad12347d48056" }
 # hook Fm4MainMenuBack jump_address_on_true: identical function

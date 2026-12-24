@@ -36,6 +36,10 @@ OPTIONS changes only that launch; the GAMEPLAY row still shows the saved choice 
 **ONLINE MENU ITEMS** defaults to **HIDDEN**. The game leaves out entries that need
 Xbox LIVE or the Forza servers. These include COMMUNITY and MARKETPLACE on the main menu,
 RIVALS under GO RACE, BUY TUNING SETUPS under UPGRADE and BUY DESIGNS under PAINT.
+It also hides LEADERBOARDS in Track Select and after a race. In BUY CARS, you can
+buy with credits only. Check the price, then choose BUY WITH CR to confirm or BACK
+to cancel. If you have too few credits, the game tells you without offering Car Tokens.
+
 With **ONLINE PLAY** on, COMMUNITY stays on the main menu with RACE ONLINE and MY PROFILE.
 
 To put the entries back, choose **SHOWN** and select **SAVE & APPLY**. Each menu updates

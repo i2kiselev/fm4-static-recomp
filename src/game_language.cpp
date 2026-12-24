@@ -84,6 +84,38 @@ std::string GameLanguageCodes() {
   return codes;
 }
 
+bool IsCarTokenKey(uint16_t key) {
+  return key == 0xF915 || key == 0xA952 || key == 0x1B47;
+}
+
+bool RemoveCarTokenOffer(uint16_t key, std::u16string& text) {
+  if (key == 0xF915) {
+    text.clear();
+    return true;
+  }
+  if (key == 0xA952) {
+    const auto end = text.find_first_of(u".。");
+    if (end == text.npos) return false;
+    text.resize(end + 1);
+    return true;
+  }
+  if (key != 0x1B47) return false;
+  static constexpr std::u16string_view offers[] = {
+      u" or {1} Car Tokens", u" ou {1} token(s)", u" 或 {1} 枚車輛代幣", u" nebo {1} auto kupon(y/ů)",
+      u" oder {1} Auto-Gutscheine", u" o por {1} símbolos de coches", u" o por {1} símbolos ",
+      u" ou {1} jeton(s) voiture", u" vagy {1} autózsetonért", u" o {1} gettoni vettura",
+      u" またはカー トークン {1} 枚", u" 또는 {1}개의 차량 토큰", u" of {1} automunten",
+      u" lub za cenę {1} żetonów samochodowych", u" или {1} жет.",
+  };
+  for (const auto offer : offers) {
+    if (const auto at = text.find(offer); at != text.npos) {
+      text.erase(at, offer.size());
+      return true;
+    }
+  }
+  return false;
+}
+
 bool IsSaveWarningKey(uint16_t key) {
   switch (key) {
     case 0x83F6:  // Main, saving content
