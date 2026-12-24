@@ -19,8 +19,9 @@ class WheelTaps {
   static constexpr double kStepSeconds = 0.034;  // one UI frame down, one up: the shortest the game sees
   static constexpr int kMaxSteps = 64;
 
-  // From the window's wheel events: notches > 0 is away from the player (up, or left with Shift).
+  // From the window's wheel events: notches > 0 is away from the player (up, left or previous category).
   void AddNotches(int notches, bool sideways);
+  void AddCategoryNotches(int notches);
   void CancelWheel();
   // From the keyboard filter, once per poll: the buttons to press now (X_INPUT_GAMEPAD_* bits, and
   // kLeftTriggerBit / kRightTriggerBit in menu_hit.h for the triggers).
@@ -39,6 +40,7 @@ class WheelTaps {
   void Clear();
 
  private:
+  void QueueWheel(int notches, uint16_t button);
   std::mutex mutex_;
   struct Tap {
     uint32_t buttons = 0;
@@ -54,7 +56,7 @@ class WheelTaps {
 WheelTaps& MenuWheelTaps();
 
 // What the window tells the mouse in menus besides the mouse itself: when it got focus (the click that
-// brings it to the front is not a menu click) and whether Shift is held (the wheel then moves sideways).
+// brings it to the front is not a menu click) and whether Shift is held for the wheel.
 class MenuMouseKeys {
  public:
   using Clock = std::chrono::steady_clock;

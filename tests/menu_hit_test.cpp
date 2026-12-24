@@ -444,7 +444,7 @@ TEST_CASE("Event List hover frames only the hit cell and keeps the selected even
   events.focus = 0;
   events.items = {{true, -651.4f, 149, -631.4f, 175}, {true, 15.636f, -38.2f, 35.636f, -12.2f}};
   events.items[1].index = 226;
-  LayoutGrid(events, 31, 20, 26, 1.2f);
+  LayoutGrid(events, 31, 20, 26, 1.2f, 1);
   const auto hover = GridHover(events, {25, -27});
   REQUIRE(hover);
   const auto box = ToWindowRect(*hover, MenuProjection({0, 0, 1680, 720}, 1.3125f));
@@ -460,7 +460,7 @@ TEST_CASE("Event List hover frames only the hit cell and keeps the selected even
   CHECK_FALSE(GridHover(events, {25, -27}));
 
   auto paint = Swatches();
-  LayoutGrid(paint, 22, 45, 12, 1);
+  LayoutGrid(paint, 22, 45, 12, 1, 1);
   const auto swatch = GridHover(paint, {-449, -175});
   REQUIRE(swatch);
   CHECK(swatch->highlight == Highlight::kTile);
@@ -475,7 +475,7 @@ TEST_CASE("Change Badge covers the profile list and uses the placed column width
     grid.grid_rows = 3;
     grid.items = {{true, 25 - width / 2, -101, 25 + width / 2, 22},
                   {true, 25 + width / 2, -101, 25 + 1.5f * width, 22}, {}};
-    LayoutGrid(grid, 5, 220, 124, width / 220);
+    LayoutGrid(grid, 5, 220, 124, width / 220, 1);
     const float edge = 25 + width / 2;
     CHECK(ItemAt(grid, {edge - 1, -40}) == 0);
     CHECK(ItemAt(grid, {edge, -40}) == 1);
@@ -497,9 +497,39 @@ TEST_CASE("Change Badge covers the profile list and uses the placed column width
     CHECK(ItemAt(grid, {25, 170}) == -1);
   }
   auto paint = Swatches();
-  LayoutGrid(paint, 22, 45, 12, 1);
+  LayoutGrid(paint, 22, 45, 12, 1, 1);
   CHECK(paint.grid_header == 0);
   CHECK(ItemAt(paint, {-449, -175}) == 9);
+}
+
+TEST_CASE("Category scrolling covers only visible badge and car cells", "[menu_hit]") {
+  MenuList grid;
+  grid.grid_rows = 3;
+  grid.focus = 25;
+  for (int i = 0; i < 18; ++i) {
+    const float x = -576 + 300.f * (i / 3), y = 91 - 124.f * (i % 3);
+    grid.items.push_back({i < 15, x - 150, y - 62, x + 150, y + 62});
+    grid.items.back().index = 12 + i;
+  }
+  LayoutGrid(grid, 5, 220, 124, 300.f / 220, 1);
+  CHECK(grid.grid_categories);
+  CHECK(EntryOf(grid, ItemAt(grid, {176, -30})) == 22);
+  CHECK(EntryOf(grid, ItemAt(grid, {625, -30})) == 25);
+  CHECK(ItemAt(grid, {924, -30}) == -1);
+  CHECK(ItemAt(grid, {25, 180}) == -1);
+  CHECK_FALSE(IsBadgeOrCarGrid(9, 22, 45, 12));
+  CHECK_FALSE(IsBadgeOrCarGrid(10, 31, 20, 26));
+  CHECK_FALSE(IsBadgeOrCarGrid(3, 5, 220, 120));
+}
+
+TEST_CASE("Tall car grids meet at the visible row boundary", "[menu_hit]") {
+  MenuList grid;
+  grid.grid_rows = 3;
+  grid.items = {{true, 134, 13, 354, 149}, {true, 134, -123, 354, 13}};
+  LayoutGrid(grid, 5, 220, 124, 1, 136.f / 124);
+  CHECK(ItemAt(grid, {245, 14}) == 0);
+  CHECK(ItemAt(grid, {245, 13}) == 1);
+  CHECK(ItemAt(grid, {245, 12}) == 1);
 }
 
 TEST_CASE("A grid: the cell under the point, edge to edge", "[menu_hit]") {

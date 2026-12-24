@@ -20,8 +20,16 @@ constexpr uint16_t kA = 0x1000, kB = 0x2000;
 }  // namespace
 
 void WheelTaps::AddNotches(int notches, bool sideways) {
+  QueueWheel(notches, sideways ? (notches > 0 ? kDpadLeft : kDpadRight) : (notches > 0 ? kDpadUp : kDpadDown));
+}
+
+void WheelTaps::AddCategoryNotches(int notches) {
+  constexpr uint16_t kLeftShoulder = 0x0100, kRightShoulder = 0x0200;
+  QueueWheel(notches, notches > 0 ? kLeftShoulder : kRightShoulder);
+}
+
+void WheelTaps::QueueWheel(int notches, uint16_t button) {
   if (notches == 0) return;
-  const uint16_t button = sideways ? (notches > 0 ? kDpadLeft : kDpadRight) : (notches > 0 ? kDpadUp : kDpadDown);
   std::lock_guard lock(mutex_);
   // A prompt or click can open another view. Never send a wheel step after it.
   if ((current_.buttons && !current_.wheel) || (!queued_.empty() && !queued_.back().wheel)) return;

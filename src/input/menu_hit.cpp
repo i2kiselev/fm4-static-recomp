@@ -102,12 +102,14 @@ UiRect UpgradeCarView(float aspect) {
           (inset.x + inset.width - 640) * projection.squeeze_x, (360 - y) * projection.squeeze_y};
 }
 
-void LayoutGrid(MenuList& list, int shown_columns, float pitch_x, float pitch_y, float scale_x) {
+void LayoutGrid(MenuList& list, int shown_columns, float pitch_x, float pitch_y, float scale_x, float scale_y) {
   if (list.grid_rows == 10 && shown_columns == 31 && pitch_x == 20 && pitch_y == 26) {
     list.grid_highlight = Highlight::kEvent;
   }
-  if (list.grid_rows == 3 && shown_columns == 5 && pitch_x == 220 && pitch_y == 124) {
+  list.grid_categories = IsBadgeOrCarGrid(list.grid_rows, shown_columns, pitch_x, pitch_y);
+  if (list.grid_categories) {
     pitch_x *= scale_x;
+    pitch_y *= scale_y;
     // Change Badge covers the previous rows up to the player card, even when tall layouts lift those rows.
     list.grid_header = 308 - 146;
   }

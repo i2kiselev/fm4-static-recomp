@@ -42,6 +42,23 @@ TEST_CASE("Down, and Shift for left and right", "[wheel_taps]") {
   CHECK(Taps(taps, kRight, 1.0) == 1);
 }
 
+TEST_CASE("Category jumps use shoulder buttons and share the wheel queue", "[wheel_taps]") {
+  WheelTaps taps;
+  taps.AddCategoryNotches(-8);
+  CHECK(Taps(taps, 0x200, 1.0) == 2);
+  taps.AddCategoryNotches(1);
+  CHECK(Taps(taps, 0x100, 0.2) == 1);
+  taps.AddCategoryNotches(-2);
+  taps.AddNotches(1, true);
+  CHECK(taps.Buttons(0) == kLeft);
+  taps.AddCategoryNotches(1);
+  taps.CancelWheel();
+  CHECK_FALSE(taps.Busy());
+  taps.AddClick(false);
+  taps.AddCategoryNotches(-1);
+  CHECK(Taps(taps, 0x200, 1.0) == 0);
+}
+
 TEST_CASE("A fast spin is capped, and turning back drops the queue", "[wheel_taps]") {
   WheelTaps taps;
   taps.AddNotches(30, false);

@@ -114,7 +114,10 @@ a livery layer. In those cases, click the on-screen button instead.
   You can double-click a side tile without waiting for it to slide into place.
   A row cut off at a list's end comes into view and opens with one click.
 - The **mouse wheel** moves up and down through lists, and along a row of tiles (the main menu, the
-  upgrade shop's strip). Hold **Shift** to move left and right in a grid, as in the car and track lists.
+  upgrade shop's strip). In **Change Badge** and **Grid View** for cars and manufacturers, point at the
+  grid. Scroll down to move one column right and up to move one column left. Hold **Shift** while
+  scrolling to jump between categories. In Manufacturer Select, this jumps to the first or last column.
+  In other grids, hold **Shift** to move left and right.
   Turn the wheel one notch at a time for precise selection. After a fast spin, at most one more step
   follows the current one. The selection stays where you scrolled until you move the pointer deliberately or click.
 - In **Paint Car**, the livery editor and **Upgrade Shop**, look for the camera and mouse in the upper

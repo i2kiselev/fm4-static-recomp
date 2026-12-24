@@ -190,7 +190,7 @@ class KeyLog final : public rex::ui::WindowInputListener {
 };
 
 // The mouse in menus (#76): left click selects (A), right click goes back (B), the wheel moves
-// through lists (D-pad up/down; with Shift, left/right for the car and track scrollers). Behind PC
+// through lists and grids (the game thread chooses the direction for the current menu). Behind PC
 // OPTIONS, which handles the mouse itself while open. Rewind takes left clicks while the driving
 // bindings stay in effect. The taps reach the game through the keyboard filter.
 class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::WindowListener {
@@ -317,7 +317,7 @@ class MenuMouse final : public rex::ui::WindowInputListener, public rex::ui::Win
             fm4_static_recomp::menu_mouse::RewindUp());
   }
 
-  // First in line, so it sees every key: Shift held (the wheel then moves left and right), and any
+  // First in line, so it sees every key: Shift held (for the wheel), and any
   // other key ends mouse hover.
   class KeyWatch final : public rex::ui::WindowInputListener {
    public:

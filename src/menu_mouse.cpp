@@ -71,8 +71,7 @@ constexpr uint32_t kPromptsBegin = 0x12C, kPromptsEnd = 0x130, kPromptStride = 0
 constexpr uint32_t kPromptIcon = 0xF8, kPromptLabel = 0xFC, kPromptData = 0x6C, kDataIconPath = 0x10;
 // CGridControl (PAINT CAR's colour swatches), as a container: the focused cell (cells go column by column),
 // the columns and the cells to a column, a cell's pitch (floats); its CUI4CustomObject is at +0x54 as a
-// list's is. Its render element holds a node whose children are the cells in that order, each at its
-// place (bounds a margin around it).
+// list's is. Its render element holds a node whose children are the cells.
 using fm4_guest::kGridVtable;
 constexpr uint32_t kGridFocus = 0x130, kGridFirst = 0x138, kGridColumns = 0x13C, kGridRows = 0x140;
 constexpr uint32_t kGridShownColumns = 0x144, kGridPitchX = 0x14C, kGridPitchY = 0x150;
@@ -127,7 +126,6 @@ std::atomic<bool> g_any_unlit{false};
 std::atomic<bool> g_dialog_ok_only{false};
 std::atomic<bool> g_modal{false};
 std::atomic<bool> g_color_sliders{false};
-bool g_wheel_along_row = false;  // the screen's lists are sideways strips: the wheel moves along them (Frame)
 
 // The career hub (CMainMenu, 0x8257BBE0 makes it) hides its menu ~9 s after the last button: a timer at
 // +0x180 (0x822D9220 sets it up) keeps the time of the last input (+0x00, seconds) and reads the time
@@ -685,7 +683,6 @@ std::optional<input::MenuList> ReadGrid(const uint8_t* base, uint32_t grid) {
       for (uint32_t cell : cells) {
         input::MenuItem item;
         item.index = first + int(list.items.size());
-        // The cell's object (the grid's own vector of them, in the same order).
         const uint32_t objects = Word(base, grid + kGridCellsBegin);
         const uint32_t objects_end = Word(base, grid + kGridCellsEnd);
         const uint32_t slot = objects + 4 * uint32_t(list.items.size());
@@ -698,12 +695,16 @@ std::optional<input::MenuList> ReadGrid(const uint8_t* base, uint32_t grid) {
           list.items.push_back(item);  // past the last cell: not shown
           continue;
         }
+        // Scrolling rotates the cell objects by a column, but leaves the render siblings in creation order.
+        if (input::IsBadgeOrCarGrid(rows, shown, pitch_x, pitch_y) && GuestPointer(item.id)) {
+          cell = ElementOf(base, Word(base, item.id + kItemObject));
+        }
         bool any = false;
         Bounds(base, cell, 0, item, any);
         item.shown = any;
         list.items.push_back(item);
       }
-      input::LayoutGrid(list, shown, pitch_x, pitch_y, Float(base, holder + 0x7C));
+      input::LayoutGrid(list, shown, pitch_x, pitch_y, Float(base, holder + 0x7C), Float(base, holder + 0x90));
       return list;
     }
     holder = Word(base, holder + kSibling);
@@ -2014,28 +2015,26 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
     moved = false;
   }
   if (moved || click) g_wheel_at.reset();
-  if (wheel_run != 0) input::MenuWheelTaps().AddNotches(wheel_run, wheel_sideways || g_wheel_along_row);
-  if (g_drag.container && (!held || !pointer || click || input::MenuWheelTaps().Busy() || !input::MouseLast())) {
+  if (g_drag.container && (!held || !pointer || click || wheel_run || input::MenuWheelTaps().Busy() ||
+                           !input::MouseLast())) {
     StopDrag();
   }
   // The screen is looked at on every move and click, and a few times a second anyway (a message box that
   // only has OK must be known before Esc is pressed).
   static uint32_t frames = 0;
   const bool survey = ++frames % 6 == 0;
-  if (input::MenuWheelTaps().Busy()) NoteHighlight(std::nullopt);  // a press is playing: the screen may change
-  if (!moved && !click && !survey && !g_back_waiting && !g_hover_pending && !g_choose.container) return;
-  if (!moved && !click && input::MenuWheelTaps().Busy()) return;
-  // While presses are still being played (a wheel spin, a clicked prompt), a move waits; a click waits too
-  // (kept for next frame).
-  if (input::MenuWheelTaps().Busy()) {
+  // Wheel input needs the current grid under the event. Moves and clicks wait for the presses to finish.
+  if (wheel_run || input::MenuWheelTaps().Busy()) {
+    NoteHighlight(std::nullopt);
     if (click || moved) {
       Shared& state = State();
       std::lock_guard lock(state.mutex);
       if (click && !state.click.point && pending.Resolve(state.generation)) state.click = pending;
       state.moved |= moved;
     }
-    return;
+    if (!wheel_run) return;
   }
+  if (!wheel_run && !moved && !click && !survey && !g_back_waiting && !g_hover_pending && !g_choose.container) return;
   // The focused lists, and the item under the pointer in one of them.
   std::vector<uint32_t> containers;
   {
@@ -2123,6 +2122,25 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
     candidates.push_back(candidate);
   }
   const input::Active active = input::ChooseActive(candidates);
+  if (wheel_run) {
+    bool any = false, all_rows = true;
+    for (size_t i = 0; i < controls.size(); ++i) {
+      if (!active.active[i] || !controls[i].list || input::IsTabHeader(*controls[i].list)) continue;
+      const auto& list = *controls[i].list;
+      if (!active.modal && list.grid_categories && input::ItemAt(list, wheel_point) >= 0) {
+        if (wheel_sideways) {
+          input::MenuWheelTaps().AddCategoryNotches(wheel_run);
+        } else {
+          input::MenuWheelTaps().AddNotches(wheel_run, true);
+        }
+        return;
+      }
+      any = true;
+      all_rows &= input::IsRow(list);
+    }
+    input::MenuWheelTaps().AddNotches(wheel_run, wheel_sideways || (any && all_rows));
+    return;
+  }
   // A queued press belongs to the surveyed screen and its visible entries. A scrolling
   // list can recycle the same controls for different entries while wheel taps play.
   struct Target {
@@ -2220,16 +2238,6 @@ void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack, const input::RewindBa
     if (active.modal || !still_active) g_choose = {};
     PlayPendingChoose(base);
     if (g_choose.container || input::MenuWheelTaps().Busy()) return;
-  }
-  // The wheel moves along a sideways strip when every list on the screen is one (a grid or a column: up / down).
-  {
-    bool any = false, all_rows = true;
-    for (size_t i = 0; i < controls.size(); ++i) {
-      if (!active.active[i] || !controls[i].list || input::IsTabHeader(*controls[i].list)) continue;
-      any = true;
-      all_rows &= input::IsRow(*controls[i].list);
-    }
-    g_wheel_along_row = any && all_rows;
   }
   // The career hub hid its menu (idle long enough, no list on screen): a move brings it back with one D-pad
   // press, which the hidden menu swallows (a click's A does the same).
