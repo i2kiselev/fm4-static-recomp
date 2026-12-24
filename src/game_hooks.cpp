@@ -4010,6 +4010,15 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
       own = {1 / parent.map.scale, centre * (1 - 1 / parent.map.scale)};
     }
   }
+  if (depth == 5 && kind == 1 && g_race_session.load(std::memory_order_relaxed)) {
+    const uint32_t record = LoadGuestWord(base, node + 4);
+    const uint32_t id = record ? LoadGuestWord(base, record) : 0;
+    if (const auto map = fm4_static_recomp::MoviePanelPlacement(
+            id, LoadGuestFloat(base, node + 0x6C), LoadGuestFloat(base, node + 0x70), parent.map)) {
+      own = *map;
+      placed = true;
+    }
+  }
   if (!placed) {
     const auto decided = scene.decided.find(node);
     placement = decided == scene.decided.end() ? UiPlacement::kUnknown : decided->second;

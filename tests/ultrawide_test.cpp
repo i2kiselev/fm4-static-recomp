@@ -114,6 +114,18 @@ TEST_CASE("Picker filter bars meet the count and preserve the list centre", "[ul
   CHECK_FALSE(PickerFilterControl(5, 2, 515, -384, .9f));
 }
 
+TEST_CASE("Make Movie keeps the title, settings and prompts together throughout the reveal", "[ultrawide]") {
+  using namespace fm4_static_recomp;
+  for (const XMap inherited : {XMap{}, XMap{1, -200}, XMap{1, 640}, XMap{1, 40}}) {
+    const auto placement = MoviePanelPlacement(0x640A63D8, -434, 102, inherited);
+    REQUIRE(placement);
+    CHECK(inherited.Then(*placement).identity());
+  }
+  CHECK_FALSE(MoviePanelPlacement(0x640A63D8, -335, 102, {}));
+  CHECK_FALSE(MoviePanelPlacement(0x640A63D8, -434, 0, {}));
+  CHECK_FALSE(MoviePanelPlacement(0x6950F912, -434, 102, {}));
+}
+
 TEST_CASE("Returning race HUD widgets have their horizontal anchor before their first measured tick", "[ultrawide][rewind]") {
   using namespace fm4_static_recomp;
   constexpr uint32_t widgets = 0x4009EC49;

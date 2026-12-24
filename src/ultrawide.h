@@ -901,6 +901,12 @@ inline std::optional<XMap> UpgradeMaskMap(const UiBox& box, float scale) {
   return PlacePickerBackdrop({-525, 355}, scale).geometry;
 }
 
+inline std::optional<XMap> MoviePanelPlacement(uint32_t id, float x, float y, XMap inherited) {
+  // The reveal changes the measured bounds. The title, settings and prompts share one fixed anchor.
+  if (id == 0x640A63D8 && std::abs(x + 434) < 0.5f && std::abs(y - 102) < 0.5f) return inherited.Inverted();
+  return {};
+}
+
 inline std::optional<XMap> RaceHudWidgetMap(uint32_t parent_id, uint32_t widget_id, float scale) {
   // Rewind rebuilds the HUD with no measured bounds from the previous tick. These Anark groups
   // have fixed edge attachments even on their first visible draw.
