@@ -384,6 +384,7 @@ image = "rev1"
 0x82026FBC = { at = 0x820277DC, references = 1 }
 # kEnvironmentPickerSceneVtable: ForzaUI::CEnvironmentSelect RTTI in both images
 0x820269B4 = { at = 0x820271D4, references = 2 }
+0x820262D4 = { at = 0x82026AF4, references = 2, changed = "ForzaUI::CUnloading RTTI in both images, 3 references in 1.0 and 2 in Rev 1. The identical function agrees." }
 # CPopupMenu, CMyCars and CHomespaceSelect primary RTTI tables, each with one constructor reference.
 0x82027A24 = { at = 0x82028244, references = 1 }
 0x82042F14 = { at = 0x8204354C, references = 1 }

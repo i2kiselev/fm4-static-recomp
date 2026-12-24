@@ -261,7 +261,7 @@ std::atomic<uint32_t> g_showroom_view_seen{0};
 using fm4_static_recomp::FreePlayPicker;
 std::atomic<bool> g_splash_seen{false};
 std::atomic<bool> g_replay_theater{false};
-enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kWorldTourStart, kRaceInfo, kRaceLoading, kFreePlayLoading, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
+enum class CareerPage { kNone, kCareerMenu, kEventList, kWorldTour, kWorldTourStart, kRaceInfo, kRaceLoading, kRaceUnloading, kFreePlayLoading, kProfile, kProfileChild, kWorkshop, kWorkshopPicker, kUpgradeShop, kTuneSetup };
 std::atomic<CareerPage> g_career_navigation{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_seen{CareerPage::kNone};
 std::atomic<CareerPage> g_career_event_layout{CareerPage::kNone};
@@ -1426,6 +1426,8 @@ void Fm4CarPickerScene(PPCRegister& r3) {
     if (flow == 15 && table == fm4_guest::kQuickUpgradeVtable) navigation_page = CareerPage::kWorkshopPicker;
     if (flow == 17 && table == fm4_guest::kRegisterCarVtable && base[candidate + 0x4C]) register_car = candidate;
     if ((flow == 16 || flow == 17) && table == fm4_guest::kLoadingCareerVtable) navigation_page = CareerPage::kRaceLoading;
+    // The race camera expires before the returning track or event picker takes over.
+    if ((solo_free_play || flow == 16) && table == fm4_guest::kUnloadingVtable) navigation_page = CareerPage::kRaceUnloading;
     if (solo_free_play && table == fm4_guest::kLoadingFreeplayVtable) navigation_page = CareerPage::kFreePlayLoading;
     if (flow == 17 && table == fm4_guest::kWorldTourVtable && base[candidate + 0x4C]) navigation_page = CareerPage::kWorldTour;
     if (flow == 17 && table == fm4_guest::kWorldTourStartPopupVtable && base[candidate + 0x4C]) {
@@ -3698,7 +3700,13 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
     }
   }
   if (!vertical && quad && std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
-    const bool picker_fade = workshop || picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer;
+    bool picker_fade = workshop || picker == FreePlayPicker::kCar || picker == FreePlayPicker::kManufacturer;
+    // Both fades draw before the new scene is published, and other menus reuse their IDs.
+    const bool unloading = career == CareerPage::kRaceUnloading;
+    if (!picker_fade && kind == 2 && depth == 4 && (unloading || g_race_session.load(std::memory_order_relaxed))) {
+      const auto record = LoadGuestWord(base, node + 4);
+      picker_fade = record && fm4_static_recomp::IsRaceExitFade(LoadGuestWord(base, record), unloading);
+    }
     // The upgrade menus traverse their first fade before the presenter receives the new page.
     const uint32_t frontend = !picker_fade && kind == 2 && depth == 4 &&
                                       (career == CareerPage::kNone || career == CareerPage::kCareerMenu)

@@ -828,6 +828,10 @@ inline constexpr bool IsUpgradeFlow(uint32_t flow) {
   return flow == 14 || flow == 15;
 }
 
+inline constexpr bool IsRaceExitFade(uint32_t id, bool unloading) {
+  return id == 0x770C5A6E || (unloading && id == 0x92848ED8);
+}
+
 inline bool IsFullPickerFade(const UiBox& box) {
   return std::abs(box.x.lo + 640.0f) < 1.0f && std::abs(box.x.hi - 640.0f) < 1.0f &&
          std::abs(box.y.lo + 361.0f) < 1.0f && std::abs(box.y.hi - 361.0f) < 1.0f;

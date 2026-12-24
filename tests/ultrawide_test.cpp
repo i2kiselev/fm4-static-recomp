@@ -782,6 +782,15 @@ TEST_CASE("Tall Shop keeps dividers in the carousel and the title attached to th
   CHECK_FALSE(TallWorkshopPickerMap({{-525, 355}, {-122, 191}}, 0.9f));
 }
 
+TEST_CASE("Race exit covers the first fade before the next page is active", "[ultrawide]") {
+  using fm4_static_recomp::IsRaceExitFade;
+  CHECK(IsRaceExitFade(0x770C5A6E, false));
+  CHECK(IsRaceExitFade(0x770C5A6E, true));
+  CHECK(IsRaceExitFade(0x92848ED8, true));
+  CHECK_FALSE(IsRaceExitFade(0x92848ED8, false));
+  CHECK_FALSE(IsRaceExitFade(0x6301CA0D, true));
+}
+
 TEST_CASE("Only the full picker fade covers the canvas before sibling bounds are known", "[ultrawide]") {
   using fm4_static_recomp::IsUpgradeFlow;
   CHECK(IsUpgradeFlow(14));
