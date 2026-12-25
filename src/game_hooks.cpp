@@ -3336,15 +3336,18 @@ struct UiScene {
   std::vector<UiPathEntry> path;
 };
 
+enum class UiCaption : uint8_t { kNone, kBadge, kAffinity };
+
 // A traversed quad's or text's renderer element: its node and the placement it took.
 struct UiPlacedElement {
   uint32_t node;
   fm4_static_recomp::XMap map;
   fm4_static_recomp::XMap texture;
   bool native_picker_row;
-  bool badge_caption;
+  UiCaption caption;
 };
-thread_local float t_badge_grid_scale;
+thread_local UiCaption t_ui_caption;
+thread_local float t_caption_scale;
 thread_local uint32_t t_pending_ui_text;
 
 // The UI placement's state, under one lock: scenes by traversal, and the renderer elements
@@ -3495,7 +3498,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   const uint8_t kind = base[node + 0xA];
   const bool quad = kind == 2 || kind == 9;
   fm4_static_recomp::XMap own, texture;
-  bool badge_caption = false;
+  UiCaption caption = UiCaption::kNone;
   bool placed = parent.placed;
   bool native_picker_row = parent.native_picker_row;
   UiPlacement placement = UiPlacement::kUnknown;
@@ -3762,12 +3765,11 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
           own = {1 / parent.map.scale, centre * (1 - 1 / parent.map.scale)};
         }
       } else if (depth == 10 && kind == 5) {
-        badge_caption = true;
+        caption = UiCaption::kBadge;
       }
     } else if (career == CareerPage::kProfile && depth == 10 && kind == 5 && std::abs(x - 289) < 0.5f && std::abs(y + 17) < 0.5f) {
-      const auto ink = TextBox(base, LoadGuestWord(base, node), node + 0x7C).x;
-      // Keep the row's animation: its column midpoint is 133.5 units left of the name anchor.
-      if (!ink.empty()) own = {1, LoadGuestFloat(base, node + 0xAC) - 133.5f - edge / 2 - (ink.lo + ink.hi) / 2};
+      // A recycled name has no measured width until the text draw.
+      caption = UiCaption::kAffinity;
     } else if (!stat.identity()) {
       own = parent.map.Inverted().Then(stat);
     } else if (kind == 1) {
@@ -4074,7 +4076,7 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
   }
   const UiPathEntry entry{node, depth, parent.map.Then(own), placed, native_picker_row, panel, telemetry};
   if (kind == 5 && g_race_session.load(std::memory_order_relaxed)) ObserveRewindLabel(base, node);
-  if (quad || kind == 5) g_ui.elements[LoadGuestWord(base, node)] = {node, entry.map, texture, native_picker_row, badge_caption};
+  if (quad || kind == 5) g_ui.elements[LoadGuestWord(base, node)] = {node, entry.map, texture, native_picker_row, caption};
   UiBox drawn;
   if (LoadGuestFloat(base, node + 0xE4) >= 0.01f) {
     if (quad) {
@@ -4108,9 +4110,13 @@ namespace {
 bool OffUiCanvas(uint32_t element, bool text, float scale) {
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const auto placed = FindPlacedUiElement(element, scale);
-  if (text && placed && placed->badge_caption) {
-    t_badge_grid_scale = placed->map.scale;
-    return false;
+  if (text && placed && placed->caption != UiCaption::kNone) {
+    t_ui_caption = placed->caption;
+    if (t_ui_caption == UiCaption::kBadge) {
+      t_caption_scale = placed->map.scale;
+      return false;
+    }
+    t_caption_scale = scale;
   }
   const uint32_t matrix = placed ? placed->node + 0x7C : element + 0x10;
   if (text && base[element + kTextElementLayout]) {
@@ -4297,7 +4303,7 @@ void Fm4SplashRailDraw(PPCRegister& r27, PPCRegister& r4, PPCRegister& r6, PPCRe
 // The UI text draw (Rev 1 822FA110, before its prologue): the same for the measured text bounds.
 bool Fm4UltrawideUiText(PPCRegister& r4) {
   t_pending_ui_text = 0;
-  t_badge_grid_scale = 1;
+  t_ui_caption = UiCaption::kNone;
   const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
   return scale != 1.0f && OffUiCanvas(r4.u32, true, scale);
 }
@@ -4325,21 +4331,27 @@ void DimUnavailablePcOption(uint8_t* base, uint32_t stack, uint32_t element) {
 // A recycled column's traversal matrix can still belong to the previous caption. Use the published draw origin.
 void Fm4BadgeCaptionDraw(PPCRegister& r1, PPCRegister& r11) {
   const bool pc_options = g_pc_scene.load() != 0;
-  if (!pc_options && !t_pending_ui_text && t_badge_grid_scale <= 1) return;
+  if (!pc_options && !t_pending_ui_text && t_ui_caption == UiCaption::kNone) return;
   uint8_t* const base = rex::system::kernel_state()->memory()->virtual_membase();
   const uint32_t matrix = r1.u32 + 0x90;
   if (pc_options) DimUnavailablePcOption(base, r1.u32, r11.u32 - 0x10);
-  if (!t_pending_ui_text && t_badge_grid_scale <= 1) return;
   if (t_pending_ui_text) {
     // Native layout has now measured the text. Collapse only this packet if it would leak into the margins.
     const float scale = g_view_aspect_scale.load(std::memory_order_relaxed);
     if (scale != 1.0f && OffUiCanvas(t_pending_ui_text, true, scale)) {
       for (const auto offset : {0, 4, 0x10, 0x14}) StoreGuestFloat(base, matrix + offset, 0);
+      return;
     }
-    return;
   }
-  const auto map = fm4_static_recomp::BadgeCaptionMap(t_badge_grid_scale, LoadGuestFloat(base, matrix + 0x30));
-  MapUiMatrix(base, matrix, map, false);
+  if (t_ui_caption == UiCaption::kAffinity) {
+    const auto ink = TextBox(base, r11.u32 - 0x10, matrix).x;
+    const auto map = fm4_static_recomp::ProfileAffinityNameMap(
+        t_caption_scale, LoadGuestFloat(base, matrix + 0x30), ink);
+    MapUiMatrix(base, matrix, map, false);
+  } else if (t_ui_caption == UiCaption::kBadge && t_caption_scale > 1) {
+    const auto map = fm4_static_recomp::BadgeCaptionMap(t_caption_scale, LoadGuestFloat(base, matrix + 0x30));
+    MapUiMatrix(base, matrix, map, false);
+  }
 }
 
 namespace {

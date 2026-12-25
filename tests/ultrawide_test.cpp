@@ -476,6 +476,19 @@ TEST_CASE("Profile keeps its sidebar and footer together while the preview and s
   }
 }
 
+TEST_CASE("Recycled Affinity names centre on their first measured draw", "[ultrawide][affinity]") {
+  using namespace fm4_static_recomp;
+  for (const XSpan ink : {XSpan{-59.866665f, -5}, XSpan{-43.093334f, -5}, XSpan{-76.706665f, -5}}) {
+    const float centre = (ink.lo + ink.hi) / 2;
+    CHECK(ProfileAffinityNameMap(1.3125f, -5, ink)(centre) == Catch::Approx(-238.5f));
+    CHECK(ProfileAffinityNameMap(2, -5, ink)(centre) == Catch::Approx(-458.5f));
+    CHECK(ProfileAffinityNameMap(1, -5, ink).identity());
+  }
+  CHECK(ProfileAffinityNameMap(1.3125f, -5, {}).identity());
+  const XSpan moving{-26, 12};
+  CHECK(ProfileAffinityNameMap(1.3125f, 12, moving)(-7) == Catch::Approx(-221.5f));
+}
+
 TEST_CASE("Profile detail panes keep their stock inset and Affinity preserves earned XP", "[ultrawide][profile-pane]") {
   using namespace fm4_static_recomp;
   for (const float scale : {1.f, 1.3125f, 2.f}) {

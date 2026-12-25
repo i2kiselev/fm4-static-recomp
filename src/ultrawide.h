@@ -533,6 +533,13 @@ inline XMap BadgeCaptionMap(float grid_scale, float published_origin) {
   return {1 / grid_scale, edge * (1 - 1 / grid_scale)};
 }
 
+inline XMap ProfileAffinityNameMap(float scale, float origin, XSpan ink) {
+  if (scale <= 1 || ink.empty()) return {};
+  // The column midpoint is 133.5 units left of the moving anchor before widening.
+  const float edge = (scale - 1) * kUiCanvasHalfWidth;
+  return {1, origin - 133.5f - edge / 2 - (ink.lo + ink.hi) / 2};
+}
+
 inline XMap ProfileAffinityBarMap(float edge) {
   return ProfileRowSpan({40, 308}, 0, edge);
 }
