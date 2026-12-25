@@ -66,9 +66,8 @@ animations (1 = the console's speed).
 second. More frames mean fewer substeps per frame (6 at 60 fps, 2 at 240) but the same number
 per second, so the physics run at the same rate at any frame rate.
 
-**Faster race loads.** A race load advances partly once per main loop tick, so on the loading
-screen the vblank runs at 480 Hz until the cars start to move. In one measured load that took
-3.5 s instead of 5.8 s at 120 Hz.
+**Race loading.** The game keeps the chosen frame rate while loading a race and returning to
+the menus. Some loading work advances once per tick, so a lower rate can mean a longer wait.
 
 ## Limits
 

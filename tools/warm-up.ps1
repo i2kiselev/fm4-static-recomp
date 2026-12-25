@@ -167,7 +167,7 @@ try {
         Step A 3                                                 # environment select, first environment
         Move-Selection 0 $race.Environment
         Step A 3                                                 # track select
-        Press-Until A 6 'fast vblank off after .* \(first car step\)' 240 'Race load: fast vblank on'  # GO RACE: load, pre-race scene
+        Press-Until A 6 'Race load: finished after .* \(first car step\)' 240 'Race load: started'  # GO RACE: load, pre-race scene
         Step A 3                                                 # pre-race menu
         Press-Until A 0 'Present interval: 1' 120 'Present interval: 1'  # START RACE
         # BACK cycles the race cameras (chase far and near, cockpit, hood, bumper), each with
@@ -179,7 +179,7 @@ try {
         Move-Selection 0 6 UP DOWN                               # QUIT RACE
         Step A 2                                                 # confirm
         Step A 8                                                 # post-race menu over a replay
-        Press-Until A 3 'fast vblank off after .* \(menu\)' 240  # CONTINUE -> track select
+        Press-Until A 3 'Race load: finished after .* \(menu\)' 240  # CONTINUE -> track select
     }
     $finished = $true
 }

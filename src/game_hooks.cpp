@@ -85,10 +85,13 @@ REXCVAR_DEFINE_INT32(fm4_frame_rate, 120, "Forza Motorsport 4",
                      "processors: the guest vblank rate (fh1_guest_vblank_hz) in races, "
                      "menus and the showroom")
     .range(30, 240);
+REXCVAR_DEFINE_BOOL(fm4_fast_loading, false, "Forza Motorsport 4",
+                    "Diagnostics: run the guest vblank at 480 Hz during race loads and returns "
+                    "to the menus. This can disrupt audio");
 REXCVAR_DEFINE_INT32(fm4_debug_vblank_hz, 0, "Forza Motorsport 4",
                      "Diagnostics: override the normal guest vblank rate, for example 360 or "
                      "480 Hz, to measure throughput above the player frame-rate range; 0 is off. "
-                     "Fast loading and fm4_console_rate take precedence")
+                     "fm4_fast_loading and fm4_console_rate take precedence")
     .range(0, 2000)
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(fm4_guest_fence_wait, true, "Forza Motorsport 4",
@@ -287,31 +290,29 @@ std::atomic<uint32_t> g_ui_pending_ms{0};
 // swapchain's queue (about 100 ms of lag at 60 Hz).
 constexpr char kVblankHzOption[] = "fh1_guest_vblank_hz";
 constexpr double kConsoleVblankHz = 60.0;
-// A race load advances partly once per main loop tick, so the load runs on a
-// fast vblank from the loading screen until the cars step (5.8 s at 120 Hz,
-// 3.5 s at 480 Hz).
+// Shader warm-up waits for the load markers even at the normal vblank rate.
 constexpr double kLoadVblankHz = 480.0;
-std::atomic<bool> g_fast_load{false};
+std::atomic<bool> g_race_load{false};
 // A quit to the menus opens the loading screen while the race's cars still
 // step, so only a car step after a tick without any ends a load.
 std::atomic<bool> g_car_stepped{false};
-std::atomic<bool> g_fast_load_cars_stopped{false};
-std::mutex g_fast_load_mutex;
-std::chrono::steady_clock::time_point g_fast_load_start;
+std::atomic<bool> g_race_load_cars_stopped{false};
+std::mutex g_race_load_mutex;
+std::chrono::steady_clock::time_point g_race_load_start;
 
-void EndFastLoad(const char* reason, bool after_start_only = false) {
-  if (!g_fast_load.load(std::memory_order_relaxed)) {
+void EndRaceLoad(const char* reason, bool after_start_only = false) {
+  if (!g_race_load.load(std::memory_order_relaxed)) {
     return;
   }
-  const std::lock_guard lock(g_fast_load_mutex);
-  const auto elapsed = std::chrono::steady_clock::now() - g_fast_load_start;
+  const std::lock_guard lock(g_race_load_mutex);
+  const auto elapsed = std::chrono::steady_clock::now() - g_race_load_start;
   // The menu's last ticks can still run just after the loading screen opens.
-  if (!g_fast_load.load(std::memory_order_relaxed) ||
+  if (!g_race_load.load(std::memory_order_relaxed) ||
       (after_start_only && elapsed < std::chrono::seconds(1))) {
     return;
   }
-  g_fast_load.store(false, std::memory_order_relaxed);
-  REXLOG_INFO("Race load: fast vblank off after {:.2f} s ({})",
+  g_race_load.store(false, std::memory_order_relaxed);
+  REXLOG_INFO("Race load: finished after {:.2f} s ({})",
               std::chrono::duration<double>(elapsed).count(), reason);
 }
 
@@ -867,8 +868,8 @@ std::FILE* PhysicsLog() {
 
 void LogCarStep(uint32_t car, uint32_t substeps, uint32_t low_detail, double seconds) {
   g_car_stepped.store(true, std::memory_order_relaxed);
-  if (g_fast_load_cars_stopped.load(std::memory_order_relaxed)) {
-    EndFastLoad("first car step");
+  if (g_race_load_cars_stopped.load(std::memory_order_relaxed)) {
+    EndRaceLoad("first car step");
   }
   std::FILE* const log = PhysicsLog();
   if (!log) {
@@ -993,8 +994,8 @@ void Fm4MainLoopStep(PPCRegister& r30, PPCRegister& f31) {
   g_showroom_pending_ms.fetch_add(r30.u32, std::memory_order_relaxed);
   g_ui_pending_ms.fetch_add(r30.u32, std::memory_order_relaxed);
   if (!g_car_stepped.exchange(false, std::memory_order_relaxed) &&
-      g_fast_load.load(std::memory_order_relaxed)) {
-    g_fast_load_cars_stopped.store(true, std::memory_order_relaxed);
+      g_race_load.load(std::memory_order_relaxed)) {
+    g_race_load_cars_stopped.store(true, std::memory_order_relaxed);
   }
   if (std::FILE* const log = PhysicsLog()) {
     const std::lock_guard lock(g_physics_log_mutex);
@@ -1024,20 +1025,20 @@ void Fm4PhysicsLogOtherCar(PPCRegister& r30, PPCRegister& r11, PPCRegister& f31)
 
 void Fm4LoadingScreen() {
   FM4_HOOK_CENSUS();
-  const std::lock_guard lock(g_fast_load_mutex);
-  if (g_fast_load.load(std::memory_order_relaxed)) {
+  const std::lock_guard lock(g_race_load_mutex);
+  if (g_race_load.load(std::memory_order_relaxed)) {
     return;
   }
-  g_fast_load_start = std::chrono::steady_clock::now();
-  g_fast_load_cars_stopped.store(false, std::memory_order_relaxed);
-  g_fast_load.store(true, std::memory_order_relaxed);
-  REXLOG_INFO("Race load: fast vblank on");
+  g_race_load_start = std::chrono::steady_clock::now();
+  g_race_load_cars_stopped.store(false, std::memory_order_relaxed);
+  g_race_load.store(true, std::memory_order_relaxed);
+  REXLOG_INFO("Race load: started (fast vblank {})", REXCVAR_GET(fm4_fast_loading));
 }
 
 void Fm4UiSceneStep(PPCRegister& f31) {
   FM4_HOOK_CENSUS();
   // A load that ends in a menu instead of a race.
-  EndFastLoad("menu", true);
+  EndRaceLoad("menu", true);
   const uint32_t ms = g_ui_pending_ms.exchange(0, std::memory_order_relaxed);
   f31.f64 = std::min(ms, 100u) / 1000.0 * REXCVAR_GET(fm4_ui_speed);
 }
@@ -1210,7 +1211,7 @@ void Fm4XpScreenDestroyed(PPCRegister& r3) {
 
 void Fm4ShowroomCameraStep(PPCRegister& f1) {
   FM4_HOOK_CENSUS();
-  EndFastLoad("showroom", true);
+  EndRaceLoad("showroom", true);
   // At most the 1/60 s it replaces times six, so the first update after the
   // showroom opens does not jump the camera by the time spent elsewhere.
   const uint32_t ms = g_showroom_pending_ms.exchange(0, std::memory_order_relaxed);
@@ -2424,7 +2425,8 @@ bool Fm4SkipVblankCallback() {
   // on every second vblank of one at twice its rate is no substitute: a frame then
   // flips on whichever vblank follows its swap, and frames whose swap falls near
   // the one in between alternate between half and one and a half frame periods.
-  const bool fast_load = g_fast_load.load(std::memory_order_relaxed);
+  const bool fast_load =
+      g_race_load.load(std::memory_order_relaxed) && REXCVAR_GET(fm4_fast_loading);
   const bool race = g_race_session.load(std::memory_order_relaxed);
   const bool console = REXCVAR_GET(fm4_console_rate);
   const int32_t debug_vblank_hz = REXCVAR_GET(fm4_debug_vblank_hz);
