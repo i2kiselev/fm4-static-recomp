@@ -940,6 +940,15 @@ TEST_CASE("World Tour Back covers both edges before the returning chooser is rec
   CHECK_FALSE(WorldTourSetupMap({}, {{-640, 640}, {-360, 360}}, 2));
 }
 
+TEST_CASE("The World Tour globe crosses the card rail without moving to the left edge", "[ultrawide][tour-entry]") {
+  using fm4_static_recomp::WorldTourNodeMap;
+  for (const float scale : {1.3125f, 2.f}) {
+    for (const float y : {-86.093704f, -86.77109f, -87.f, -87.426216f}) {
+      CHECK(WorldTourNodeMap(5, 1, -650.3561f, y, 0, {}, scale, 0x2EC0C4E4).identity());
+    }
+  }
+}
+
 TEST_CASE("World Tour fades the whole map and keeps chooser content at native size", "[ultrawide]") {
   using fm4_static_recomp::WorldTourNodeMap;
   for (float scale : {1.f, 1.3125f, 2.f}) {
@@ -948,7 +957,7 @@ TEST_CASE("World Tour fades the whole map and keeps chooser content at native si
     CHECK(fade(-642) <= -640 * scale);
     CHECK(fade(642) >= 640 * scale);
     for (const float x : {1800.f, 640.f}) {
-      const auto carousel = WorldTourNodeMap(5, 1, x, -87, 0, {}, scale);
+      const auto carousel = WorldTourNodeMap(5, 1, x, -87, 0, {}, scale, 0xCC12FB41);
       CHECK(carousel(-521.5f) == -521.5f - edge);
       CHECK(carousel(35.5f) - carousel(-521.5f) == 557);
     }

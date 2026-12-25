@@ -742,12 +742,15 @@ inline std::optional<XMap> WorldTourSetupMap(std::string_view texture, const UiB
   return {};
 }
 
-inline XMap WorldTourNodeMap(uint32_t depth, uint8_t kind, float x, float y, float z, const UiBox& box, float scale) {
+inline XMap WorldTourNodeMap(uint32_t depth, uint8_t kind, float x, float y, float z, const UiBox& box,
+                             float scale, uint32_t group_id = 0) {
   const auto close_to = [](float a, float b) { return std::abs(a - b) < 0.25f; };
   const float edge = (scale - 1) * kUiCanvasHalfWidth;
   if (kind == 1) {
     // The chooser slides in along X. Its title shadow, cards and status strip animate independently.
-    if (depth == 5 && ((close_to(y, -87) && close_to(z, 0)) || (close_to(y, 0) && close_to(z, 100)) ||
+    // The globe pans through the cards' Y and Z during the intro.
+    if (depth == 5 && ((group_id == 0xCC12FB41 && close_to(y, -87) && close_to(z, 0)) ||
+                       (close_to(y, 0) && close_to(z, 100)) ||
                        (close_to(y, -293) && close_to(z, 25)))) return {1, -edge};
     if (depth == 5 && close_to(x, 387) && close_to(y, 133)) return {1, edge};
     if (depth == 7 && close_to(x, 1199) && close_to(y, -313)) return {1, edge};

@@ -3937,8 +3937,17 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
             LoadGuestFloat(base, parent.node + 0x6C), LoadGuestFloat(base, parent.node + 0x70))) {
       own = parent.map.Inverted().Then(fm4_static_recomp::UiPlacementMap(UiPlacement::kLeft, {}, scale));
     } else if (parent.map.identity()) {
+      const auto record = kind == 1 && depth == 5 ? LoadGuestWord(base, node + 4) : 0;
       own = fm4_static_recomp::WorldTourNodeMap(depth, kind, LoadGuestFloat(base, node + 0x6C),
-          LoadGuestFloat(base, node + 0x70), LoadGuestFloat(base, node + 0x74), quad ? QuadBox(base, node) : UiBox{}, scale);
+          LoadGuestFloat(base, node + 0x70), LoadGuestFloat(base, node + 0x74), quad ? QuadBox(base, node) : UiBox{},
+          scale, record ? LoadGuestWord(base, record) : 0);
+    }
+  } else if (!vertical && kind == 2 && depth == 6 && (career == CareerPage::kNone || career == CareerPage::kCareerMenu)) {
+    // The first opaque map fade arrives before the World Tour page is published.
+    const auto record = LoadGuestWord(base, node + 4);
+    if (record && LoadGuestWord(base, record) == 0x255157CC && fm4_static_recomp::IsWorldTourMapFade(QuadBox(base, node))) {
+      own = {scale, 0};
+      placed = true;
     }
   }
   // Career can already render scenery behind the last main-menu map.
