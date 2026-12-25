@@ -688,6 +688,20 @@ inline XMap TallCareerPlate(XSpan span, float scale) {
   return {stretch, bottom + span.lo * (1 - stretch)};
 }
 
+inline std::optional<XMap> ProfileTransitionMap(uint32_t depth, const UiBox& box, bool child, float scale) {
+  const auto at = [](float a, float b) { return std::abs(a - b) < 1; };
+  // On leaving Options the detail panel's fade arrives one tick before the profile layout.
+  if (depth == 4 && (!child || at(box.x.lo, -230)) && at(box.x.hi - box.x.lo, 1280) &&
+      at(box.y.lo, -361) && at(box.y.hi, 361)) {
+    if (scale > 1) return XMap{scale, -scale * (box.x.lo + box.x.hi) / 2};
+    if (scale < 1) return TallCareerPlate(box.y, scale);
+  }
+  if (scale < 1 && depth == 5 && at(box.y.lo, -360) && at(box.y.hi, 362) &&
+      ((at(box.x.lo, -534) && at(box.x.hi, -288)) || (at(box.x.lo, -642) && at(box.x.hi, -282))))
+    return TallCareerPlate(box.y, scale);
+  return std::nullopt;
+}
+
 inline XMap TallCareerCrop(XMap plate) {
   const float width = 1 / plate.scale;
   return {width, (1 - width) * 0.5f};

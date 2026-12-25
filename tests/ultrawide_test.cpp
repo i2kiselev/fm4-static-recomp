@@ -445,6 +445,30 @@ TEST_CASE("Badge headings keep the stock right inset and glyph width as their pl
   }
 }
 
+TEST_CASE("Options exits cover the first frame before the profile layout takes over", "[ultrawide][options-fade]") {
+  using namespace fm4_static_recomp;
+  const UiBox fade{{-230, 1050}, {-361, 361}};
+  for (const bool child : {true, false}) {
+    for (const auto& [scale, edge] : {std::pair{1.3125f, 840.f}, std::pair{2.f, 1280.f}}) {
+      const auto map = ProfileTransitionMap(4, fade, child, scale).value_or(XMap{});
+      CHECK(map(-230) == -edge);
+      CHECK(map(1050) == edge);
+    }
+  }
+  for (const auto span : {XSpan{-534, -288}, XSpan{-642, -282}}) {
+    const auto rail = ProfileTransitionMap(5, {span, {-360, 362}}, true, .9f).value_or(XMap{});
+    CHECK(rail(-360) == Catch::Approx(-400));
+    CHECK(rail(362) == Catch::Approx(402));
+  }
+  const auto tall = ProfileTransitionMap(4, fade, true, .9f).value_or(XMap{});
+  CHECK(tall(-361) == Catch::Approx(-401));
+  CHECK(tall(361) == Catch::Approx(401));
+  CHECK_FALSE(ProfileTransitionMap(4, fade, true, 1));
+  CHECK_FALSE(ProfileTransitionMap(5, fade, true, 2));
+  CHECK_FALSE(ProfileTransitionMap(4, {{-640, 640}, {-361, 361}}, true, 2));
+  CHECK_FALSE(ProfileTransitionMap(5, {{-534, -288}, {-360, 300}}, true, .9f));
+}
+
 TEST_CASE("Profile keeps its sidebar and footer together while the preview and stats stay proportional", "[ultrawide]") {
   using fm4_static_recomp::ProfileGroupMap;
   CHECK(ProfileGroupMap(4, 3, -38, 2).offset == -640);

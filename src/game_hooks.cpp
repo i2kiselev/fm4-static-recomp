@@ -3711,6 +3711,12 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         }
         placed = true;
       }
+    } else if (career == CareerPage::kProfile || career == CareerPage::kProfileChild) {
+      if (const auto map = fm4_static_recomp::ProfileTransitionMap(
+              depth, box, career == CareerPage::kProfileChild, scale)) {
+        own = parent.map.Inverted().Then(*map);
+        placed = true;
+      }
     }
   }
   if (!vertical && quad && std::abs(LoadGuestFloat(base, node + 0xB0)) < 1.0f) {
@@ -3803,10 +3809,9 @@ void Fm4UltrawideUi(PPCRegister& r30, PPCRegister& r31) {
         own = parent.map.Inverted().Then({1, edge});
       } else if (depth == 5 && stock.lo >= 348 && stock.lo <= 356 && stock.hi <= 357 && bounds.y.hi - bounds.y.lo > 200) {
         own = parent.map.Inverted().Then({1, edge});
-      } else if (career == CareerPage::kProfile && depth == 4 && std::abs(stock.hi - stock.lo - 1280) < 1 &&
-          std::abs(bounds.y.lo + 361) < 1 && std::abs(bounds.y.hi - 361) < 1) {
-        // The entrance fade is centered on the detail panel rather than the canvas.
-        own = parent.map.Inverted().Then(fm4_static_recomp::XMap{scale, -scale * (stock.lo + stock.hi) / 2});
+      } else if (const auto map = fm4_static_recomp::ProfileTransitionMap(
+                     depth, {stock, bounds.y}, career == CareerPage::kProfileChild, scale)) {
+        own = parent.map.Inverted().Then(*map);
       } else if (depth == 5 && std::abs(stock.hi - stock.lo - 1165) < 1.0f &&
           UiElementTexturePath(base, LoadGuestWord(base, node)) == kPickerWarehouse) {
         const auto backdrop = fm4_static_recomp::PlacePickerBackdrop(stock, scale);
