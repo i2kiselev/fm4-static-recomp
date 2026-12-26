@@ -144,7 +144,8 @@ struct MenuStatus {
   // Applying: the spinner turns, and the rows and leaving wait.
   bool busy = false;
   bool warning = false;
-  bool confirm_discard = false;
+  bool dirty = false;
+  bool confirm_replace = false;
 };
 
 class MenuScreen {
@@ -153,18 +154,19 @@ class MenuScreen {
 
   const std::string& title() const { return title_; }
   const std::vector<MenuRow>& rows() const { return rows_; }
-  // Called on every drawn frame, and with closing set when the screen leaves.
+  enum class Result { kNone, kChanged, kBack };
+  enum class Prompt { kNone, kSave, kReplace };
+  Prompt prompt() const { return prompt_; }
+  Result RequestLeave(std::optional<size_t> tab = {});
+  std::optional<size_t> destination() const { return destination_; }
   void set_update(std::function<void(bool closing)> update) { update_ = std::move(update); }
-  void Update(bool closing) {
-    if (update_) {
-      update_(closing);
-    }
-  }
+  Result Update(bool closing);
   // A screen whose rows only draft their changes: apply (Y) applies them.
-  void set_apply(std::function<void()> apply) { apply_ = std::move(apply); }
+  void set_apply(std::function<void()> apply, std::function<void()> replace = {}) {
+    apply_ = std::move(apply);
+    replace_ = std::move(replace);
+  }
   bool has_apply() const { return bool(apply_); }
-  // Asked as back or close would leave the screen; false keeps it open.
-  void set_leave(std::function<bool()> leave) { leave_ = std::move(leave); }
   void set_status(std::function<MenuStatus()> status) { status_ = std::move(status); }
   MenuStatus status() const { return status_ ? status_() : MenuStatus{}; }
   size_t focus() const { return focus_; }
@@ -179,10 +181,6 @@ class MenuScreen {
   const std::vector<std::string>& headers() const { return headers_; }
   void set_capture(MenuKeyCapture capture) { capture_ = std::move(capture); }
   bool capturing() const { return capture_.active && capture_.active(); }
-  // Whether the screen may be left now, as back would ask it.
-  bool MayLeave() { return !leave_ || leave_(); }
-
-  enum class Result { kNone, kChanged, kBack };
   // Hands a capturing screen its key.
   Result CaptureKey(const std::string& key);
   // Applies a navigation command: up and down move the focus over enabled
@@ -201,7 +199,11 @@ class MenuScreen {
   std::vector<MenuRow> rows_;
   std::function<void(bool closing)> update_;
   std::function<void()> apply_;
-  std::function<bool()> leave_;
+  std::function<void()> replace_;
+  Prompt prompt_ = Prompt::kNone;
+  std::optional<size_t> destination_;
+  bool leave_after_apply_ = false;
+  Result FinishApply();
   std::function<MenuStatus()> status_;
   MenuKeyCapture capture_;
   std::vector<std::string> headers_;

@@ -118,9 +118,10 @@ class HostUi final : public rex::ui::UIDrawer, public rex::ui::WindowInputListen
   void MoveNativeSlider(float x);
   bool LoadAssets();
   void LoadKeycaps();
-  // False when the shown screen refused to leave; nullopt when nothing was to switch.
-  std::optional<bool> SwitchTab(size_t tab);
-  void SwitchTabWithSound(size_t tab, MenuSound sound);
+  void RequestTab(size_t tab, MenuSound sound);
+  void FinishLeave();
+  MenuSound tab_sound_ = MenuSound::kTabRight;
+  void DrawConfirmation();
   void PlaySound(std::optional<MenuSound> sound);
   // The focused row's value, slider value and slot, to tell what a command changed.
   struct RowState {
@@ -250,6 +251,7 @@ class HostUi final : public rex::ui::UIDrawer, public rex::ui::WindowInputListen
   };
   std::vector<RowRect> row_rects_;
   std::vector<RowRect> tab_rects_;
+  std::vector<std::pair<RowRect, NavCommand>> confirmation_buttons_;
   // The list's first row in the latest draw, and the one the pointer keeps while it moves the
   // focus; keys, the wheel and a new screen let the list follow the focus again.
   size_t shown_first_ = 0;

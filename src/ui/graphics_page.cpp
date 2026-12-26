@@ -409,8 +409,8 @@ struct Draft {
   std::vector<const Setting*> queue;
   const Setting* settling = nullptr;
   std::chrono::steady_clock::time_point set_at;
-  // Leaving was refused once over these changes; the next leave discards them.
-  bool leave_warned = false;
+  std::optional<bool> fullscreen;
+  bool save_failed = false;
   // Applied, with nothing changed since.
   bool applied = false;
   // The scale the UPSCALER row lowered the drafted scale to, until the next
@@ -431,7 +431,7 @@ struct Draft {
     } else {
       values[&setting] = std::move(value);
     }
-    leave_warned = false;
+    save_failed = false;
     applied = false;
     lowered_scale = 0;
   }
@@ -640,15 +640,24 @@ void SetLive(const Setting& setting, const std::string& value) {
 
 // Saves every drafted value, then queues them: the settings that rebuild
 // something first, each alone.
-void SaveAndApply(Draft& draft, config::HostConfig& config) {
-  if (draft.busy() || draft.values.empty()) {
-    return;
+void SaveAndApply(Draft& draft, config::HostConfig& config, const GraphicsPageServices& services) {
+  if (draft.busy() || (draft.values.empty() && !draft.fullscreen)) return;
+  if (!draft.values.empty()) {
+    auto updated = config;
+    const bool loaded = updated.Load();
+    for (const auto& [setting, value] : draft.values) {
+      updated.Set(setting->name, setting->string ? config::Quote(value) : value);
+    }
+    if (!loaded || !updated.Save()) {
+      REXLOG_ERROR("Graphics page: could not write {}", config.path().string());
+      draft.save_failed = true;
+      return;
+    }
+    config = std::move(updated);
   }
-  for (const auto& [setting, value] : draft.values) {
-    config.Set(setting->name, setting->string ? config::Quote(value) : value);
-  }
-  if (!config.Save()) {
-    REXLOG_ERROR("Graphics page: could not write {}", config.path().string());
+  draft.save_failed = false;
+  if (const auto fullscreen = std::exchange(draft.fullscreen, std::nullopt)) {
+    services.set_fullscreen(*fullscreen);
   }
   for (const Setting* setting : {&kScale, &kUpscaler, &kVsync}) {
     if (draft.values.contains(setting)) {
@@ -662,7 +671,6 @@ void SaveAndApply(Draft& draft, config::HostConfig& config) {
     }
   }
   REXLOG_INFO("Graphics page: applying {} settings", draft.queue.size());
-  draft.leave_warned = false;
   draft.applied = true;
 }
 
@@ -929,20 +937,23 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   MenuRow fullscreen;
   fullscreen.label = "FULLSCREEN";
   fullscreen.description =
-      "Run in borderless fullscreen (ON) or a window (OFF). Press F11 to toggle anytime.";
-  fullscreen.value = [services] {
-    return services.is_fullscreen && services.is_fullscreen() ? "ON" : "OFF";
+      "Run in borderless fullscreen (ON) or a window (OFF) for this session. "
+      "Save to switch, or press F11 to toggle immediately.";
+  const auto current = [services] { return services.is_fullscreen && services.is_fullscreen(); };
+  fullscreen.value = [draft, current] {
+    return draft->fullscreen.value_or(current()) ? "ON" : "OFF";
   };
-  // OFF, ON in that order, as VSYNC's choices.
-  fullscreen.adjust = [services](int direction) {
-    if (services.set_fullscreen && services.is_fullscreen) {
-      const bool on = services.is_fullscreen();
-      const bool next = direction == hostui::kAdjustCycle ? !on : direction > 0;
-      if (next != on) {
-        services.set_fullscreen(next);
-      }
-    }
+  fullscreen.adjust = [draft, services, current](int direction) {
+    if (!services.set_fullscreen || !services.is_fullscreen) return;
+    const bool live = current();
+    const bool on = draft->fullscreen.value_or(live);
+    const bool next = direction == hostui::kAdjustCycle ? !on : direction > 0;
+    if (next == on) return;
+    draft->fullscreen = next == live ? std::nullopt : std::optional(next);
+    draft->save_failed = false;
+    draft->applied = false;
   };
+  fullscreen.unapplied = [draft] { return draft->fullscreen.has_value(); };
   rows.push_back(std::move(fullscreen));
 
   rows.push_back(Row("ASPECT RATIO", kAspectRatio, draft));
@@ -1032,18 +1043,7 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   rows.push_back(std::move(car_dirt));
 
   auto screen = std::make_unique<MenuScreen>("GRAPHICS", std::move(rows));
-  screen->set_apply([draft, &config] { SaveAndApply(*draft, config); });
-  // Unapplied changes keep the page open once; leaving again discards them.
-  screen->set_leave([draft] {
-    if (draft->busy()) {
-      return false;
-    }
-    if (draft->values.empty() || draft->leave_warned) {
-      return true;
-    }
-    draft->leave_warned = true;
-    return false;
-  });
+  screen->set_apply([draft, &config, services] { SaveAndApply(*draft, config, services); });
   screen->set_status([draft] {
     if (draft->busy()) {
       if (draft->settling == &kScale &&
@@ -1055,9 +1055,11 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
       }
       return hostui::MenuStatus{.text = "APPLYING SETTINGS", .busy = true};
     }
-    if (!draft->values.empty()) {
-      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned,
-                              .confirm_discard = draft->leave_warned};
+    if (draft->save_failed) {
+      return hostui::MenuStatus{.text = "COULD NOT SAVE GRAPHICS.TOML", .warning = true, .dirty = true};
+    }
+    if (!draft->values.empty() || draft->fullscreen) {
+      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .dirty = true};
     }
     if (draft->applied) {
       return hostui::MenuStatus{.text = "SETTINGS APPLIED. YOU CAN CONTINUE."};
@@ -1066,6 +1068,10 @@ std::unique_ptr<MenuScreen> CreateGraphicsPage(config::HostConfig& config,
   });
   screen->set_update([draft, services](bool closing) {
     if (!closing) {
+      // F11 or Alt+Enter can satisfy the pending window change independently.
+      if (draft->fullscreen && *draft->fullscreen == services.is_fullscreen()) {
+        draft->fullscreen.reset();
+      }
       ApplyNext(*draft, services);
     } else if (!draft->values.empty() && !draft->busy()) {
       REXLOG_INFO("Graphics page: discarded {} unapplied changes", draft->values.size());

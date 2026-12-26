@@ -284,13 +284,33 @@ TEST_CASE("A key you set in one section takes nothing from the other", "[control
   CHECK(page.Row("SELECT (A)").note().empty());
 }
 
-TEST_CASE("Leaving the keys with unsaved changes warns once", "[controls_page]") {
+TEST_CASE("A pending tab switch takes priority over key capture and clear", "[controls_page][confirm]") {
   Page page("");
   page.Bind("THROTTLE (RT)", 0, "Up");
-  CHECK(!page.screen->MayLeave());
-  CHECK(page.screen->status().warning);
-  CHECK(page.screen->status().confirm_discard);
-  CHECK(page.screen->MayLeave());
+  REQUIRE(page.screen->RequestLeave(2) == MenuScreen::Result::kChanged);
+  CHECK(page.screen->prompt() == MenuScreen::Prompt::kSave);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
+  CHECK_FALSE(page.screen->destination());
+  page.screen->Handle(NavCommand::kAccept);
+  CHECK(page.screen->capturing());
+  CHECK(page.screen->RequestLeave(3) == MenuScreen::Result::kNone);
+  page.screen->Handle(NavCommand::kBack);
+  page.screen->RequestLeave(0);
+  CHECK(page.screen->Handle(NavCommand::kClear) == MenuScreen::Result::kBack);
+  CHECK(page.screen->destination() == 0);
+  CHECK(page.Row("THROTTLE (RT)").unapplied());
+  CHECK(page.File().empty());
+  CHECK(page.applied == 0);
+}
+
+TEST_CASE("Mouse edits save before the requested tab opens", "[controls_page][confirm]") {
+  Page page("", 0, Tab::kMouse);
+  page.screen->Handle(NavCommand::kAccept);
+  page.screen->RequestLeave(1);
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.screen->destination() == 1);
+  CHECK_FALSE(page.File().empty());
+  CHECK(page.applied == 1);
 }
 
 TEST_CASE("A failed save keeps the keys drafted and the file's values as they were",
@@ -303,15 +323,15 @@ TEST_CASE("A failed save keeps the keys drafted and the file's values as they we
     blocked += ".tmp";
     std::filesystem::create_directory(blocked);
     std::ofstream(blocked / "occupied") << "blocked";
-    page.screen->Handle(NavCommand::kApply);
+    page.screen->RequestLeave(1);
+    CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kChanged);
+    CHECK_FALSE(page.screen->destination());
     std::filesystem::remove_all(blocked);
   }
   CHECK(page.applied == 0);
   CHECK(page.screen->status().text == "COULD NOT SAVE CONTROLS.TOML");
-  CHECK_FALSE(page.screen->status().confirm_discard);
-  CHECK_FALSE(page.screen->MayLeave());
-  CHECK(page.screen->status().confirm_discard);
-  CHECK(page.screen->status().text == "COULD NOT SAVE CONTROLS.TOML");
+  CHECK(page.screen->status().dirty);
+  CHECK(page.screen->prompt() == MenuScreen::Prompt::kNone);
   CHECK(page.Row("THROTTLE (RT)").unapplied());
   CHECK(page.config.Get("driving_right_trigger") == "Up");
   CHECK(!page.config.dirty());
@@ -323,7 +343,7 @@ TEST_CASE("A failed save keeps the keys drafted and the file's values as they we
     CHECK(page.applied == 1);
     CHECK(page.screen->status().text == "KEYS SAVED AND APPLIED.");
     CHECK_FALSE(page.screen->status().warning);
-    CHECK_FALSE(page.screen->status().confirm_discard);
+    CHECK_FALSE(page.screen->status().dirty);
   }
   CHECK(!page.Row("THROTTLE (RT)").unapplied());
 }
@@ -335,8 +355,8 @@ TEST_CASE("Keys saved but not taken in say they apply at the next start", "[cont
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.screen->status().text == "KEYS SAVED; THEY APPLY AT THE NEXT START.");
   CHECK(page.screen->status().warning);
-  CHECK_FALSE(page.screen->status().confirm_discard);
-  CHECK(page.screen->MayLeave());
+  CHECK_FALSE(page.screen->status().dirty);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
 }
 
 TEST_CASE("Values written another way compare as the page writes them", "[controls_page]") {

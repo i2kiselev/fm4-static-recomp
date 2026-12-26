@@ -171,7 +171,8 @@ While driving, the right mouse button still controls mouse look.
    game gives it instead and says why. Two buttons you set to the same key both say "Also used
    by".
 6. **SAVE & APPLY** (**Y**) writes `config\controls.toml` and the keys work at once, button
-   prompts included. Leaving with unsaved keys asks once more; leaving again discards them.
+   prompts included. If you switch tabs or leave with unsaved keys, choose **YES** to save,
+   **CANCEL** to keep editing or **NO** to discard the changes.
 
 DRIVING also has the ramp times (see SMOOTHING below), in steps of 0.01 s.
 

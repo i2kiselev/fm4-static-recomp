@@ -164,10 +164,8 @@ TEST_CASE("Native PC Options keep keyboard columns, clear, save and feedback", "
   CHECK(pad.view.category == page.view.category);
   CHECK(pad.view.rows == page.view.rows);
   CHECK(page.view.status == "COULD NOT SAVE CONTROLS.TOML");
-  CHECK_FALSE(page.view.discard);
   screen.set_status([] { return MenuStatus{}; });
   page = LayoutNativeMenu(screen, {}, true, Width);
-  CHECK_FALSE(page.view.discard);
   CHECK(page.FooterButton(800) == NavCommand::kAccept);
   CHECK(page.FooterButton(905) == NavCommand::kClear);
   CHECK(page.FooterButton(1050) == NavCommand::kApply);
@@ -175,10 +173,11 @@ TEST_CASE("Native PC Options keep keyboard columns, clear, save and feedback", "
   page.view.clear = "DEFAULT KEYS";
   CHECK(page.FooterButton(784) == NavCommand::kAccept);
   CHECK(page.FooterButton(858) == NavCommand::kClear);
-  screen.set_status([] { return MenuStatus{.text = "UNSAVED CHANGES", .warning = true, .confirm_discard = true}; });
+  screen.set_status([] { return MenuStatus{.text = "UNSAVED CHANGES", .dirty = true}; });
   page = LayoutNativeMenu(screen, 25, true, Width);
   CHECK(page.first == 25);
-  CHECK(page.view.discard);
+  CHECK(page.view.status == "UNSAVED CHANGES");
+  CHECK(page.FooterButton(1100) == NavCommand::kApply);
   screen.set_status([] { return MenuStatus{.text = "PRESS THE KEY FOR BRAKE (CANCELS IN 5 S)"}; });
   screen.set_capture({.active = [] { return true; }});
   page = LayoutNativeMenu(screen, {}, true, Width);

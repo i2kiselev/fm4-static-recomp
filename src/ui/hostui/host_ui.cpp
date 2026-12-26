@@ -76,7 +76,8 @@ constexpr float kHelpLineY = 653.0f;
 constexpr float kHelpRight = 1210.0f;
 constexpr float kHelpBaseline = 677.0f;
 constexpr float kHelpSize = 13.0f;
-constexpr float kHelpIconSize = 22.0f;
+constexpr float kHelpIconSize = 32.0f;
+constexpr float kTabKeySize = 22.0f;
 constexpr size_t kVisibleRows = 13;
 // The tab titles above the list, between the game's tab icons (Tab_Button_LB / _RB).
 constexpr float kTabBaseline = 108.0f;
@@ -318,6 +319,7 @@ void HostUi::Close() {
   row_rects_.clear();
   pointer_first_.reset();
   tab_rects_.clear();
+  confirmation_buttons_.clear();
   if (!registered_) {
     return;
   }
@@ -400,33 +402,37 @@ void HostUi::PacePaint() {
   next_paint_ = std::max(next_paint_ + period, now);
 }
 
-std::optional<bool> HostUi::SwitchTab(size_t tab) {
-  if (tab == tab_ || tab >= tabs_.size() || screen_->capturing()) {
-    return std::nullopt;
-  }
-  if (!screen_->MayLeave()) {
-    RequestPaint();
-    return false;
-  }
-  std::unique_ptr<MenuScreen> screen = tabs_[tab].create();
-  if (!screen) {
-    return std::nullopt;
-  }
-  screen_->Update(true);
-  screen_ = std::move(screen);
-  tab_ = tab;
+void HostUi::RequestTab(size_t tab, MenuSound sound) {
+  if (tab == tab_) return;
+  const auto result = screen_->RequestLeave(tab);
+  if (result == MenuScreen::Result::kNone) return;
+  tab_sound_ = sound;
   native_drag_ = false;
+  if (result == MenuScreen::Result::kBack) {
+    FinishLeave();
+  } else {
+    PlaySound(MenuSound::kError);
+    RequestPaint();
+  }
+}
+
+void HostUi::FinishLeave() {
+  const auto tab = screen_->destination();
+  if (!tab) {
+    PlaySound(NavSound({.command = NavCommand::kBack, .left_screen = true}));
+    Close();
+    return;
+  }
+  auto next = tabs_[*tab].create();
+  if (!next) return;
+  screen_->Update(true);
+  screen_ = std::move(next);
+  tab_ = *tab;
   row_rects_.clear();
   pointer_first_.reset();
   REXLOG_INFO("Host UI: tab {}", screen_->title());
+  PlaySound(tab_sound_);
   RequestPaint();
-  return true;
-}
-
-void HostUi::SwitchTabWithSound(size_t tab, MenuSound sound) {
-  if (const auto switched = SwitchTab(tab)) {
-    PlaySound(*switched ? sound : MenuSound::kError);
-  }
 }
 
 void HostUi::PlaySound(std::optional<MenuSound> sound) {
@@ -467,12 +473,13 @@ void HostUi::Apply(NavCommand command) {
   pointer_first_.reset();
   if (command == NavCommand::kPreviousTab || command == NavCommand::kNextTab) {
     if (tabs_.size() > 1) {
-      SwitchTabWithSound(
+      RequestTab(
           (tab_ + (command == NavCommand::kNextTab ? 1 : tabs_.size() - 1)) % tabs_.size(),
           command == NavCommand::kNextTab ? MenuSound::kTabRight : MenuSound::kTabLeft);
     }
     return;
   }
+  const auto prompt = screen_->prompt();
   NavOutcome outcome{.command = command, .capturing = screen_->capturing()};
   if (screen_->focus() < screen_->rows().size()) {
     const MenuRow& row = screen_->rows()[screen_->focus()];
@@ -484,18 +491,30 @@ void HostUi::Apply(NavCommand command) {
   applying_ = true;
   const MenuScreen::Result result = screen_->Handle(command);
   applying_ = false;
-  outcome.handled = result == MenuScreen::Result::kChanged;
-  outcome.left_screen = result == MenuScreen::Result::kBack;
-  if (!outcome.left_screen) {
+  if (std::exchange(close_pending_, false)) {
+    Close();
+    return;
+  }
+  if (prompt != screen_->prompt()) {
+    native_drag_ = false;
+    confirmation_buttons_.clear();
+  }
+  if (result == MenuScreen::Result::kBack) {
+    FinishLeave();
+    return;
+  }
+  if (prompt != MenuScreen::Prompt::kNone) {
+    if (prompt != screen_->prompt()) {
+      PlaySound(command == NavCommand::kBack ? MenuSound::kBack
+                : screen_->status().warning ? MenuSound::kError : MenuSound::kAccept);
+    }
+  } else {
+    outcome.handled = result == MenuScreen::Result::kChanged;
     const RowState after = FocusedState();
     outcome.focus_moved = after.focus != before.focus;
     outcome.value_changed = !outcome.focus_moved && after != before;
-    if (outcome.focus_moved) slide_at_end_ = false;  // another slider: its end sounds again
-  }
-  PlaySound(NavSound(outcome));
-  if (std::exchange(close_pending_, false) || result == MenuScreen::Result::kBack) {
-    Close();
-    return;
+    if (outcome.focus_moved) slide_at_end_ = false;
+    PlaySound(NavSound(outcome));
   }
   RequestPaint();
 }
@@ -512,7 +531,8 @@ void HostUi::PollPad() {
   const auto now = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
                                 std::chrono::steady_clock::now() - start_time_)
                                 .count());
-  const bool on_slider = screen_->focus() < screen_->rows().size() &&
+  const bool on_slider = screen_->prompt() == MenuScreen::Prompt::kNone &&
+                         screen_->focus() < screen_->rows().size() &&
                          screen_->rows()[screen_->focus()].slider.has_value();
   if (!rex::input::IsNeutral(state.gamepad)) {
     keyboard_prompts_ = false;
@@ -545,7 +565,11 @@ void HostUi::PollPad() {
           }
         }
         for (NavCommand command : commands) {
+          if (!is_open()) break;
+          const auto prompt = screen_->prompt();
+          const auto tab = tab_;
           Apply(command);
+          if (!is_open() || tab != tab_ || prompt != screen_->prompt()) break;
         }
       });
 }
@@ -899,7 +923,7 @@ void HostUi::Draw(rex::ui::UIDrawContext& context) {
   // As the pad's commands: a setting the update applies must not apply inside Draw.
   window_.app_context().CallInUIThreadDeferred([alive = std::weak_ptr<bool>(alive_), this, session = native_] {
     if (!alive.expired() && is_open() && session == native_ && (!session || session->alive())) {
-      screen_->Update(false);
+      if (screen_->Update(false) == MenuScreen::Result::kBack) FinishLeave();
     }
   });
   if (native_) {
@@ -1136,15 +1160,14 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
     if (screen.has_apply()) {
       help.push_back({keyboard_prompts_ ? key_apply_.get() : button_y_.get(), "SAVE & APPLY"});
     }
-    help.push_back({keyboard_prompts_ ? key_back_.get() : button_b_.get(),
-                    status.warning ? "DISCARD" : "BACK"});
+    help.push_back({keyboard_prompts_ ? key_back_.get() : button_b_.get(), "BACK"});
   }
   float help_x = kHelpRight - 16.0f;
   for (size_t i = help.size(); i-- > 0;) {
     help_x -= DrawText(Face::kMedium, kHelpSize, help[i].label, help_x, kHelpBaseline, kHelpText,
                        1.0f);
     if (help[i].icon) {
-      help_x -= 10.0f + kHelpIconSize;
+      help_x -= 4.0f + kHelpIconSize;
       DrawRect(help_x, kHelpBaseline - 5.0f - kHelpIconSize * 0.5f, kHelpIconSize, kHelpIconSize,
                kWhite, help[i].icon);
     }
@@ -1171,11 +1194,48 @@ void HostUi::DrawMenu(rex::ui::UIDrawContext& context) {
   if (content_progress >= 1.0f) {
     RecordLayout(screen.title(), content_batch, content_vertex);
   }
+  DrawConfirmation();
   Flush();
   drawer_.End();
   // Keep painting while open so the pad is polled even when the title
   // presents nothing new.
   RequestPaint();
+}
+
+void HostUi::DrawConfirmation() {
+  const auto prompt = screen_->prompt();
+  if (prompt == MenuScreen::Prompt::kNone) return;
+  DrawBackdrop();
+  DrawText(Face::kCondensed, 36, screen_->title(), 305, 276, kWhite);
+  DrawRect(305, 293, 670, 7, kLine);
+  DrawText(Face::kMedium, 16, prompt == MenuScreen::Prompt::kSave
+                                  ? "You have unsaved changes. Do you want to save now?"
+                                  : "Replace your custom wheel settings with this wheel type?",
+           305, 374, kWhite);
+  DrawRect(305, 443, 670, 1, kLine);
+
+  confirmation_buttons_.clear();
+  float right = 975;
+  const auto button = [&](NavCommand command, const char* label, ImmediateTexture* icon) {
+    float left = right - DrawText(Face::kMedium, kHelpSize, label, right, 469, kWhite, 1);
+    if (icon) {
+      left -= kHelpIconSize + 4;
+      DrawRect(left, 448, kHelpIconSize, kHelpIconSize, kWhite, icon);
+    }
+    const RowRect hit{canvas_.x + (left - 6) * canvas_.scale, canvas_.y + 444 * canvas_.scale,
+                      canvas_.x + (right + 6) * canvas_.scale, canvas_.y + 484 * canvas_.scale};
+    confirmation_buttons_.emplace_back(hit, command);
+    right = left - 12;
+  };
+  if (prompt == MenuScreen::Prompt::kSave) {
+    button(NavCommand::kClear, "NO", keyboard_prompts_ ? key_clear_.get() : button_x_.get());
+  }
+  button(NavCommand::kBack, "CANCEL", keyboard_prompts_ ? key_back_.get() : button_b_.get());
+  if (prompt == MenuScreen::Prompt::kSave) {
+    button(NavCommand::kAccept, "YES", keyboard_prompts_ ? key_accept_.get() : button_a_.get());
+  } else {
+    button(NavCommand::kApply, "REPLACE", keyboard_prompts_ ? key_apply_.get() : button_y_.get());
+  }
 }
 
 void HostUi::DrawTabs(size_t selected, bool keyboard) {
@@ -1185,8 +1245,8 @@ void HostUi::DrawTabs(size_t selected, bool keyboard) {
   }
   ImmediateTexture* const previous = keyboard ? key_previous_tab_.get() : tab_lb_.get();
   ImmediateTexture* const next = keyboard ? key_next_tab_.get() : tab_rb_.get();
-  const float icon_width = keyboard ? kHelpIconSize : kTabIconWidth;
-  const float icon_height = keyboard ? kHelpIconSize : kTabIconHeight;
+  const float icon_width = keyboard ? kTabKeySize : kTabIconWidth;
+  const float icon_height = keyboard ? kTabKeySize : kTabIconHeight;
   const float icon_top = kTabBaseline - 6.0f - icon_height * 0.5f;
   const float slot = native_ ? kTabIconWidth : icon_width;
   const float inset = (slot - icon_width) * 0.5f;
@@ -1312,6 +1372,13 @@ void HostUi::DrawNativeDetails(rex::ui::UIDrawContext& context, const NativeMenu
              (right - kContentLeft) * guest.scale, std::max(1.0f, native_scale_y_), kLine);
   }
   canvas_ = guest;
+  if (is_open() && screen_->prompt() != MenuScreen::Prompt::kNone) {
+    canvas_.scale = std::min(guest.scale, native_scale_y_);
+    canvas_.x += kTitleWidth * (guest.scale - canvas_.scale) * 0.5f;
+    canvas_.y += kTitleHeight * (native_scale_y_ - canvas_.scale) * 0.5f;
+    DrawConfirmation();
+    canvas_ = guest;
+  }
   Flush();
   drawer_.End();
 }
@@ -1391,7 +1458,7 @@ void HostUi::OnMouseMove(rex::ui::MouseEvent& e) {
     return;
   }
   e.set_handled(true);
-  if (screen_->capturing()) {
+  if (screen_->capturing() || screen_->prompt() != MenuScreen::Prompt::kNone) {
     return;
   }
   if (native_drag_) {
@@ -1429,9 +1496,18 @@ void HostUi::OnMouseDown(rex::ui::MouseEvent& e) {
     return float(e.x()) >= rect.x0 && float(e.x()) < rect.x1 && float(e.y()) >= rect.y0 &&
            float(e.y()) < rect.y1;
   };
+  if (screen_->prompt() != MenuScreen::Prompt::kNone) {
+    for (const auto& [rect, command] : confirmation_buttons_) {
+      if (inside(rect)) {
+        Apply(command);
+        return;
+      }
+    }
+    return;
+  }
   for (size_t i = 0; i < tab_rects_.size(); ++i) {
     if (inside(tab_rects_[i])) {
-      SwitchTabWithSound(i, i < tab_ ? MenuSound::kTabLeft : MenuSound::kTabRight);
+      RequestTab(i, i < tab_ ? MenuSound::kTabLeft : MenuSound::kTabRight);
       return;
     }
   }

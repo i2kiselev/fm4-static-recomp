@@ -39,7 +39,6 @@ struct NativeMenu {
   uint32_t choice = 1;
   bool single = false;
   bool capturing = false;
-  bool discard = false;
   bool can_apply = false;
   bool operator==(const NativeMenu&) const = default;
 };

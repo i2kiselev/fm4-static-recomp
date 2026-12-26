@@ -698,6 +698,20 @@ TEST_CASE("Title preference discards and ignores malformed saved values", "[game
   CHECK(page.File() == "fm4_skip_title_screen = maybe\n");
 }
 
+TEST_CASE("Yes saves the edited lap count and leaves, while Cancel keeps editing", "[gameplay_page][confirm]") {
+  Page page("");
+  page.Step(0, NavCommand::kRight);
+  page.screen->Handle(NavCommand::kBack);
+  CHECK(page.screen->Handle(NavCommand::kRight) == MenuScreen::Result::kNone);
+  CHECK(page.screen->Handle(NavCommand::kApply) == MenuScreen::Result::kNone);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
+  CHECK(page.File().empty());
+  CHECK(page.Value(0) == "1");
+  page.screen->Handle(NavCommand::kClose);
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_laps = 1\n");
+}
+
 TEST_CASE("A failed title preference save preserves the saved config and a retryable draft", "[gameplay_page][skip_title]") {
   const std::string original = "fm4_skip_title_screen = false\nfm4_quick_race_laps = 12\n";
   Page page(original);
@@ -724,7 +738,7 @@ TEST_CASE("A failed title preference save preserves the saved config and a retry
 
   SECTION("Discard and reopen keeps the last saved preference") {
     CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
-    CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+    CHECK(page.screen->Handle(NavCommand::kClear) == MenuScreen::Result::kBack);
     page.screen = ui::CreateGameplayPage(page.config);
     CHECK(page.Value(8) == "OFF");
     CHECK(page.Value(2) == "ON");

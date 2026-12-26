@@ -124,7 +124,6 @@ NativeLayout LayoutNativeMenu(const MenuScreen& page, std::optional<size_t> firs
   const auto status = page.status();
   view.details.keyboard = keyboard;
   view.capturing = page.capturing();
-  view.discard = status.confirm_discard;
   view.can_apply = page.has_apply();
 
   if (rows.size() > view.rows.size()) {
@@ -132,7 +131,6 @@ NativeLayout LayoutNativeMenu(const MenuScreen& page, std::optional<size_t> firs
   }
   view.category += "CATEGORY";
   view.status = status.text;
-  if (view.discard && status.text == "UNSAVED CHANGES") view.status = "BACK AGAIN TO DISCARD";
   if (view.capturing) {
     view.status = keyboard ? "PRESS A KEY    CLICK TO CANCEL" : "PRESS A KEY";
     if (const auto pos = status.text.find("(CANCELS IN "); pos != std::string::npos) {
@@ -181,7 +179,7 @@ NativeLayout LayoutNativeMenu(const MenuScreen& page, std::optional<size_t> firs
 
 std::optional<NavCommand> NativeLayout::FooterButton(float x) const {
   if (x >= 1210 || view.capturing) return std::nullopt;
-  float right = view.discard ? 1090.0f : 1118.0f;
+  float right = 1118.0f;
   if (x >= right) return NavCommand::kBack;
   if (view.can_apply) {
     right -= 134;

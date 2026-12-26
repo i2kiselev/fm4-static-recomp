@@ -84,3 +84,30 @@ TEST_CASE("Sliders, slots, applying and leaving have theirs", "[menu]") {
         MenuSound::kBack);
   CHECK_FALSE(NavSound({.command = NavCommand::kDown, .capturing = true}));
 }
+
+TEST_CASE("A pending leave consumes only the bound answers and ignores repeats", "[menu][confirm]") {
+  using namespace fm4_static_recomp::hostui;
+  using rex::ui::VirtualKey;
+  MenuKeys keys{.apply = "Y", .clear = "D"};
+  bool dirty = true;
+  int saves = 0;
+  MenuScreen screen("TEST", {});
+  screen.set_status([&] { return MenuStatus{.dirty = dirty}; });
+  screen.set_apply([&] {
+    dirty = false;
+    ++saves;
+  });
+  const auto press = [&](VirtualKey key) { return screen.Handle(KeyCommand(keys, key, false).value()); };
+  REQUIRE(screen.RequestLeave(1) == MenuScreen::Result::kChanged);
+  CHECK_FALSE(KeyCommand(keys, VirtualKey::kReturn, true));
+  CHECK(press(VirtualKey::kY) == MenuScreen::Result::kNone);
+  CHECK(press(VirtualKey::kEscape) == MenuScreen::Result::kChanged);
+  CHECK_FALSE(screen.destination());
+  CHECK(press(VirtualKey::kEscape) == MenuScreen::Result::kChanged);
+  CHECK(press(VirtualKey::kD) == MenuScreen::Result::kBack);
+  CHECK(saves == 0);
+  REQUIRE(screen.RequestLeave(2) == MenuScreen::Result::kChanged);
+  CHECK(press(VirtualKey::kReturn) == MenuScreen::Result::kBack);
+  CHECK(screen.destination() == 2);
+  CHECK(saves == 1);
+}

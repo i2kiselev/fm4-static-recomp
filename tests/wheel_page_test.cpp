@@ -112,11 +112,30 @@ TEST_CASE("Leaving CUSTOM for a wheel type asks for a second apply", "[wheel]") 
   CHECK(page.File() == custom);
   CHECK(page.screen->status().text == "THIS REPLACES YOUR CUSTOM VALUES: PRESS Y AGAIN");
   CHECK(page.screen->status().warning);
+  CHECK(page.screen->prompt() == MenuScreen::Prompt::kNone);
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.config.Get("wheel_type") == "direct");
   CHECK(page.config.Get("wheel_ffb_damper") == "100");
   CHECK(rex::cvar::GetFlagByName("wheel_ffb_jolt") == "50");
   CHECK(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
+}
+
+TEST_CASE("Saving on exit still protects custom wheel settings", "[wheel][confirm]") {
+  const std::string custom = "wheel_type = \"custom\"\nwheel_ffb_damper = 150\n";
+  Page page(custom);
+  page.Adjust("WHEEL TYPE", NavCommand::kRight);
+  page.screen->RequestLeave(2);
+  page.screen->Handle(NavCommand::kAccept);
+  page.screen->Update(false);
+  CHECK(page.screen->prompt() == MenuScreen::Prompt::kReplace);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
+  CHECK_FALSE(page.screen->destination());
+  CHECK(page.File() == custom);
+  page.screen->RequestLeave(3);
+  page.screen->Handle(NavCommand::kAccept);
+  CHECK(page.screen->Handle(NavCommand::kApply) == MenuScreen::Result::kBack);
+  CHECK(page.screen->destination() == 3);
+  CHECK(page.config.Get("wheel_type") == "direct");
 }
 
 TEST_CASE("Wheel type arrows stop at endpoints while accept cycles one type", "[wheel]") {
@@ -150,14 +169,14 @@ TEST_CASE("Retrying a wheel save clears the native footer warning", "[wheel]") {
   std::filesystem::remove(blocked / "occupied");
   std::filesystem::remove(blocked);
   REQUIRE(page.screen->status().text == "COULD NOT SAVE WHEEL.TOML");
-  CHECK_FALSE(page.screen->status().confirm_discard);
-  CHECK_FALSE(page.screen->MayLeave());
-  CHECK(page.screen->status().confirm_discard);
+  CHECK(page.screen->status().dirty);
+  CHECK(page.screen->RequestLeave() == MenuScreen::Result::kChanged);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
   CHECK_FALSE(page.config.dirty());
   CHECK(page.Value("STRENGTH") == "90 %");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.config.Get("wheel_ffb_strength") == "90");
-  CHECK_FALSE(page.screen->status().confirm_discard);
+  CHECK_FALSE(page.screen->status().dirty);
   CHECK(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
   CHECK_FALSE(page.screen->status().warning);
 }

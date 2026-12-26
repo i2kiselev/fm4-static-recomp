@@ -2106,7 +2106,7 @@ uint32_t PcStringLookup(uint32_t key) {
     const auto slot = key - kPcRowKey;
     switch (key - kPcButtonKey) {
       case 0: return PcString(slot, "SET");
-      case 1: return PcString(slot, g_pc_view.capturing ? "CANCEL" : g_pc_view.discard ? "DISCARD" : "BACK");
+      case 1: return PcString(slot, g_pc_view.capturing ? "CANCEL" : "BACK");
       case 2: return PcString(slot, g_pc_view.clear);
       default: return PcString(slot, "SAVE & APPLY");
     }
@@ -2130,8 +2130,7 @@ void PcHeader(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t element) 
 void PcFooter(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t scene) {
   const auto& view = g_pc_view;
   const auto state = std::string(view.capturing ? (view.details.keyboard ? "click" : "capture") : "open") +
-                     (view.discard ? "discard" : "back") + view.clear +
-                     (view.can_apply ? "apply" : "");
+                     view.clear + (view.can_apply ? "apply" : "");
   if (g_pc_footer == state) return;
   const auto bar = CallGuest(ctx, base, stack, fm4_guest::kFindUiComponent, {scene, kPcHelpBar});
   if (!bar) return;

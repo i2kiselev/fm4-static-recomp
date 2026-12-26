@@ -218,7 +218,8 @@ TEST_CASE("FULLSCREEN reflects actual window state and does not save to graphics
   row->adjust(+1);
   CHECK(fullscreen_state == true);
   row->adjust(-1);
-  CHECK(fullscreen_state == false);
+  CHECK(fullscreen_state == true);
+  CHECK(page->status().text == "UNSAVED CHANGES");
   CHECK(row->value() == "OFF");
   row->adjust(fm4_static_recomp::hostui::kAdjustCycle);
   CHECK(fullscreen_state == true);
@@ -226,7 +227,24 @@ TEST_CASE("FULLSCREEN reflects actual window state and does not save to graphics
 
   page->Handle(NavCommand::kApply);
   CHECK_FALSE(config.Get("fullscreen").has_value());
-  std::filesystem::remove(path);
+  row->adjust(-1);
+  page->Handle(NavCommand::kBack);
+  CHECK(page->Handle(NavCommand::kClear) == MenuScreen::Result::kBack);
+  CHECK(fullscreen_state);
+  CHECK_FALSE(std::filesystem::exists(path));
+  const auto reopened = ui::CreateGraphicsPage(config, services);
+  const auto& window = *Find(*reopened, "FULLSCREEN");
+  window.adjust(-1);
+  fullscreen_state = false;
+  reopened->Update(false);
+  CHECK_FALSE(window.unapplied());
+  fullscreen_state = true;
+  CHECK(window.value() == "ON");
+  window.adjust(-1);
+  CHECK(reopened->Handle(NavCommand::kApply) == MenuScreen::Result::kChanged);
+  CHECK_FALSE(fullscreen_state);
+  CHECK_FALSE(window.unapplied());
+  CHECK_FALSE(std::filesystem::exists(path));
 }
 
 TEST_CASE("UPSCALER steps past an upscaler the GPU cannot run", "[graphics_page]") {
@@ -289,22 +307,77 @@ TEST_CASE("A change waits for SAVE & APPLY, then the page says it is applied", "
   std::filesystem::remove(path);
 }
 
-TEST_CASE("Leaving with unapplied changes warns once, then discards them", "[graphics_page]") {
+TEST_CASE("Cancel keeps a graphics draft and only No discards it", "[graphics_page][confirm]") {
   config::HostConfig config(TempFile("leave.toml"));
   const CvarsRestored restored({"anisotropic_override"});
   rex::cvar::SetFlagByName("anisotropic_override", "-1");
   const auto page = ui::CreateGraphicsPage(config, Services());
   CHECK(page->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
-  Find(*page, "ANISOTROPIC FILTERING")->adjust(+1);
+  const auto& row = *Find(*page, "ANISOTROPIC FILTERING");
+  row.adjust(+1);
   CHECK(page->Handle(NavCommand::kClose) == MenuScreen::Result::kChanged);
-  CHECK(page->status().warning);
-  // A further change asks again.
-  Find(*page, "ANISOTROPIC FILTERING")->adjust(+1);
-  CHECK_FALSE(page->status().warning);
   CHECK(page->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
-  CHECK(page->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(row.unapplied());
+  CHECK(page->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
+  CHECK(page->Handle(NavCommand::kClear) == MenuScreen::Result::kBack);
   page->Update(true);
   CHECK(rex::cvar::GetFlagByName("anisotropic_override") == "-1");
+}
+
+TEST_CASE("Saving a tab change waits for graphics and continues once", "[graphics_page][confirm]") {
+  const auto path = TempFile("save-tab.toml");
+  std::filesystem::remove(path);
+  config::HostConfig config(path);
+  const CvarsRestored restored({"fm4_frame_rate"});
+  rex::cvar::SetFlagByName("fm4_frame_rate", "60");
+  const auto page = ui::CreateGraphicsPage(config, Services());
+  page->Slide(1);
+  REQUIRE(page->RequestLeave(3) == MenuScreen::Result::kChanged);
+  CHECK(page->Slide(2) == MenuScreen::Result::kNone);
+  CHECK(page->RequestLeave(4) == MenuScreen::Result::kNone);
+  CHECK(page->Handle(NavCommand::kAccept) != MenuScreen::Result::kBack);
+  CHECK(page->status().busy);
+  CHECK(page->Handle(NavCommand::kBack) == MenuScreen::Result::kNone);
+  CHECK(page->Update(false) == MenuScreen::Result::kBack);
+  CHECK(page->destination() == 3);
+  CHECK(page->Update(false) == MenuScreen::Result::kNone);
+  CHECK(rex::cvar::GetFlagByName("fm4_frame_rate") == "61");
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("A failed graphics write keeps both the window and renderer unchanged", "[graphics_page][confirm]") {
+  const auto path = TempFile("failed-save.toml");
+  config::HostConfig config(path);
+  REQUIRE(config.Load());
+  const CvarsRestored restored({"fm4_frame_rate"});
+  rex::cvar::SetFlagByName("fm4_frame_rate", "60");
+  bool fullscreen = false;
+  auto services = Services();
+  services.is_fullscreen = [&] { return fullscreen; };
+  services.set_fullscreen = [&](bool value) { fullscreen = value; };
+  const auto page = ui::CreateGraphicsPage(config, services);
+  page->Slide(1);
+  Find(*page, "FULLSCREEN")->adjust(+1);
+  auto blocked = path;
+  blocked += ".tmp";
+  REQUIRE(std::filesystem::create_directory(blocked));
+  std::ofstream(blocked / "occupied") << "block";
+  page->Handle(NavCommand::kApply);
+  std::filesystem::remove(blocked / "occupied");
+  std::filesystem::remove(blocked);
+  page->Update(false);
+  CHECK_FALSE(fullscreen);
+  CHECK(page->status().warning);
+  CHECK_FALSE(config.dirty());
+  CHECK_FALSE(config.Get("fm4_frame_rate"));
+  CHECK(rex::cvar::GetFlagByName("fm4_frame_rate") == "60");
+  CHECK(Find(*page, "FRAME RATE")->unapplied());
+  page->Handle(NavCommand::kApply);
+  Settle(*page);
+  CHECK(fullscreen);
+  CHECK(config.Get("fm4_frame_rate") == "61");
+  CHECK_FALSE(config.Get("fullscreen"));
+  std::filesystem::remove(path);
 }
 
 TEST_CASE("SAVE & APPLY sets the settings one at a time, the rest after the renderer takes the "
@@ -732,7 +805,7 @@ TEST_CASE("Choosing an upscaler over a scale above the screen drafts the scale d
   CHECK(upscaler.note().empty());
   // Discarding leaves the saved 4x as it was.
   CHECK(page->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
-  CHECK(page->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(page->Handle(NavCommand::kClear) == MenuScreen::Result::kBack);
   CHECK(rex::cvar::GetFlagByName("resolution_scale") == "4");
 }
 

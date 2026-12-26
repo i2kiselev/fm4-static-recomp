@@ -189,7 +189,6 @@ struct Draft {
   // The edited lines whose values differ from the file's.
   std::map<std::string, Edit> edits;
   std::optional<Capture> capture;
-  bool leave_warned = false;
   bool applied = false;
   bool save_failed = false;
   bool apply_failed = false;
@@ -281,7 +280,6 @@ struct Draft {
 
   void Changed() {
     effective.reset();
-    leave_warned = false;
     applied = false;
     save_failed = false;
     apply_failed = false;
@@ -338,7 +336,6 @@ struct Draft {
     save_failed = false;
     apply_failed = services.apply && !services.apply();
     applied = !apply_failed;
-    leave_warned = false;
     message.clear();
   }
 
@@ -552,16 +549,14 @@ MenuRow MouseLookSensitivityRow(const std::shared_ptr<Draft>& draft) {
 // What a save reports once no key capture runs: `what` names the page's settings.
 hostui::MenuStatus SavedStatus(const Draft& draft, const std::string& what) {
   if (draft.save_failed) {
-    return hostui::MenuStatus{.text = "COULD NOT SAVE CONTROLS.TOML", .warning = true,
-                              .confirm_discard = draft.leave_warned};
+    return hostui::MenuStatus{.text = "COULD NOT SAVE CONTROLS.TOML", .warning = true, .dirty = true};
   }
   if (draft.apply_failed) {
     return hostui::MenuStatus{.text = what + " SAVED; THEY APPLY AT THE NEXT START.",
                               .warning = true};
   }
   if (!draft.edits.empty()) {
-    return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft.leave_warned,
-                              .confirm_discard = draft.leave_warned};
+    return hostui::MenuStatus{.text = "UNSAVED CHANGES", .dirty = true};
   }
   if (!draft.message.empty()) {
     return hostui::MenuStatus{.text = draft.message};
@@ -572,16 +567,8 @@ hostui::MenuStatus SavedStatus(const Draft& draft, const std::string& what) {
   return hostui::MenuStatus{};
 }
 
-// SAVE & APPLY, and the warning before leaving with unsaved changes.
 void SetSaving(MenuScreen& screen, const std::shared_ptr<Draft>& draft) {
   screen.set_apply([draft] { draft->SaveAndApply(); });
-  screen.set_leave([draft] {
-    if (draft->edits.empty() || draft->leave_warned) {
-      return true;
-    }
-    draft->leave_warned = true;
-    return false;
-  });
 }
 
 MenuRow Heading(const char* label) {

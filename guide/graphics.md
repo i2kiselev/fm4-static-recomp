@@ -18,9 +18,12 @@ per second at a time. In the native menu you can also drag along the range.
 Each row explains what the setting does and when changes take effect. An asterisk beside
 a setting or a red mark in the overlay means you have a change to save. Choose **SAVE &
 APPLY** in the footer (**Y** by default) to save to `config\graphics.toml` in the state folder.
-Wait for the confirmation while the game applies the changes. Leaving twice discards
-unsaved changes. A [launch option](launch-options.md) overrides a setting's starting
-value for that session only.
+Wait for the game to finish applying the changes. A [launch option](launch-options.md)
+overrides a setting's starting value for that session only.
+
+If you switch tabs or leave PC OPTIONS with unsaved changes, the game asks whether to save.
+Choose **YES** (**Enter** or **A**) to save and continue, **CANCEL** (**Esc** or **B**) to
+keep editing, or **NO** (**X** by default) to discard the changes on this tab and continue.
 
 ## Presets
 
@@ -51,7 +54,7 @@ FRAME RATE, FULLSCREEN, ASPECT RATIO, STRETCH TO FILL, RESOLUTION SCALE, UPSCALE
 | Setting | Effect |
 |---|---|
 | FRAME RATE | Frame rate of races, menus and the showroom, 60 fps up to your display's refresh rate (at most 240). Pick a rate your PC holds (see [Benchmarks](performance.md#benchmarks)). Without G-Sync or FreeSync, pick the refresh rate or a whole fraction of it. How it works: [High frame rates](high-frame-rate.md). |
-| FULLSCREEN | In the game only: switches between fullscreen and a window at once; **F11** and **Alt+Enter** do the same while you play. Not saved: the next start follows the launcher's WINDOWED. |
+| FULLSCREEN | Switches between fullscreen and a window when you save in PC OPTIONS. **F11** and **Alt+Enter** switch immediately. The next start follows the launcher's WINDOWED setting. |
 | ASPECT RATIO | Auto follows your screen in fullscreen and your window when windowed. Choose 16:9, 16:10, 21:9 or 32:9 to fit that shape inside the screen or start a window of that shape. Applies at once. See [Ultrawide and 16:10](aspect-ratio.md) for black bars, menus and Photo Mode. |
 | STRETCH TO FILL | Off by default. Turn it on to stretch the chosen picture to the edges of the screen or window. Cars may look wider or taller. The upscaler uses the full output size. |
 | VSYNC | Off by default, which suits G-Sync and FreeSync displays. Turn it on if you see tearing. |

@@ -122,7 +122,6 @@ struct Draft {
   std::map<std::string, std::string> pending;  // cvar -> drafted value
   // The button QUICK RESTART goes back to when it is switched on again.
   std::string last_button;
-  bool leave_warned = false;
   bool applied = false;
   bool save_failed = false;
 
@@ -148,7 +147,6 @@ struct Draft {
     } else {
       pending[name] = std::move(value);
     }
-    leave_warned = false;
     applied = false;
     save_failed = false;
   }
@@ -213,7 +211,6 @@ struct Draft {
       if (name == kFastPostRace) SetFastPostRaceMode(value);
     }
     pending.clear();
-    leave_warned = false;
     applied = true;
   }
 };
@@ -429,21 +426,12 @@ std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   rows.push_back(SkipTitleRow(draft));
   auto screen = std::make_unique<MenuScreen>("GAMEPLAY", std::move(rows));
   screen->set_apply([draft] { draft->SaveAndApply(); });
-  screen->set_leave([draft] {
-    if (draft->pending.empty() || draft->leave_warned) {
-      return true;
-    }
-    draft->leave_warned = true;
-    return false;
-  });
   screen->set_status([draft] {
     if (draft->save_failed) {
-      return hostui::MenuStatus{.text = "COULD NOT SAVE GAMEPLAY.TOML", .warning = true,
-                              .confirm_discard = draft->leave_warned};
+      return hostui::MenuStatus{.text = "COULD NOT SAVE GAMEPLAY.TOML", .warning = true, .dirty = true};
     }
     if (!draft->pending.empty()) {
-      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned,
-                              .confirm_discard = draft->leave_warned};
+      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .dirty = true};
     }
     if (draft->applied) {
       return hostui::MenuStatus{.text = "SETTINGS SAVED AND APPLIED."};

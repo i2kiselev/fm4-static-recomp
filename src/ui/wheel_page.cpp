@@ -46,7 +46,6 @@ struct Draft {
   // What the game runs now: a launch option's value, else the file's.
   std::map<std::string, int, std::less<>> running;
   bool replace_warned = false;
-  bool leave_warned = false;
   bool applied = false;
   bool save_failed = false;
 
@@ -78,7 +77,6 @@ struct Draft {
 
   void Touched() {
     replace_warned = false;
-    leave_warned = false;
     applied = false;
     save_failed = false;
   }
@@ -106,11 +104,11 @@ struct Draft {
     Touched();
   }
 
-  void SaveAndApply() {
+  void SaveAndApply(bool confirmed = false) {
     if (!Changed()) {
       return;
     }
-    if (ReplacesCustom() && !replace_warned) {
+    if (ReplacesCustom() && !replace_warned && !confirmed) {
       replace_warned = true;
       return;
     }
@@ -151,7 +149,6 @@ struct Draft {
     Reset();
     save_failed = false;
     replace_warned = false;
-    leave_warned = false;
     applied = true;
   }
 };
@@ -212,26 +209,19 @@ std::unique_ptr<MenuScreen> CreateWheelPage(config::HostConfig& config) {
     rows.push_back(ValueRow(draft, row));
   }
   auto screen = std::make_unique<MenuScreen>("WHEEL", std::move(rows));
-  screen->set_apply([draft] { draft->SaveAndApply(); });
-  screen->set_leave([draft] {
-    if (!draft->Changed() || draft->leave_warned) {
-      return true;
-    }
-    draft->leave_warned = true;
-    return false;
-  });
+  screen->set_apply([draft] { draft->SaveAndApply(); }, [draft] { draft->SaveAndApply(true); });
   screen->set_status([draft] {
     if (draft->save_failed) {
-      return hostui::MenuStatus{.text = "COULD NOT SAVE WHEEL.TOML", .warning = true,
-                              .confirm_discard = draft->leave_warned};
+      return hostui::MenuStatus{.text = "COULD NOT SAVE WHEEL.TOML", .warning = true, .dirty = true,
+                                .confirm_replace = draft->ReplacesCustom()};
     }
     if (draft->replace_warned) {
       return hostui::MenuStatus{.text = "THIS REPLACES YOUR CUSTOM VALUES: PRESS Y AGAIN",
-                                .warning = true, .confirm_discard = draft->leave_warned};
+                                .warning = true, .dirty = true, .confirm_replace = true};
     }
     if (draft->Changed()) {
-      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .warning = draft->leave_warned,
-                              .confirm_discard = draft->leave_warned};
+      return hostui::MenuStatus{.text = "UNSAVED CHANGES", .dirty = true,
+                                .confirm_replace = draft->ReplacesCustom()};
     }
     if (draft->applied) {
       return hostui::MenuStatus{.text = "SETTINGS SAVED AND APPLIED."};

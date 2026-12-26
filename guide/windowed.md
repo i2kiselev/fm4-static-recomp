@@ -28,10 +28,10 @@ Press **SAVE**; both apply from the next start. For a size the list does not hav
 
 ## Switching while playing
 
-**Alt+Enter** or **F11** switches between the window and fullscreen, in menus and in races alike;
-from fullscreen it opens a window of WINDOW SIZE. The in-game **GRAPHICS → FULLSCREEN** row
-shows the current window state and changes it immediately. None of these changes WINDOWED or
-saves a separate fullscreen setting: the next start follows the launcher's setting again.
+**Alt+Enter** or **F11** switches immediately between a window and fullscreen, in menus and
+in races alike. From fullscreen it opens a window of WINDOW SIZE. The in-game **GRAPHICS →
+FULLSCREEN** row switches modes when you choose **SAVE & APPLY** or answer **YES** as
+you leave the tab. Either way, the next start follows the launcher's WINDOWED setting.
 
 On macOS, use **Option+Enter**. F11 may be assigned to Show Desktop in macOS keyboard settings.
 

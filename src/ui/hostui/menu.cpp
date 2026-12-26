@@ -182,7 +182,59 @@ MenuScreen::Result MenuScreen::CaptureKey(const std::string& key) {
   return Result::kChanged;
 }
 
+MenuScreen::Result MenuScreen::RequestLeave(std::optional<size_t> tab) {
+  if (capturing() || prompt_ != Prompt::kNone || leave_after_apply_) return Result::kNone;
+  const auto current = status();
+  if (current.busy) return Result::kChanged;
+  destination_ = tab;
+  if (!current.dirty) return Result::kBack;
+  prompt_ = Prompt::kSave;
+  return Result::kChanged;
+}
+
+MenuScreen::Result MenuScreen::FinishApply() {
+  const auto current = status();
+  if (current.busy) return Result::kNone;
+  leave_after_apply_ = false;
+  if (!current.dirty && !current.warning) return Result::kBack;
+  destination_.reset();
+  return Result::kChanged;
+}
+
+MenuScreen::Result MenuScreen::Update(bool closing) {
+  if (update_) update_(closing);
+  if (!closing && leave_after_apply_) return FinishApply();
+  return Result::kNone;
+}
+
 MenuScreen::Result MenuScreen::Handle(NavCommand command) {
+  if (prompt_ != Prompt::kNone) {
+    if (command == NavCommand::kBack) {
+      prompt_ = Prompt::kNone;
+      destination_.reset();
+      return Result::kChanged;
+    }
+    if (prompt_ == Prompt::kSave) {
+      if (command == NavCommand::kClear) {
+        prompt_ = Prompt::kNone;
+        return Result::kBack;
+      }
+      if (command != NavCommand::kAccept) return Result::kNone;
+      if (status().confirm_replace) {
+        prompt_ = Prompt::kReplace;
+        return Result::kChanged;
+      }
+    } else if (command != NavCommand::kApply) {
+      return Result::kNone;
+    }
+    const bool replacing = prompt_ == Prompt::kReplace;
+    prompt_ = Prompt::kNone;
+    leave_after_apply_ = true;
+    if (replacing) replace_();
+    else apply_();
+    return FinishApply();
+  }
+  if (leave_after_apply_) return Result::kNone;
   if (capturing()) {
     if (command != NavCommand::kBack) {
       return Result::kNone;
@@ -194,7 +246,7 @@ MenuScreen::Result MenuScreen::Handle(NavCommand command) {
     return Result::kNone;
   }
   if (command == NavCommand::kBack || command == NavCommand::kClose) {
-    return leave_ && !leave_() ? Result::kChanged : Result::kBack;
+    return RequestLeave();
   }
   if (command == NavCommand::kApply) {
     if (!apply_) {
@@ -270,7 +322,8 @@ MenuScreen::Result MenuScreen::Handle(NavCommand command) {
 }
 
 MenuScreen::Result MenuScreen::Slide(int steps) {
-  if (focus_ >= rows_.size() || !rows_[focus_].slider || !rows_[focus_].is_enabled() ||
+  if (prompt_ != Prompt::kNone || focus_ >= rows_.size() || !rows_[focus_].slider ||
+      !rows_[focus_].is_enabled() ||
       status().busy) {
     return Result::kNone;
   }
