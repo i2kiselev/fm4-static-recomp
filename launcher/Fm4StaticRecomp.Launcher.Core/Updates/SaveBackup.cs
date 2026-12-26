@@ -38,7 +38,7 @@ public static class SaveBackup
         foreach (var file in Directory.GetFiles(folder))
             archive.CreateEntryFromFile(file, prefix + Path.GetFileName(file));
         foreach (var directory in Directory.GetDirectories(folder))
-            if (!(prefix.Length == 0 && Path.GetFileName(directory).Equals(WheelLayout.Folder, StringComparison.OrdinalIgnoreCase))
+            if (!(prefix.Length == 0 && SavedLayout.IsRecordFolder(Path.GetFileName(directory)))
                 && !platform.IsDirectoryLink(directory))
                 Add(archive, directory, prefix + Path.GetFileName(directory) + "/", platform);
     }

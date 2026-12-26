@@ -47,19 +47,19 @@ public static class ControlsCatalog
         new("y", "Rewind", "Y", false),
         new("back", "Camera", "BACK", false),
         new("right_shoulder", "Look straight back", "RB", false),
-        new("rstick_up", "Look up", "R-STICK UP", false),
-        new("rstick_down", "Look down (and back)", "R-STICK DOWN", false),
+        new("rstick_up", "Look forward", "R-STICK UP", false),
+        new("rstick_down", "Look back", "R-STICK DOWN", false),
         new("rstick_left", "Look left", "R-STICK LEFT", false),
         new("rstick_right", "Look right", "R-STICK RIGHT", false),
         new("rstick_press", "Heat and damage", "R-STICK PRESS", false),
         new("dpad_up", "Telemetry up", "D-PAD UP", false),
         new("dpad_down", "Telemetry down", "D-PAD DOWN", false),
+        new("dpad_left", "Previous telemetry page", "D-PAD LEFT", false),
+        new("dpad_right", "Next telemetry page", "D-PAD RIGHT", false),
         new("start", "Pause", "START", false),
         new("lstick_up", "Left stick up", "L-STICK UP", true),
         new("lstick_down", "Left stick down", "L-STICK DOWN", true),
         new("lstick_press", "Left stick press", "L-STICK PRESS", true),
-        new("dpad_left", "D-pad left", "D-PAD LEFT", true),
-        new("dpad_right", "D-pad right", "D-PAD RIGHT", true),
     ];
 
     private static readonly ControlRow[] MenuRows =

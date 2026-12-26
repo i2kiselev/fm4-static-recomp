@@ -343,7 +343,7 @@ struct Draft {
   mutable std::optional<input::Controls> effective;
 };
 
-std::string RowLabel(KeyRowId row, uint32_t layout) {
+std::string RowLabel(KeyRowId row, input::PadLayout layout) {
   const std::string pad = kPadNames[size_t(row.control)];
   std::string_view action;
   if (row.set == KeySet::kDriving) {
@@ -380,7 +380,7 @@ std::string RowLabel(KeyRowId row, uint32_t layout) {
   return Upper(action) + " (" + pad + ")";
 }
 
-std::string RowDescription(KeyRowId row, uint32_t layout) {
+std::string RowDescription(KeyRowId row, input::PadLayout layout) {
   const std::string pad = kPadNames[size_t(row.control)];
   const std::string how =
       " LEFT and RIGHT pick the primary or secondary key; CHANGE waits for the new key.";
@@ -388,6 +388,11 @@ std::string RowDescription(KeyRowId row, uint32_t layout) {
     return "Keys that press " + pad +
            " on the pad in menus, the pre-race screen, the pause menu, replays and results." +
            how;
+  }
+  if (row.control == PadControl::kDpadLeft || row.control == PadControl::kDpadRight) {
+    const std::string page = row.control == PadControl::kDpadLeft ? "previous" : "next";
+    return "Keys that press " + pad + " to show the " + page + " telemetry page." +
+           (layout.dpad_steering ? " They also steer the car, even while changing pages." : "") + how;
   }
   const std::string_view action = input::DrivingAction(layout, row.control);
   return "Keys that press " + pad + " on the pad while the car is on the track. " +
@@ -447,7 +452,7 @@ std::string RowNote(const Draft& draft, KeyRowId row, const RowLabels& labels) {
 }
 
 MenuRow KeyRow(const std::shared_ptr<Draft>& draft, KeyRowId id, std::string label,
-               uint32_t layout, std::shared_ptr<const RowLabels> labels) {
+               input::PadLayout layout, std::shared_ptr<const RowLabels> labels) {
   MenuRow row;
   row.label = std::move(label);
   row.description = RowDescription(id, layout);
@@ -583,7 +588,7 @@ MenuRow Heading(const char* label) {
 
 std::unique_ptr<MenuScreen> CreateControlsPage(config::HostConfig& config,
                                                ControlsPageServices services) {
-  const uint32_t layout = services.controller_layout ? services.controller_layout() : 0;
+  const input::PadLayout layout = services.controller_layout ? services.controller_layout() : input::PadLayout{};
   auto draft = std::make_shared<Draft>(config, std::move(services));
 
   auto labels = std::make_shared<RowLabels>();

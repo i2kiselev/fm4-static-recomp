@@ -26,11 +26,15 @@ and hides the frame rate, **F6** opens PC OPTIONS, **F11** works like Alt+Enter.
 | Telemetry pages | , / . |
 | Pause | Esc |
 
-Driving keys apply while the car is on track and the game is not paused. Steering, pedals
-and looking around ramp up while a key is held and ease back on release.
+The table shows the default controller layout. For your save’s actions and keys, see
+[Rebinding keys](#rebinding-keys). Driving keys apply while the car is on track and the game
+is not paused. Steering, pedals and looking around ramp up while a key is held and ease
+back on release.
 
 **T** and **G** still open telemetry when your profile has **D-PAD STEERING** on. This
-applies to the keyboard only. The controller keeps the game's D-pad behaviour.
+applies to the keyboard only. The controller keeps the game's D-pad behaviour. With that
+setting on, the telemetry page keys (comma and period by default) also steer the car,
+even while you change pages.
 
 ## Menus
 
@@ -159,8 +163,8 @@ While driving, the right mouse button still controls mouse look.
    The page moves with your menu keys (**W A S D** by default), and always with the arrow keys,
    Enter and Esc.
 2. Each row is one controller button with its primary and secondary key. In DRIVING the row
-   says what the button does in the controller layout chosen in the game's options, so another
-   layout renames the rows.
+   shows what the button does with your saved layout, including any switches for gears,
+   handbrake and clutch, camera, rewind or D-pad steering.
 3. Pick the key with **LEFT** / **RIGHT**, press **A** (Enter, or click it), then press the new
    key. Esc is a key like any other here: **B** on a controller, a click, or five seconds
    without a key backs out. The function keys stay shortcuts and cannot be bound. Shift, Ctrl
@@ -191,10 +195,16 @@ DRIVING also has the ramp times (see SMOOTHING below), in steps of 0.01 s.
    of them if that is not what you meant.
 5. Esc is a key like any other, so it does not back out of a rebind: click **CANCEL** or
    anywhere else instead.
-6. The small button names under each action (A, RT and so on) are the game's default
-   controller layout. If you chose another layout in the game's options, an action may be on
-   a different button than the one named; the in-game tabs follow your layout.
+6. **DRIVING** shows the controller layout and switches last confirmed for the selected save.
+   If you see default actions after creating, importing or restoring a save, load it with the
+   keyboard or a controller and close the game. The launcher checks the save again when you
+   switch profiles or return from play. Look under **OTHER BUTTONS** for unused controls.
 7. Click **SAVE** and start the game. Changes apply at the next launch.
+
+Keys are shared across profiles. Both keys stay with the small Xbox button name under the
+action. For example, **W** sends **RT** by default. In Layout 1 it accelerates. In Layout 8
+it shifts up, or down with **SWITCH GEAR UP/DOWN** on. Changing the layout leaves your keys,
+menu controls, mouse and wheel settings alone.
 
 **SMOOTHING** sets how many seconds steering, the pedals and looking around take to reach
 full and to return to rest; lower is snappier.

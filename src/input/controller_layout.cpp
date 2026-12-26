@@ -57,7 +57,8 @@ constexpr std::array<std::array<Action, kColumns.size()>, kControllerLayoutCount
     {{kLookForward, kLookBack, kLookLeft, kLookRight, kHeatDamage, kTelemetry, kTelemetry, kNone, kNone, kHandbrake, kShiftUp, kShiftDown, kRewind, kLookStraightBack, kClutch, kGas, kBrake}},
 }};
 
-std::atomic<uint32_t> g_layout{0};
+std::mutex g_layout_mutex;
+PadLayout g_layout;
 std::atomic<bool> g_dpad_steering{false};
 
 std::string_view Label(Action action, PadControl control) {
@@ -98,9 +99,10 @@ std::string_view Label(Action action, PadControl control) {
 
 }  // namespace
 
-WheelLayoutRecord wheel_layout;
+LayoutRecord wheel_layout(1);
+LayoutRecord controller_layout(0);
 
-void WheelLayoutRecord::Open(std::string_view guest_path) {
+void LayoutRecord::Open(std::string_view guest_path) {
   constexpr std::string_view suffix = ":\\ForzaProfile";
   if (guest_path.size() != 16 + suffix.size() || !guest_path.ends_with(suffix)) return;
   uint64_t xuid;
@@ -111,9 +113,9 @@ void WheelLayoutRecord::Open(std::string_view guest_path) {
   opened_ = xuid;
 }
 
-void WheelLayoutRecord::Apply(const std::filesystem::path& user, uint64_t xuid, uint32_t player,
-                              uint32_t device, uint32_t layout, std::array<bool, 4> switches) {
-  if (player != 0 || device != 1 || layout >= 5) return;
+void LayoutRecord::Apply(const std::filesystem::path& user, uint64_t xuid, uint32_t player,
+                         uint32_t device, PadLayout layout) {
+  if (player != 0 || device != device_ || layout.id >= (device == 0 ? kControllerLayoutCount : 5)) return;
   std::lock_guard lock(mutex_);
   if (opened_ != xuid || !xuid) return;
   opened_ = 0;
@@ -124,14 +126,16 @@ void WheelLayoutRecord::Apply(const std::filesystem::path& user, uint64_t xuid, 
   if (hash.empty() || (save == save_ && hash == hash_)) return;
   owner_ = xuid;
   save_ = save;
-  hint_ = user / "wheel-layout" / (id + ".txt");
-  actions_ = std::format("{} {} {} {} {} ", layout, int(switches[0]), int(switches[1]),
-                         int(switches[2]), int(switches[3]));
+  hint_ = user / (device == 0 ? "controller-layout" : "wheel-layout") / (id + ".txt");
+  actions_ = std::format("{} ", layout.id);
+  if (device == 0) actions_ += layout.dpad_steering ? "1 " : "0 ";
+  actions_ += std::format("{} {} {} {} ", int(layout.swap_gears), int(layout.swap_clutch),
+                          int(layout.swap_camera), int(layout.rewind_on_back));
   hash_ = hash;
   config::WriteAtomically(hint_, actions_ + hash_);
 }
 
-void WheelLayoutRecord::Finish() {
+void LayoutRecord::Finish() {
   std::lock_guard lock(mutex_);
   // Later autosaves can change the profile without rebuilding its controls.
   if (actions_.empty() || opened_ != owner_) return;
@@ -140,32 +144,49 @@ void WheelLayoutRecord::Finish() {
   if (!hash.empty() && hash != hash_) config::WriteAtomically(hint_, actions_ + hash);
 }
 
-void SetControllerLayout(uint32_t layout) { g_layout.store(layout, std::memory_order_relaxed); }
+void SetControllerLayout(PadLayout layout) {
+  std::lock_guard lock(g_layout_mutex);
+  g_layout = layout;
+}
 
-uint32_t ControllerLayout() { return g_layout.load(std::memory_order_relaxed); }
+PadLayout ControllerLayout() {
+  std::lock_guard lock(g_layout_mutex);
+  return g_layout;
+}
 
 void SetDpadSteering(bool on) { g_dpad_steering.store(on, std::memory_order_relaxed); }
 
 bool DpadSteering() { return g_dpad_steering.load(std::memory_order_relaxed); }
 
-std::string_view DrivingAction(uint32_t layout, PadControl control) {
+std::string_view DrivingAction(PadLayout layout, PadControl control) {
+  const auto back = layout.swap_camera ? "Look straight back" : "Camera";
   switch (control) {
     case PadControl::kLStickLeft:
       return "Steer left";
     case PadControl::kLStickRight:
       return "Steer right";
+    case PadControl::kDpadLeft:
+      return layout.dpad_steering ? "Steer left" : "Prev. page";
+    case PadControl::kDpadRight:
+      return layout.dpad_steering ? "Steer right" : "Next page";
     case PadControl::kBack:
-      return "Camera";
+      return layout.rewind_on_back ? "Rewind" : back;
     case PadControl::kStart:
       return "Pause";
     default:
       break;
   }
-  const auto& actions = kLayouts[layout < kControllerLayoutCount ? layout : 0];
+  const auto& actions = kLayouts[layout.id < kControllerLayoutCount ? layout.id : 0];
   for (size_t i = 0; i < kColumns.size(); ++i) {
-    if (kColumns[i] == control) {
-      return Label(actions[i], control);
-    }
+    if (kColumns[i] != control) continue;
+    const auto action = actions[i];
+    if (layout.swap_gears && action == kShiftUp) return "Gear down";
+    if (layout.swap_gears && action == kShiftDown) return "Gear up";
+    if (layout.swap_clutch && action == kHandbrake) return "Clutch";
+    if (layout.swap_clutch && action == kClutch) return "Handbrake";
+    if (layout.swap_camera && action == kLookStraightBack) return "Camera";
+    if (layout.rewind_on_back && action == kRewind) return back;
+    return Label(action, control);
   }
   return {};
 }

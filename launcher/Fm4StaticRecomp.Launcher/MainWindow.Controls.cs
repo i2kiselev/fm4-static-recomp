@@ -69,6 +69,15 @@ public partial class MainWindow
             _controls = null;
             _controlsProblem = $"controls.toml could not be read: {error.Message}";
         }
+        RefreshControlsProfile();
+    }
+
+    private void RefreshControlsProfile()
+    {
+        if (_panel != Panel.Controls || _host is null) return;
+        EndControlsCapture();
+        if (_controls is not null)
+            _controls.Layout = ControllerLayout.ForProfile(SelectedProfile, _host.Settings.CommandLineOptions);
         BuildControlsPanel("");
     }
 
@@ -169,10 +178,12 @@ public partial class MainWindow
             ? "Used while the car is on the track and the game is not paused. Each action has a primary key and an optional secondary key."
             : "Used in menus, the pre-race screen, the pause menu, replays and results. Each action has a primary key and an optional secondary key."));
 
-        ControlsBody.Children.Add(Help("The small button names (A, RT, …) are the game's default controller layout. "
-                                       + "If you chose another layout in the game's options, an action may be on a different button."));
+        if (_controlSet == ControlSet.Driving)
+            ControlsBody.Children.Add(Help(_controls.Layout.Id is { } id
+                ? $"Controller layout {id + 1} for this save. Keys are shared across profiles and stay with the small button names (A, RT, …)."
+                : "Showing default controller actions. Load this save with a controller or keyboard and close the game to see its layout."));
 
-        var rows = ControlsCatalog.Rows(_controlSet);
+        var rows = _controls.Rows(_controlSet);
         foreach (var row in rows.Where(r => !r.Other)) ControlsBody.Children.Add(ControlRowView(row));
         var other = rows.Where(r => r.Other).ToList();
         var toggle = new Button { Content = (_controlsOtherOpen ? "HIDE" : "SHOW") + $" OTHER BUTTONS ({other.Count})", Classes = { "link" }, FontSize = 16,
@@ -322,7 +333,7 @@ public partial class MainWindow
         var column = new StackPanel { Spacing = 0, Children = { line } };
         if (_controls.ConflictsWith(set, row.Id) is { Count: > 0 } conflicts)
             column.Children.Add(new TextBlock { Text = "Also used by: " + string.Join(", ", conflicts.Select(label =>
-                    !_controlsOtherOpen && ControlsCatalog.Rows(set).Any(r => r.Other && r.Label == label) ? $"{label} (under OTHER BUTTONS)" : label)),
+                    !_controlsOtherOpen && _controls.Rows(set).Any(r => r.Other && r.Label == label) ? $"{label} (under OTHER BUTTONS)" : label)),
                 Foreground = Brush("AccentBrush"),
                 FontSize = 13, Margin = new Thickness(260, 0, 0, 2), TextWrapping = TextWrapping.Wrap });
         if (taken.By.Count > 0)

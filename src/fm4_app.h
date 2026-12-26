@@ -626,6 +626,7 @@ class Fm4App final : public rex::ReXApp {
 
   bool OnWindowCloseRequested() override {
     // ReXApp hard-exits on window close before OnShutdown.
+    fm4_static_recomp::input::controller_layout.Finish();
     fm4_static_recomp::input::wheel_layout.Finish();
     return true;
   }

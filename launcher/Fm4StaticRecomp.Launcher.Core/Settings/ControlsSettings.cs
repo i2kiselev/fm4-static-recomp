@@ -25,6 +25,11 @@ public sealed class ControlsSettings(string tomlPath)
 
     public bool FileIsMalformed => _file.IsMalformed;
 
+    public ControllerLayout Layout { get; set; } = new(null);
+
+    public IReadOnlyList<ControlRow> Rows(ControlSet set) =>
+        set == ControlSet.Driving ? Layout.Rows : ControlsCatalog.Rows(set);
+
     public bool Changed => _edited.Count > 0;
 
     public IReadOnlyList<string> Keys(ControlSet set, string id) =>
@@ -82,7 +87,7 @@ public sealed class ControlsSettings(string tomlPath)
     {
         var mine = Keys(set, id);
         var mineExplicit = IsExplicit(set, id);
-        return ControlsCatalog.Rows(set)
+        return Rows(set)
             .Where(r => r.Id != id && Conflict(mine, mineExplicit, Keys(set, r.Id), IsExplicit(set, r.Id)))
             .Select(r => r.Label).ToList();
     }
@@ -94,7 +99,7 @@ public sealed class ControlsSettings(string tomlPath)
     {
         if (IsExplicit(set, id)) return new([], [], Keys(set, id));
         var mine = Keys(set, id);
-        var takers = ControlsCatalog.Rows(set).Where(r => r.Id != id && IsExplicit(set, r.Id)).ToList();
+        var takers = Rows(set).Where(r => r.Id != id && IsExplicit(set, r.Id)).ToList();
         var lost = mine.Where(k => takers.Any(r => SameKey([k], Keys(set, r.Id)))).ToList();
         var by = takers.Where(r => SameKey(lost, Keys(set, r.Id))).Select(r => r.Label).ToList();
         return new(by, lost, mine.Except(lost).ToList());

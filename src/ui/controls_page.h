@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "config/host_config.h"
+#include "input/controller_layout.h"
 #include "ui/hostui/menu.h"
 
 namespace fm4_static_recomp::ui {
@@ -20,7 +21,7 @@ namespace fm4_static_recomp::ui {
 // (LoadControls' rules for a key taken by another action).
 struct ControlsPageServices {
   // The controller layout the game applied to the first player's pad.
-  std::function<uint32_t()> controller_layout;
+  std::function<input::PadLayout()> controller_layout;
   // Takes the saved file in: called after a save; false when it could not.
   std::function<bool()> apply;
   std::function<std::chrono::steady_clock::time_point()> now = std::chrono::steady_clock::now;

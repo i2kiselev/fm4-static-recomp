@@ -131,10 +131,12 @@ public class ProfileStoreTests
         temp.File("old/user/B13EBABEBABEBABE/4D530910/00000001/ForzaProfile/ForzaProfile", [1]);
         temp.File("old/user/0000000000000000/4D530910/00000002/pack/big.bin", [2]);
         temp.File("old/user/wheel-layout/B13EBABEBABEBABE.txt", [3]);
+        temp.File("old/user/controller-layout/B13EBABEBABEBABE.txt", [3]);
         var profile = store.Import(Path.Combine(temp.Path, "old"), "Imported", "vanilla");
         Assert.True(File.Exists(Path.Combine(profile.User, "B13EBABEBABEBABE", "4D530910", "00000001", "ForzaProfile", "ForzaProfile")));
         Assert.False(File.Exists(Path.Combine(profile.User, ProfileStore.ContentFolderName, "4D530910", "00000002", "pack", "big.bin")));
         Assert.False(Directory.Exists(Path.Combine(profile.User, "wheel-layout")));
+        Assert.False(Directory.Exists(Path.Combine(profile.User, "controller-layout")));
         Assert.Null(profile.Xuid);
     }
 

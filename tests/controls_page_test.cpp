@@ -28,7 +28,7 @@ using fm4_static_recomp::hostui::PadNavigator;
 enum class Tab { kKeyboard, kMouse };
 
 struct Page {
-  explicit Page(std::string_view text, uint32_t layout = 0, Tab tab = Tab::kKeyboard)
+  explicit Page(std::string_view text, fm4_static_recomp::input::PadLayout layout = {}, Tab tab = Tab::kKeyboard)
       : path(std::filesystem::temp_directory_path() / "fm4_controls_page_test.toml"),
         config(path) {
     std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
@@ -86,9 +86,28 @@ struct Page {
 TEST_CASE("The driving rows name what each button does in the profile's layout",
           "[controls_page]") {
   CHECK(Page("").screen->rows()[1].label == "THROTTLE (RT)");
-  const Page layout7("", 7);
+  const Page layout7("", {7});
   CHECK(layout7.screen->rows()[1].label == "GEAR UP (RT)");
   CHECK(layout7.Row("THROTTLE (A)").slots()[0] == "SPACE");
+}
+
+TEST_CASE("The keyboard page follows all five controller switches", "[controls_page]") {
+  const Page page("", {7, true, true, true, true, true});
+  CHECK(page.Row("GEAR DOWN (RT)").slots()[0] == "W");
+  CHECK(page.Row("GEAR UP (LT)").slots()[0] == "S");
+  CHECK(page.Row("CLUTCH (B)").slots()[0] == "E");
+  CHECK(page.Row("HANDBRAKE (LB)").slots()[0] == "SHIFT");
+  CHECK(page.Row("REWIND (BACK)").slots()[0] == "TAB");
+  CHECK(page.Row("LOOK STRAIGHT BACK (Y)").slots()[0] == "R");
+  CHECK(page.Row("CAMERA (RB)").slots()[0] == "C");
+  const auto& left = page.Row("STEER LEFT (D-PAD LEFT)");
+  CHECK(left.slots()[0] == ",");
+  CHECK(left.description.find("previous telemetry page") != std::string::npos);
+  CHECK(left.description.find("also steer") != std::string::npos);
+  const Page normal("");
+  CHECK(normal.Row("NEXT PAGE (D-PAD RIGHT)").description.find("next telemetry page") != std::string::npos);
+  CHECK(page.Row("TELEMETRY UP (D-PAD UP)").slots()[0] == "T");
+  CHECK(page.Row("SELECT (A)").slots()[0] == "ENTER");
 }
 
 TEST_CASE("One list: a DRIVING section with the ramps, then a MENUS section", "[controls_page]") {
@@ -212,7 +231,7 @@ TEST_CASE("The ramp rows step by a hundredth and save without quotes", "[control
 
 TEST_CASE("The MOUSE tab has mouse look and its sensitivity, and the keys are not on it",
           "[controls_page]") {
-  const Page page("", 0, Tab::kMouse);
+  const Page page("", {}, Tab::kMouse);
   CHECK(page.screen->title() == "MOUSE");
   const auto& rows = page.screen->rows();
   REQUIRE(rows.size() == 2);
@@ -225,7 +244,7 @@ TEST_CASE("The MOUSE tab has mouse look and its sensitivity, and the keys are no
 }
 
 TEST_CASE("Mouse look flips off and saves a bare false", "[controls_page]") {
-  Page page("", 0, Tab::kMouse);
+  Page page("", {}, Tab::kMouse);
   REQUIRE(page.screen->SetFocus(page.Index("MOUSE LOOK (HOLD RIGHT BUTTON)")));
   CHECK(page.Row("MOUSE LOOK (HOLD RIGHT BUTTON)").value() == "ON");
   // OFF, ON: right stops at ON, left goes to OFF, accept switches.
@@ -242,7 +261,7 @@ TEST_CASE("Mouse look flips off and saves a bare false", "[controls_page]") {
 
 TEST_CASE("Mouse look sensitivity steps by one from 10 to 100", "[controls_page]") {
   {
-    Page page("", 0, Tab::kMouse);
+    Page page("", {}, Tab::kMouse);
     REQUIRE(page.screen->SetFocus(page.Index("MOUSE LOOK SENSITIVITY")));
     CHECK(page.Row("MOUSE LOOK SENSITIVITY").value() == "25");
     page.screen->Handle(NavCommand::kRight);
@@ -251,13 +270,13 @@ TEST_CASE("Mouse look sensitivity steps by one from 10 to 100", "[controls_page]
     CHECK(page.File() == "mouse_look_sensitivity = 26\n");
   }
   {
-    Page page("mouse_look_sensitivity = 100\n", 0, Tab::kMouse);
+    Page page("mouse_look_sensitivity = 100\n", {}, Tab::kMouse);
     REQUIRE(page.screen->SetFocus(page.Index("MOUSE LOOK SENSITIVITY")));
     page.screen->Handle(NavCommand::kRight);
     CHECK(page.Row("MOUSE LOOK SENSITIVITY").value() == "100");
   }
   {
-    Page page("mouse_look_sensitivity = 10\n", 0, Tab::kMouse);
+    Page page("mouse_look_sensitivity = 10\n", {}, Tab::kMouse);
     REQUIRE(page.screen->SetFocus(page.Index("MOUSE LOOK SENSITIVITY")));
     page.screen->Handle(NavCommand::kLeft);
     CHECK(page.Row("MOUSE LOOK SENSITIVITY").value() == "10");
@@ -304,7 +323,7 @@ TEST_CASE("A pending tab switch takes priority over key capture and clear", "[co
 }
 
 TEST_CASE("Mouse edits save before the requested tab opens", "[controls_page][confirm]") {
-  Page page("", 0, Tab::kMouse);
+  Page page("", {}, Tab::kMouse);
   page.screen->Handle(NavCommand::kAccept);
   page.screen->RequestLeave(1);
   CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
