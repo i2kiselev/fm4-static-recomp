@@ -2,6 +2,8 @@
 // Copyright (c) 2026, i2kiselev (BSD 3-Clause: see LICENSE in the repository root).
 // Adapted from Pinyon Shift's launcher (launcher/PinyonShift.Launcher.Desktop, BSD-3-Clause; see THIRD_PARTY_NOTICES.md).
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Fm4StaticRecomp.Launcher.Core.Content;
@@ -24,11 +26,35 @@ public partial class MainWindow
         Disc2AddButtons.IsVisible = !pfp4 && !host.Setup.Disc2Installed;
         DlcAddButtons.IsVisible = ContentDropHelp.IsVisible = !pfp4;
         ChooseModAgainButton.IsVisible = pfp4;
-        var disc2Packages = Disc2PackageNames(host);
-        var dlc = host.Content.Installed().Where(p => !disc2Packages.Contains(p.FileName)).ToList();
         DlcList.Children.Clear();
-        if (dlc.Count == 0) DlcList.Children.Add(new TextBlock { Text = "None installed.", Classes = { "help" } });
-        foreach (var package in dlc) DlcList.Children.Add(new TextBlock { Text = package.DisplayName });
+        try
+        {
+            var dlc = host.Content.Installed();
+            if (dlc.Count == 0) DlcList.Children.Add(new TextBlock { Text = "None installed.", Classes = { "help" } });
+            foreach (var package in dlc)
+            {
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                var name = package.DisplayName;
+                if (dlc.Count(p => p.DisplayName == name) > 1) name += $" ({package.FileName})";
+                row.Children.Add(new TextBlock
+                {
+                    Text = package.FilesMissing ? $"{name} — Files missing" : name,
+                    TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+                });
+                if (!pfp4)
+                {
+                    var button = new Button { Content = package.FilesMissing ? "CLEAR…" : "REMOVE…", Classes = { "link" } };
+                    Grid.SetColumn(button, 1);
+                    button.Click += async (_, _) => await RemoveDlcAsync(package);
+                    row.Children.Add(button);
+                }
+                DlcList.Children.Add(row);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ContentLine($"Could not read the DLC list. {error.Message}");
+        }
         LoadUnicornStatus(host);
     }
 
@@ -84,10 +110,30 @@ public partial class MainWindow
         }
     }
 
-    private static HashSet<string> Disc2PackageNames(LauncherHost host)
+    private async Task RemoveDlcAsync(InstalledPackage package)
     {
-        try { return host.Manifest().Disc2.Packages.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); }
-        catch (Exception error) when (error is IOException or InvalidDataException) { return []; }
+        if (!ContentOpen || Pfp4Install || _host is not { } host) return;
+        var action = package.FilesMissing ? "CLEAR" : "REMOVE";
+        var message = package.FilesMissing
+            ? "The files are missing. Clear this entry for all profiles?"
+            : "Permanently remove this pack for all profiles? Your saves stay. You’ll need the original package to install it again.";
+        var answer = await Dialog.AskAsync(this, $"{action} DLC", $"{package.DisplayName}\n{package.FileName}\n\n{message}",
+            "CANCEL", action);
+        if (answer != action || !ContentOpen || Pfp4Install) return;
+        await RunWorkAsync(async _ =>
+        {
+            ContentLines.Children.Clear();
+            try
+            {
+                await Task.Run(() => host.Content.RemoveDlc(package));
+                ContentLine($"{(package.FilesMissing ? "Cleared" : "Removed")} {package.DisplayName}.");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                ContentLine(error.Message);
+            }
+            LoadContentPanel();
+        });
     }
 
     private void ContentLine(string text)

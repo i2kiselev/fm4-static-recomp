@@ -366,7 +366,8 @@ public partial class MainWindow : Window
         UpdateControlsActions();
         UpdateWheelActions();
         UpdateUpdateActions();
-        Disc2AddButtons.IsEnabled = DlcAddButtons.IsEnabled = ChooseModAgainButton.IsEnabled = UnlockUnicornsButton.IsEnabled = ContentOpen;
+        DlcList.IsEnabled = Disc2AddButtons.IsEnabled = DlcAddButtons.IsEnabled =
+            ChooseModAgainButton.IsEnabled = UnlockUnicornsButton.IsEnabled = ContentOpen;
         UpdateSetupActions();
     }
 

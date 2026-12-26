@@ -43,7 +43,7 @@ public sealed class LauncherHost
         Profiles = new ProfileStore(layout, Platform, Setup.Game ?? "vanilla");
         Versions = new VersionStore(layout, Settings);
         BuildKey = Versions.ResolveBuild(payload.Version, payload.Hash, Setup);
-        Content = new ContentInstaller(layout, Platform);
+        Content = new ContentInstaller(layout, Platform, Setup);
         Runner = new SetupRunner(layout, Platform);
         ReloadFonts();
     }

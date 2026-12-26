@@ -21,6 +21,21 @@ public static class ContentHeader
     private const uint DeviceId = 1;
     private const uint TitleId = 0x4D530910;
 
+    internal static (string FileName, string DisplayName)? ReadMarketplace(string path)
+    {
+        Span<byte> header = stackalloc byte[Size];
+        using var stream = File.OpenRead(path);
+        if (stream.ReadAtLeast(header, Size, throwOnEndOfStream: false) != Size ||
+            BinaryPrimitives.ReadUInt32BigEndian(header[4..]) != Marketplace ||
+            BinaryPrimitives.ReadUInt32BigEndian(header[TitleIdOffset..]) != TitleId)
+            return null;
+        var raw = header.Slice(FileNameOffset, FileNameChars).TrimEnd((byte)0);
+        var id = Encoding.UTF8.GetString(raw);
+        if (!raw.SequenceEqual(Encoding.UTF8.GetBytes(id))) return null;
+        var name = Encoding.BigEndianUnicode.GetString(header.Slice(DisplayNameOffset, DisplayNameChars * 2)).Split('\0')[0];
+        return (id, name);
+    }
+
     public static byte[] Build(uint contentType, string displayName, string fileName, uint? licenseMask)
     {
         var header = new byte[Size + (licenseMask is null ? 0 : 4)];

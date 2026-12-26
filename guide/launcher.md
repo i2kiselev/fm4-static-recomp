@@ -46,7 +46,7 @@ The steps below are for Windows.
 |---|---|
 | **PLAY** | Starts the game. |
 | **PROFILE** | Adds, renames, imports and deletes [profiles](saves.md) (separate saves). |
-| **CONTENT** | Installs Disc 2 and DLC. Install them only here: the game's own Disc 2 install waits for a disc change that never comes. Also [unlocks the unicorn cars](#unicorn-cars). |
+| **CONTENT** | Installs Disc 2 and lets you add or [remove DLC](#removing-dlc). Install them only here: the game's own Disc 2 install waits for a disc change that never comes. Also [unlocks the unicorn cars](#unicorn-cars). |
 | **GRAPHICS** | [Playing in a window](windowed.md) and the [GRAPHICS page's settings](graphics.md). **SAVE** on top writes this page and SETTINGS together. |
 | **SETTINGS** | The game's language, launch options (among them [START ON THE MAIN MENU](controls.md#the-main-menu), off by default, CONTROLLER VIBRATION, and VIBRATION STRENGTH, 0–200 %, for a controller that vibrates too weakly), [CUSTOM SOUNDTRACK](launch-options.md#custom-soundtrack) for your own music, advanced options (among them AUDIO POP FIX, on by default, which smooths the pops in the engine sounds, [AUDIO FOR OLDER CPUS](troubleshooting.md#sound-is-slow-late-or-crackles-on-an-older-cpu), off by default, MUSIC ON CRASH and MUSIC FILTER for the race music, SHOW FPS, the [saves folder](saves.md#the-saves-folder), [PRESENT THROUGH DXGI](launch-options.md#frame-generation) and [30 FPS (DIAGNOSTIC)](high-frame-rate.md#testing-a-slow-processor)) and [command-line options](launch-options.md#with-the-launcher-command-line-options) for debugging. On a Project Forza Plus 4 install also its [career mode](project-forza-plus.md#career-modes-and-harder-ai). |
 | **CONTROLS** | The keyboard's keys and how fast steering and pedals ramp: [Rebinding keys](controls.md#rebinding-keys). Its **MOUSE** tab turns [looking around with the mouse](controls.md#looking-around-with-the-mouse) on or off and sets its speed. Has its own **SAVE**. |
@@ -60,6 +60,16 @@ Finish or cancel guided wheel setup before playing.
 it to the next start, and a change saved in the game appears in the launcher after exit.
 Your existing launcher choice is kept when you update. An explicit title-screen option in
 COMMAND-LINE OPTIONS affects only that launch.
+
+## Removing DLC
+
+Close the game and open **CONTENT**. Choose **REMOVE…** beside the pack, check its name
+and choose **REMOVE**. This permanently deletes the installed pack for **every profile**.
+Your saves stay in place. Keep the original package if you want to install it again.
+
+If you already deleted the folder, the pack shows **Files missing**. Choose **CLEAR…**
+and confirm to remove the entry, or use **ADD DLC FILES…** to reinstall the pack directly.
+Disc 2 and packs supplied by Project Forza Plus 4 stay in place.
 
 Installed DLC is treated as fully unlocked. The game automatically repairs incomplete license
 information on startup. Existing installs do not need the original packages again for this
