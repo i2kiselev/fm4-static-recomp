@@ -4,6 +4,11 @@
 
 #include <array>
 #include <atomic>
+#include <charconv>
+#include <format>
+
+#include "code_image_check.h"
+#include "config/host_config.h"
 
 namespace fm4_static_recomp::input {
 namespace {
@@ -92,6 +97,48 @@ std::string_view Label(Action action, PadControl control) {
 }
 
 }  // namespace
+
+WheelLayoutRecord wheel_layout;
+
+void WheelLayoutRecord::Open(std::string_view guest_path) {
+  constexpr std::string_view suffix = ":\\ForzaProfile";
+  if (guest_path.size() != 16 + suffix.size() || !guest_path.ends_with(suffix)) return;
+  uint64_t xuid;
+  const auto end = guest_path.data() + 16;
+  const auto result = std::from_chars(guest_path.data(), end, xuid, 16);
+  if (result.ec != std::errc{} || result.ptr != end) return;
+  std::lock_guard lock(mutex_);
+  opened_ = xuid;
+}
+
+void WheelLayoutRecord::Apply(const std::filesystem::path& user, uint64_t xuid, uint32_t player,
+                              uint32_t device, uint32_t layout, std::array<bool, 4> switches) {
+  if (player != 0 || device != 1 || layout >= 5) return;
+  std::lock_guard lock(mutex_);
+  if (opened_ != xuid || !xuid) return;
+  opened_ = 0;
+  const auto id = std::format("{:016X}", xuid);
+  const auto save = user / id / "4D530910/00000001/ForzaProfile/ForzaProfile";
+  const auto hash = FileSha256(save);
+  // A changed layout follows the profile write. An unchanged file cannot confirm a change.
+  if (hash.empty() || (save == save_ && hash == hash_)) return;
+  owner_ = xuid;
+  save_ = save;
+  hint_ = user / "wheel-layout" / (id + ".txt");
+  actions_ = std::format("{} {} {} {} {} ", layout, int(switches[0]), int(switches[1]),
+                         int(switches[2]), int(switches[3]));
+  hash_ = hash;
+  config::WriteAtomically(hint_, actions_ + hash_);
+}
+
+void WheelLayoutRecord::Finish() {
+  std::lock_guard lock(mutex_);
+  // Later autosaves can change the profile without rebuilding its controls.
+  if (actions_.empty() || opened_ != owner_) return;
+  opened_ = 0;
+  const auto hash = FileSha256(save_);
+  if (!hash.empty() && hash != hash_) config::WriteAtomically(hint_, actions_ + hash);
+}
 
 void SetControllerLayout(uint32_t layout) { g_layout.store(layout, std::memory_order_relaxed); }
 

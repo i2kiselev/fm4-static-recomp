@@ -1,6 +1,8 @@
 // Copyright (c) 2026, i2kiselev
 // BSD 3-Clause License: see LICENSE in the repository root.
+using System.Security.Cryptography;
 using System.Text;
+using Fm4StaticRecomp.Launcher.Core.Profiles;
 using Fm4StaticRecomp.Launcher.Core.Settings;
 
 namespace Fm4StaticRecomp.Launcher.Tests.Settings;
@@ -396,6 +398,131 @@ public class WheelSettingsTests
     [InlineData("dev", true)]
     public void Needs_a_game_with_wheel_settings(string version, bool supported) =>
         Assert.Equal(supported, WheelSettings.Supports(version));
+
+    [Theory]
+    [InlineData(0, "Shift up|Shift down|Clutch|Handbrake|Rewind|Look back")]
+    [InlineData(1, "Look right|Look left|Clutch|Handbrake|Change camera|Look back")]
+    [InlineData(2, "Handbrake|Clutch|Look back|Look right|Look left|Rewind")]
+    [InlineData(3, "Shift up|Shift down|Look back|Look right|Look left|Rewind")]
+    [InlineData(4, "Throttle|Brake|Handbrake|Shift up|Shift down|Rewind")]
+    public void Wheel_layout_changes_labels_only(int id, string labels)
+    {
+        using var temp = new TempDir();
+        var wheel = Open(temp);
+        var layout = new WheelLayout(id);
+        Assert.Equal(labels.Split('|'), layout.Actions.Take(6).Select(a => a.Label));
+        Assert.Equal(WheelActions.All.Select(a => (a.Id, a.Pad, a.MenuMeaning)),
+            layout.Actions.Select(a => (a.Id, a.Pad, a.MenuMeaning)));
+        Assert.Equal(WheelActions.All.Skip(6), layout.Actions.Skip(6));
+        for (var i = 0; i < 6; i++) wheel.SetButton(layout.Actions[i].Id, i.ToString());
+        Assert.Null(wheel.Save());
+        Assert.Contains("RB=0,LB=1,A=2,B=3,X=4,Y=5", Saved(temp));
+    }
+
+    [Fact]
+    public void Wheel_hints_follow_the_selected_save_and_effective_identity()
+    {
+        using var temp = new TempDir();
+        const string imported = "E030000047B76145";
+        var first = new Profile("one", temp.File("one"), "One", "One", null);
+        var second = new Profile("two", temp.File("two"), "Two", "Two", null, Xuid: imported.ToLowerInvariant());
+        Assert.Null(WheelLayout.ForProfile(first).Id);
+        Record(first, ProfileStore.SaveXuid, "4 1 1 0 0");
+        Record(second, imported, "1 0 0 0 0");
+        Record(second, ProfileStore.SaveXuid, "0 0 0 0 0");
+        Assert.Equal(4, WheelLayout.ForProfile(first).Id);
+        Assert.Equal(1, WheelLayout.ForProfile(second).Id);
+        Assert.Equal(4, WheelLayout.ForProfile(first).Id);
+        Assert.Equal(0, WheelLayout.ForProfile(second with { Xuid = null }).Id);
+        Assert.Equal(0, WheelLayout.ForProfile(second, "--user_xuid=0").Id);
+        Assert.Equal(0, WheelLayout.ForProfile(second, "--user_xuid=00C0000000000000").Id);
+        Assert.Equal(1, WheelLayout.ForProfile(second with { Xuid = null }, $"--user_xuid=0x{imported}").Id);
+        Assert.Null(WheelLayout.ForProfile(second, "--user_data_root=another").Id);
+        var switched = WheelLayout.ForProfile(first);
+        Assert.Equal("Clutch", switched.Action("clutch").Label);
+        Assert.Equal("Shift down", switched.Action("handbrake").Label);
+        Assert.Equal("Shift up", switched.Action("rewind").Label);
+        Assert.Equal("Throttle", switched.Action("shift_up").Label);
+    }
+
+    [Theory]
+    [InlineData("--user_xuid B13EBABEBABEBABE", 0)]
+    [InlineData("--user_xuid \"0xE030000047B76145\"", 1)]
+    [InlineData("--user_data_root \"another folder\"", null)]
+    [InlineData("--user_xuid", null)]
+    [InlineData("--user_xuid --other=true", null)]
+    [InlineData("--user_xuid B13EBABEBABEBABE --user_xuid=E030000047B76145", null)]
+    [InlineData("--no-user_xuid", null)]
+    public void Separate_launch_values_select_the_effective_save_or_show_defaults(string options, int? expected)
+    {
+        using var temp = new TempDir();
+        const string imported = "E030000047B76145";
+        var profile = new Profile("one", temp.Path, "One", "One", null, Xuid: imported);
+        Record(profile, imported, "1 0 0 0 0");
+        Record(profile, ProfileStore.SaveXuid, "0 0 0 0 0");
+        Assert.Equal(expected, WheelLayout.ForProfile(profile, options).Id);
+    }
+
+    [Theory]
+    [InlineData("0 0", "Look back", "Rewind", "Change camera")]
+    [InlineData("1 0", "Change camera", "Rewind", "Look back")]
+    [InlineData("0 1", "Look back", "Change camera", "Rewind")]
+    [InlineData("1 1", "Change camera", "Look back", "Rewind")]
+    public void Camera_and_rewind_switches_apply_in_game_order(string flags, string a, string y, string back)
+    {
+        using var temp = new TempDir();
+        var profile = new Profile("one", temp.Path, "One", "One", null);
+        Record(profile, ProfileStore.SaveXuid, $"2 1 1 {flags}");
+        var layout = WheelLayout.ForProfile(profile);
+        Assert.Equal(a, layout.Action("clutch").Label);
+        Assert.Equal(y, layout.Action("look_back").Label);
+        Assert.Equal(back, layout.Action("back").Label);
+        Assert.Equal("Clutch", layout.Action("shift_up").Label);
+        Assert.Equal("Handbrake", layout.Action("shift_down").Label);
+    }
+
+    [Fact]
+    public void Replacing_a_save_with_same_size_and_timestamp_invalidates_its_wheel_hint()
+    {
+        using var temp = new TempDir();
+        var profile = new Profile("one", temp.Path, "One", "One", null);
+        var save = Record(profile, ProfileStore.SaveXuid, "0 0 0 0 0");
+        Assert.Equal(0, WheelLayout.ForProfile(profile).Id);
+        var timestamp = File.GetLastWriteTimeUtc(save);
+        File.WriteAllBytes(save, [3, 2, 1]);
+        File.SetLastWriteTimeUtc(save, timestamp);
+        Assert.Null(WheelLayout.ForProfile(profile).Id);
+        File.Delete(save);
+        Assert.Null(WheelLayout.ForProfile(profile).Id);
+    }
+
+    [Theory]
+    [InlineData("5 0 0 0 0")]
+    [InlineData("-1 0 0 0 0")]
+    [InlineData("0 1 2 0 0")]
+    [InlineData("1")]
+    [InlineData("1 0 0 extra")]
+    public void Invalid_layout_records_use_default_actions(string fields)
+    {
+        using var temp = new TempDir();
+        var profile = new Profile("one", temp.Path, "One", "One", null);
+        Record(profile, ProfileStore.SaveXuid, fields);
+        var layout = WheelLayout.ForProfile(profile);
+        Assert.Null(layout.Id);
+        Assert.Equal(WheelActions.All, layout.Actions);
+    }
+
+    private static string Record(Profile profile, string xuid, string fields)
+    {
+        var folder = Path.Combine(profile.User, xuid, "4D530910", "00000001", "ForzaProfile");
+        Directory.CreateDirectory(folder);
+        var save = Path.Combine(folder, "ForzaProfile");
+        File.WriteAllBytes(save, [1, 2, 3]);
+        var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(save)));
+        Directory.CreateDirectory(Path.Combine(profile.User, "wheel-layout"));
+        File.WriteAllText(Path.Combine(profile.User, "wheel-layout", xuid + ".txt"), $"{fields} {hash}\n");
+        return save;
+    }
 
     [Fact]
     public void Lists_the_actions_of_the_default_wheel_layout()

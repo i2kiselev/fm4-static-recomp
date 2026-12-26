@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using Fm4StaticRecomp.Launcher.Core.Platform;
 using Fm4StaticRecomp.Launcher.Core.Profiles;
+using Fm4StaticRecomp.Launcher.Core.Settings;
 
 namespace Fm4StaticRecomp.Launcher.Core.Updates;
 
@@ -37,7 +38,8 @@ public static class SaveBackup
         foreach (var file in Directory.GetFiles(folder))
             archive.CreateEntryFromFile(file, prefix + Path.GetFileName(file));
         foreach (var directory in Directory.GetDirectories(folder))
-            if (!platform.IsDirectoryLink(directory))
+            if (!(prefix.Length == 0 && Path.GetFileName(directory).Equals(WheelLayout.Folder, StringComparison.OrdinalIgnoreCase))
+                && !platform.IsDirectoryLink(directory))
                 Add(archive, directory, prefix + Path.GetFileName(directory) + "/", platform);
     }
 }

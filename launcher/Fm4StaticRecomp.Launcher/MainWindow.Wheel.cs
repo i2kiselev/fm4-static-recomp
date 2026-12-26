@@ -26,6 +26,7 @@ public partial class MainWindow
     private static readonly WheelAxis[] Pedals = [WheelAxis.Throttle, WheelAxis.Brake, WheelAxis.Clutch, WheelAxis.Handbrake];
 
     private WheelSettings? _wheel;
+    private WheelLayout _wheelLayout = new(null);
     private string? _wheelProblem, _probeEnded, _wheelCaught, _pendingWheelType;
     private WheelTab _wheelTab = WheelTab.Setup;
     private WheelProbe? _probe;
@@ -68,6 +69,15 @@ public partial class MainWindow
         }
         if (_panel != Panel.Wheel) return;
         _wheelGameWasRunning = _host.GameRunning;
+        RefreshWheelProfile();
+    }
+
+    private void RefreshWheelProfile()
+    {
+        if (_panel != Panel.Wheel || _host is null) return;
+        CancelWheelGuide();
+        EndWheelCapture();
+        _wheelLayout = WheelLayout.ForProfile(SelectedProfile, _host.Settings.CommandLineOptions);
         BuildWheelPanel("");
     }
 
@@ -236,6 +246,11 @@ public partial class MainWindow
         WheelBody.Children.Add(new WrapPanel { Children = { save, resetAll } });
         WheelBody.Children.Add(_wheelStatus);
 
+        if (_wheelTab != WheelTab.Ffb)
+            WheelBody.Children.Add(Help(_wheelLayout.Id is { } id
+                ? $"Wheel layout {id + 1} for this save. Button bindings are shared across profiles."
+                : "Showing default wheel actions. Play with a wheel and load this save to confirm its layout. Button bindings are shared across profiles."));
+
         if (_wheelGuide is not null)
         {
             AddWheelGuideView();
@@ -344,7 +359,12 @@ public partial class MainWindow
 
     private Control PedalRow(WheelSettings wheel, WheelAxis axis)
     {
-        var label = axis.ToString();
+        var label = axis switch
+        {
+            WheelAxis.Clutch when _wheelLayout.SwappedPedals => "Clutch (handbrake)",
+            WheelAxis.Handbrake when _wheelLayout.SwappedPedals => "Handbrake (clutch)",
+            _ => axis.ToString(),
+        };
         var name = axis switch { WheelAxis.Throttle => "throttle", WheelAxis.Brake => "brake", WheelAxis.Clutch => "clutch", _ => "handbrake" };
         var right = new List<Control> { SetButton(new WheelTarget(axis, null), label) };
         if (axis is WheelAxis.Clutch or WheelAxis.Handbrake && wheel.Axis(axis) is not null)
@@ -410,9 +430,7 @@ public partial class MainWindow
 
     private void AddWheelButtonRows(WheelSettings wheel, StackPanel rows)
     {
-        rows.Children.Add(Help("The small button names (A, RB, …) are the game's default wheel layout. "
-                               + "If you chose another wheel layout in the game's options, an action may be on a different button."));
-        foreach (var action in WheelActions.All)
+        foreach (var action in _wheelLayout.Actions)
         {
             if (action.Id == "dpad_up")
                 rows.Children.Add(Help("Click SET, then press a direction or button. Check that the binding lights up when you press it."));
@@ -594,7 +612,7 @@ public partial class MainWindow
         if (_wheel is null) return;
         EndWheelCapture();
         _wheelGuideMark = _wheel.Mark();
-        _wheelGuide = new WheelGuide(_wheel);
+        _wheelGuide = new WheelGuide(_wheel, _wheelLayout);
         _wheelCaught = null;
         _wheelTab = WheelTab.Setup;
         NextWheelGuideStep();
@@ -761,15 +779,15 @@ public partial class MainWindow
         return button;
     }
 
-    private static string PromptFor(WheelTarget target) => target.Axis switch
+    private string PromptFor(WheelTarget target) => target.Axis switch
     {
         WheelAxis.Steering => "Turn the wheel all the way to the left. Press CANCEL to stop.",
         WheelAxis.Throttle => "Press the throttle pedal all the way down.",
         WheelAxis.Brake => "Press the brake pedal all the way down.",
-        WheelAxis.Clutch => "Press the clutch pedal all the way down.",
-        WheelAxis.Handbrake => "Pull the handbrake.",
-        null when WheelActions.Of(target.Action!).IsGate => $"Shift into {WheelActions.Of(target.Action!).Label.ToLowerInvariant()}.",
-        _ => $"Press the button you want for {WheelActions.Of(target.Action!).Label.ToLowerInvariant()}.",
+        WheelAxis.Clutch => _wheelLayout.ClutchPrompt,
+        WheelAxis.Handbrake => _wheelLayout.HandbrakePrompt,
+        null when _wheelLayout.Action(target.Action!).IsGate => $"Shift into {_wheelLayout.Action(target.Action!).Label.ToLowerInvariant()}.",
+        _ => $"Press the button you want for {_wheelLayout.Action(target.Action!).Label.ToLowerInvariant()}.",
     };
 
     private Button ClearButton(string name)
@@ -803,7 +821,9 @@ public partial class MainWindow
     private Control AxisView(WheelSettings wheel, WheelAxis axis, CheckBox invert)
     {
         var binding = wheel.Axis(axis);
-        if (binding is null && axis == WheelAxis.Handbrake && wheel.Button("handbrake") is { } button) binding = button;
+        if (binding is null && axis == WheelAxis.Handbrake &&
+            _wheelLayout.Action("handbrake").Label == (_wheelLayout.SwappedPedals ? "Clutch" : "Handbrake"))
+            binding = wheel.Button("handbrake");
         var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Margin = new Thickness(0, 0, 12, 0), CornerRadius = new CornerRadius(0), Foreground = Brush("AccentBrush") };
         var text = BindingText(binding);
         if (binding is not null)

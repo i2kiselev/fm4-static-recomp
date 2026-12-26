@@ -103,7 +103,7 @@ public static class LaunchArguments
 
     // Splits at spaces outside double quotes and drops the quotes, so --opt="C:\a b" is one argument.
     // A backslash is a path separator here, not an escape.
-    private static IReadOnlyList<string> SplitCommandLine(string text)
+    internal static IReadOnlyList<string> SplitCommandLine(string text)
     {
         var args = new List<string>();
         var current = new System.Text.StringBuilder();

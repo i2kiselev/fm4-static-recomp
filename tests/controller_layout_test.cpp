@@ -2,6 +2,12 @@
 // BSD 3-Clause License: see LICENSE in the repository root.
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+
+#include "code_image_check.h"
+#include "config/host_config.h"
 #include "input/controller_layout.h"
 
 using namespace fm4_static_recomp::input;
@@ -48,4 +54,58 @@ TEST_CASE("The layout the game applied is kept for the tabs", "[controller_layou
   CHECK(ControllerLayout() == 5);
   SetControllerLayout(0);
   CHECK(ControllerLayout() == 0);
+}
+
+TEST_CASE("Wheel hints require a loaded first-player save and a confirmed change", "[controller_layout]") {
+  namespace fs = std::filesystem;
+  using namespace fm4_static_recomp;
+  const auto root = fs::temp_directory_path() /
+      ("fm4-wheel-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  REQUIRE(fs::create_directory(root));
+  struct Cleanup {
+    fs::path root;
+    ~Cleanup() { fs::remove_all(root); }
+  } cleanup{root};
+  constexpr uint64_t xuid = 0xE030000047B76145;
+  constexpr auto file = "E030000047B76145:\\ForzaProfile";
+  const auto save = root / "E030000047B76145/4D530910/00000001/ForzaProfile/ForzaProfile";
+  const auto hint = root / "wheel-layout/E030000047B76145.txt";
+  fs::create_directories(save.parent_path());
+  WheelLayoutRecord record;
+  record.Open(file);
+  record.Apply(root, xuid, 0, 1, 0, {});
+  std::ofstream(save) << "original";
+  record.Apply(root, xuid, 0, 1, 0, {});
+  record.Open("B13EBABEBABEBABE:\\ForzaProfile");
+  record.Apply(root, xuid, 0, 1, 0, {});
+  record.Open(file);
+  record.Apply(root, xuid, 1, 1, 3, {});
+  record.Apply(root, xuid, 0, 0, 3, {});
+  record.Apply(root, xuid, 0, 2, 3, {});
+  record.Apply(root, xuid, 0, 1, 5, {});
+  record.Finish();
+  CHECK_FALSE(fs::exists(hint));
+
+  record.Open(file);
+  record.Apply(root, xuid, 0, 1, 2, {false, true, true, false});
+  CHECK(config::ReadFile(hint) == "2 0 1 1 0 " + FileSha256(save) + "\n");
+  record.Open(file);
+  record.Apply(root, xuid, 0, 1, 0, {});
+  record.Finish();
+  CHECK(config::ReadFile(hint) == "2 0 1 1 0 " + FileSha256(save) + "\n");
+
+  std::ofstream(save) << "changed";
+  record.Open(file);
+  record.Apply(root, xuid, 0, 1, 4, {true, false, false, true});
+  record.Apply(root, xuid, 0, 0, 0, {});
+  record.Finish();
+  CHECK(config::ReadFile(hint) == "4 1 0 0 1 " + FileSha256(save) + "\n");
+  record.Open(file);
+  std::ofstream(save) << "autosave";
+  record.Finish();
+  CHECK(config::ReadFile(hint) == "4 1 0 0 1 " + FileSha256(save) + "\n");
+  const auto last = config::ReadFile(hint);
+  std::ofstream(save) << "restored";
+  record.Finish();
+  CHECK(config::ReadFile(hint) == last);
 }

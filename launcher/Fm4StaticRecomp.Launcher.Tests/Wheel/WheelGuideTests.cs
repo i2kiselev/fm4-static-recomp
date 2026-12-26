@@ -30,7 +30,7 @@ public class WheelGuideTests
         Assert.Equal(WheelGuideStep.Clutch, guide.Current);
         Assert.True(guide.CanSkip);
         guide.Skip();
-        Assert.Equal("Pull the handbrake, or press SKIP.", guide.Prompt);
+        Assert.Equal("Pull the handbrake. Or press SKIP.", guide.Prompt);
         guide.Skip();
         foreach (var index in new[] { 13, 12, 37, 0, 1 })
         {
@@ -57,6 +57,54 @@ public class WheelGuideTests
         Assert.Equal("346e:0004|37", settings.Button("start"));
         Assert.Equal("346e:0004|0", settings.Button("clutch"));
         Assert.Equal("346e:0004|1", settings.Button("handbrake"));
+    }
+
+    [Theory]
+    [InlineData(0, "Shift up", "Shift down", "Clutch", "Handbrake")]
+    [InlineData(1, "Look right", "Look left", "Clutch", "Handbrake")]
+    [InlineData(2, "Handbrake", "Clutch", "Look back", "Look right")]
+    [InlineData(3, "Shift up", "Shift down", "Look back", "Look right")]
+    [InlineData(4, "Throttle", "Brake", "Handbrake", "Shift up")]
+    public void Guide_describes_the_same_Xbox_targets_in_each_save(int id, string rb, string lb, string a, string b)
+    {
+        using var temp = new TempDir();
+        var settings = Settings(temp);
+        var guide = new WheelGuide(settings, new WheelLayout(id));
+        guide.Accept(Axis(0));
+        guide.Accept(Axis(1));
+        guide.Accept(Axis(2));
+        guide.Skip();
+        if (b != "Handbrake") Assert.Contains(b, guide.Prompt);
+        guide.Skip();
+        Assert.Contains(rb, guide.Prompt);
+        guide.Accept(Button(13));
+        Assert.Contains(lb, guide.Prompt);
+        guide.Accept(Button(12));
+        guide.Accept(Button(37));
+        Assert.Contains(a, guide.Prompt);
+        guide.Accept(Button(0));
+        Assert.Contains(b, guide.Prompt);
+        guide.Accept(Button(1));
+        Assert.Null(settings.Save());
+        Assert.Contains("RB=346e:0004|13,LB=346e:0004|12,START=346e:0004|37,A=346e:0004|0,B=346e:0004|1",
+            File.ReadAllText(temp.File("wheel.toml")));
+    }
+
+    [Fact]
+    public void Swapped_analog_controls_keep_their_axis_targets()
+    {
+        using var temp = new TempDir();
+        var settings = Settings(temp);
+        var guide = new WheelGuide(settings, new WheelLayout(0, swapClutch: true));
+        guide.Accept(Axis(0));
+        guide.Accept(Axis(1));
+        guide.Accept(Axis(2));
+        Assert.Contains("handbrake", guide.Prompt);
+        guide.Accept(Axis(3));
+        Assert.Contains("clutch", guide.Prompt);
+        guide.Accept(Axis(4));
+        Assert.Equal("346e:0004|axis3", settings.Axis(WheelAxis.Clutch));
+        Assert.Equal("346e:0004|axis4", settings.Axis(WheelAxis.Handbrake));
     }
 
     [Fact]

@@ -16,12 +16,14 @@ public class SaveBackupTests
         temp.File("content/4D530910/00000002/pack/huge.bin", new byte[1000]);
         var profile = new Profile("main", Path.Combine(temp.Path, "profile"), "Main", "Racer", null);
         temp.File("profile/user/B13EBABEBABEBABE/4D530910/00000001/ForzaProfile/ForzaProfile", [7]);
+        temp.File("profile/user/wheel-layout/B13EBABEBABEBABE.txt", [8]);
         Platforms.Current.CreateDirectoryLink(Path.Combine(profile.User, ProfileStore.ContentFolderName),
             Path.Combine(temp.Path, "content"));
         var zip = SaveBackup.Create(profile, Path.Combine(temp.Path, "backups"), "0.2.0", Platforms.Current);
         using var archive = ZipFile.OpenRead(zip);
         Assert.Contains(archive.Entries, e => e.FullName == "B13EBABEBABEBABE/4D530910/00000001/ForzaProfile/ForzaProfile");
         Assert.DoesNotContain(archive.Entries, e => e.FullName.Contains("huge.bin"));
+        Assert.DoesNotContain(archive.Entries, e => e.FullName.StartsWith("wheel-layout/"));
     }
 
     [Fact]

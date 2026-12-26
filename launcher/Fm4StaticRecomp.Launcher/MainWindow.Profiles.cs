@@ -25,6 +25,7 @@ public partial class MainWindow
         var active = profiles.FirstOrDefault(p => p.Id == host.Settings.ActiveProfile) ?? profiles.FirstOrDefault();
         ProfileCombo.SelectedIndex = active is null ? -1 : profiles.ToList().IndexOf(active);
         _loadingProfiles = false;
+        RefreshWheelProfile();
         // A saves folder on a drive that is not connected, or renamed in Explorer, lists no profiles.
         if (host.SavesFolderMissing) StatusText.Text = SavesFolderMissingText(host);
         if (active is not null && host.Settings.ActiveProfile != active.Id) SaveActiveProfile(active);
@@ -41,6 +42,7 @@ public partial class MainWindow
     {
         if (_loadingProfiles || _host is null || SelectedProfile is not { } profile || _host.GameRunning) return;
         if (_host.Settings.ActiveProfile != profile.Id) SaveActiveProfile(profile);
+        RefreshWheelProfile();
         UpdateActions();
     }
 

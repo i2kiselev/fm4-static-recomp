@@ -7,27 +7,21 @@ namespace Fm4StaticRecomp.Launcher.Core.Wheel;
 public enum WheelGuideStep { TurnLeft, Throttle, Brake, Clutch, Handbrake, ShiftUp, ShiftDown, Pause, MenuSelect, MenuBack, DpadUp, DpadDown, DpadLeft, DpadRight }
 
 // The first-time set-up: one input per step, written into the settings as it is accepted.
-public sealed class WheelGuide(WheelSettings settings)
+public sealed class WheelGuide(WheelSettings settings, WheelLayout? layout = null)
 {
     private static readonly Dictionary<WheelGuideStep, string> Prompts = new()
     {
         [WheelGuideStep.TurnLeft] = "Turn the wheel all the way to the left.",
         [WheelGuideStep.Throttle] = "Press the throttle pedal all the way down.",
         [WheelGuideStep.Brake] = "Press the brake pedal all the way down.",
-        [WheelGuideStep.Clutch] = "Press the clutch pedal all the way down, or press SKIP.",
-        [WheelGuideStep.Handbrake] = "Pull the handbrake, or press SKIP.",
-        [WheelGuideStep.ShiftUp] = "Pull the paddle or press the button you want for shifting up.",
-        [WheelGuideStep.ShiftDown] = "Pull the paddle or press the button you want for shifting down.",
         [WheelGuideStep.Pause] = "Press the button you want for pausing the game.",
-        [WheelGuideStep.MenuSelect] = "Press the button you want for selecting in menus.",
-        [WheelGuideStep.MenuBack] = "Press the button you want for going back in menus.",
         [WheelGuideStep.DpadUp] = "Press D-pad up, or press SKIP to leave it unbound.",
         [WheelGuideStep.DpadDown] = "Press D-pad down, or press SKIP to leave it unbound.",
         [WheelGuideStep.DpadLeft] = "Press D-pad left, or press SKIP to leave it unbound.",
         [WheelGuideStep.DpadRight] = "Press D-pad right, or press SKIP to leave it unbound.",
     };
 
-    // Pad A selects in menus and is the clutch action's button; pad B goes back and is the handbrake's.
+    // The setup steps keep their Xbox targets even when another layout changes their driving actions.
     private static readonly Dictionary<WheelGuideStep, string> ButtonActions = new()
     {
         [WheelGuideStep.ShiftUp] = "shift_up",
@@ -46,7 +40,26 @@ public sealed class WheelGuide(WheelSettings settings)
 
     public WheelGuideStep? Current { get; private set; } = WheelGuideStep.TurnLeft;
     public bool Done => Current is null;
-    public string? Prompt => Current is { } step ? Prompts[step] : null;
+    private readonly WheelLayout _layout = layout ?? new(null);
+
+    public string? Prompt => Current switch
+    {
+        null => null,
+        WheelGuideStep.Clutch => _layout.ClutchPrompt + " Or press SKIP.",
+        WheelGuideStep.Handbrake => _layout.HandbrakePrompt + " Or press SKIP.",
+        WheelGuideStep.ShiftUp or WheelGuideStep.ShiftDown =>
+            $"Pull the paddle or press the button for {Target(Current.Value)}.",
+        WheelGuideStep.MenuSelect => $"Press the button for selecting in menus. While driving it sends {Target(Current.Value)}.",
+        WheelGuideStep.MenuBack => $"Press the button for going back in menus. While driving it sends {Target(Current.Value)}.",
+        _ => Prompts[Current.Value],
+    };
+
+    private string Target(WheelGuideStep step)
+    {
+        var action = _layout.Action(ButtonActions[step]);
+        return $"{action.Label} ({action.Pad})";
+    }
+
     public bool CanSkip => Current is WheelGuideStep.Clutch or WheelGuideStep.Handbrake or >= WheelGuideStep.DpadUp;
 
     public WheelCapture NewCapture() => Current switch

@@ -21,7 +21,8 @@ On Linux, force feedback depends on the wheel's driver. See the
    - press the throttle all the way down, then the brake;
    - press the clutch, or click **SKIP** if you have none;
    - pull the handbrake, or click **SKIP** if you have none;
-   - press the paddle or button you want for shifting up, then for shifting down;
+   - choose the paddles or buttons for **RB** and **LB**. On the default layout these
+     shift up and down. Follow the actions shown for your save.
    - press the button you want for pausing, then for selecting in menus, then for going back;
    - press up, down, left and right on the D-pad as prompted. You can use separate buttons
      instead. **SKIP** leaves that direction unbound.
@@ -45,17 +46,21 @@ launcher.
 
 ## Buttons and different saves
 
-Each save can use a different wheel layout in the game's options. The launcher always
-shows the driving actions for the **default** layout on **WHEEL → BUTTONS**. To match
-another layout, use the small Xbox button names (**A**, **RB** and so on) under the actions.
+Open **WHEEL → BUTTONS** to see the driving actions for the selected save. The small
+Xbox names under the actions show what each button sends. **A** still selects in menus
+and **B** still goes back.
 
-For example, the **Shift up** row says **RB** underneath. A paddle bound there sends **RB**
-in every save. If your layout uses another button to shift up, find that button's name in
-**BUTTONS**, click **SET**, pull the paddle and click **SAVE**.
+**All profiles in the same install share the physical bindings.** A paddle bound to **RB**
+sends **RB** in every save. On Wheel Layout 1 it shifts up. On Wheel Layout 5 it accelerates.
+To keep the same actions across saves, choose the same layout and switches in each save
+under **My Profile → Options → Controller**. The launcher follows the gear, handbrake
+and clutch, camera and rewind switches there. If you swap the clutch and handbrake,
+**SETUP** shows each control’s driving action in parentheses.
 
-**All profiles in the same install share the physical bindings.** Changing a binding in the
-launcher affects your other saves too. If you want the same paddle to shift up in every
-save, choose the same wheel layout in each one.
+For a new, imported or restored save, the launcher may say **Showing default wheel actions**.
+Play with your wheel connected, load that save and close the game. Open **WHEEL** again
+to see the confirmed layout. Changing profiles updates the labels and cancels any setup
+still in progress.
 
 ### D-pad and H-shifter
 

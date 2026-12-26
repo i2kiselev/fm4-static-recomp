@@ -187,7 +187,8 @@ public sealed class ProfileStore(InstallLayout layout, IPlatform platform, strin
             foreach (var directory in single ? [user] : Directory.GetDirectories(user))
             {
                 var folderName = Path.GetFileName(directory);
-                if (folderName.Equals(ContentFolderName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (folderName.Equals(ContentFolderName, StringComparison.OrdinalIgnoreCase) ||
+                    folderName.Equals(WheelLayout.Folder, StringComparison.OrdinalIgnoreCase)) continue;
                 // Xenia's other profiles (other games' saves, their accounts) stay behind.
                 if (stamp is null && IsXuid(folderName) && !folderName.Equals(xuid, StringComparison.OrdinalIgnoreCase)) continue;
                 CopyDirectory(directory, Path.Combine(profile.User, folderName));

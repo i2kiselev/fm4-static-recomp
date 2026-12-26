@@ -2,12 +2,33 @@
 // BSD 3-Clause License: see LICENSE in the repository root.
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <filesystem>
+#include <mutex>
+#include <string>
 #include <string_view>
 
 #include "input/controls.h"
 
 namespace fm4_static_recomp::input {
+
+class WheelLayoutRecord {
+ public:
+  void Open(std::string_view guest_path);
+  void Apply(const std::filesystem::path& user, uint64_t xuid, uint32_t player, uint32_t device,
+             uint32_t layout, std::array<bool, 4> switches);
+  void Finish();
+
+ private:
+  std::mutex mutex_;
+  uint64_t opened_ = 0;
+  uint64_t owner_ = 0;
+  std::filesystem::path save_, hint_;
+  std::string actions_, hash_;
+};
+
+extern WheelLayoutRecord wheel_layout;
 
 // FM4's controller layouts (gamedb.slt, ControllerLayouts, LayoutId 0 to 12), chosen per
 // profile in the game's controller options: which pad button does what while driving.

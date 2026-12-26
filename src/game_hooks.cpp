@@ -39,6 +39,7 @@
 #include <rex/runtime.h>
 #include <rex/system/interfaces/graphics.h>
 #include <rex/system/kernel_state.h>
+#include <rex/system/xam/user_profile.h>
 #include <rex/system/xmemory.h>
 #include <rex/thread.h>
 #include <rex/ui/upscaler.h>
@@ -1796,6 +1797,14 @@ void Fm4ControllerLayoutApplied(PPCRegister& r4, PPCRegister& r5, PPCRegister& r
       rex::system::kernel_state()->memory()->virtual_membase() + r31.u32;
   const uint32_t index = LoadGuestWord(player + 0x1C);
   REXLOG_INFO("Controller layout: player {} device {} layout {}", index, r5.u32, r4.u32);
+  if (index == 0 && r5.u32 == 1) {
+    auto* const kernel = rex::system::kernel_state();
+    // After D-pad steering, r6 holds the gear, handbrake/clutch, camera and rewind switches.
+    const auto* flags = kernel->memory()->virtual_membase() + rex::runtime::current_ppc_context()->r6.u32;
+    fm4_static_recomp::input::wheel_layout.Apply(
+        kernel->emulator()->user_data_root(), kernel->user_profile()->xuid(), index, r5.u32, r4.u32,
+        {flags[1] != 0, flags[2] != 0, flags[3] != 0, flags[4] != 0});
+  }
   const bool first_player = index == 0 && r5.u32 == 0;
   g_first_player_layout_build.store(first_player, std::memory_order_relaxed);
   if (first_player) {
@@ -2685,6 +2694,7 @@ bool SetQuickStartSequence(bool on) {
 }
 
 void NoteGuestFileOpen(std::string_view guest_path) {
+  input::wheel_layout.Open(guest_path);
   constexpr std::string_view kThumbnailFile = "\\thumbnails\\thumbnail_";
   // The garage opens saved thumbnails to show them too.
   if (g_thumbnail_render.load(std::memory_order_relaxed) ||
