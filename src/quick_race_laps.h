@@ -15,10 +15,13 @@ int QuickRaceLapsSetting();
 inline constexpr int kQuickRaceGridDefault = 12;
 inline constexpr int kQuickRaceGridMax = 16;
 inline constexpr int kQuickRaceGridRandom = -1;
+inline constexpr int kQuickRaceGridReverse = -2;
 
 int QuickRaceGridSizeSetting();
 int QuickRaceGridPositionSetting();
+// Returns a one-based place, 0 to keep the game order, or kQuickRaceGridReverse for the whole field.
 int QuickRaceGridPosition(int setting, int cars, uint32_t mode, uint8_t order);
+void SortQuickRaceGridByPi(uint8_t* grid, int cars);
 int QuickRaceOpponents(int opponents, uint32_t mode, bool drag, int grid_size);
 
 // The lap count race setup takes for a track whose database count is `track_laps`, in game

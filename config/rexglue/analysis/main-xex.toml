@@ -817,12 +817,12 @@ name = "Fm4AngleSpringCut"
 registers = ["r31"]
 jump_address_on_true = 0x822BC348
 
-# The final field has been sorted. r27 is the number of AI cars to leave ahead of the player.
+# r31 holds the sorted field of r29 records. r27 is the number of AI cars to leave ahead of the player.
 [[midasm_hook]]
 address = 0x8248CE70
 name = "Fm4QuickRaceGridPosition"
 context = true
-registers = ["r3", "r24", "r27", "r29"]
+registers = ["r3", "r24", "r27", "r29", "r31"]
 
 # Override the AI request before the game applies its car limit and creates entrants.
 [[midasm_hook]]

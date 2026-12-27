@@ -3,7 +3,10 @@
 #include "quick_race_laps.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <charconv>
+#include <cstring>
 #include <random>
 #include <string_view>
 
@@ -26,8 +29,8 @@ REXCVAR_DEFINE_INT32(fm4_quick_race_grid_size, 0, "Forza Motorsport 4",
 
 REXCVAR_DEFINE_INT32(fm4_quick_race_grid_position, 0, "Forza Motorsport 4",
                      "Quick Race starting place, 1 to 16. 0 keeps the original order, "
-                     "-1 draws a random place on every start and restart")
-    .range(fm4_static_recomp::kQuickRaceGridRandom, fm4_static_recomp::kQuickRaceGridMax)
+                     "-1 draws a random place on every start and restart, -2 puts lowest PI first")
+    .range(fm4_static_recomp::kQuickRaceGridReverse, fm4_static_recomp::kQuickRaceGridMax)
     .validator([](std::string_view value) {
       int position;
       const auto end = value.data() + value.size();
@@ -58,6 +61,21 @@ int QuickRaceGridPosition(int setting, int cars, uint32_t mode, uint8_t order) {
     return std::uniform_int_distribution<int>(1, cars)(random);
   }
   return std::min(setting, cars);
+}
+
+void SortQuickRaceGridByPi(uint8_t* grid, int cars) {
+  // The guest comparator reads its direction from shared race settings. Sort only the
+  // temporary records, keeping the game's order for equal performance indices.
+  struct Entry {
+    uint32_t car, pi, setup;
+  };
+  static_assert(sizeof(Entry) == 12);
+  std::array<Entry, kQuickRaceGridMax> entries;
+  std::memcpy(entries.data(), grid, cars * sizeof(Entry));
+  std::stable_sort(entries.begin(), entries.begin() + cars, [](const Entry& a, const Entry& b) {
+    return std::bit_cast<float>(std::byteswap(a.pi)) < std::bit_cast<float>(std::byteswap(b.pi));
+  });
+  std::memcpy(grid, entries.data(), cars * sizeof(Entry));
 }
 
 int QuickRaceLapsSetting() { return REXCVAR_GET(fm4_quick_race_laps); }

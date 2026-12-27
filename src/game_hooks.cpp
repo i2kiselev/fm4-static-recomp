@@ -2427,7 +2427,7 @@ void Fm4QuickRaceSetupGrid(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
 // The game's sort runs once per start, including restarts. After sorting the final field
 // it inserts the player after r27 opponents, then assigns all the cars their grid slots.
 void Fm4QuickRaceGridPosition(PPCContext&, uint8_t* base, PPCRegister& r3, PPCRegister& r24,
-                              PPCRegister& r27, PPCRegister& r29) {
+                              PPCRegister& r27, PPCRegister& r29, PPCRegister& r31) {
   FM4_HOOK_CENSUS();
   const int setting = fm4_static_recomp::QuickRaceGridPositionSetting();
   if (!setting || r27.s32 != -1) return;
@@ -2438,7 +2438,11 @@ void Fm4QuickRaceGridPosition(PPCContext&, uint8_t* base, PPCRegister& r3, PPCRe
   if (opponents != fm4_static_recomp::kQuickRaceGridDefault - 1) return;
   const int place = fm4_static_recomp::QuickRaceGridPosition(
       setting, int(r29.u32), LoadGuestWord(base, frontend + 0x10), base[r24.u32 + 0x21D]);
-  if (place) {
+  if (place == fm4_static_recomp::kQuickRaceGridReverse) {
+    if (base[r24.u32 + 0x21F] || (base[r24.u32 + 0x204] > 1 && base[r24.u32 + 0x220])) return;
+    fm4_static_recomp::SortQuickRaceGridByPi(base + r31.u32, int(r29.u32));
+    REXLOG_INFO("Quick Race grid: lowest PI first for {} cars", r29.u32);
+  } else if (place) {
     REXLOG_INFO("Quick Race position: {} of {}", place, r29.u32);
     r27.u64 = uint32_t(place - 1);
   }

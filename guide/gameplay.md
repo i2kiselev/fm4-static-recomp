@@ -113,13 +113,18 @@ and **RACE RESULTS**.
 2. On **TRACK SELECT**, press **Back** on the controller, press **Tab** on the keyboard
    or click **RACE SETTINGS**.
 3. Choose your **GRID SIZE** first. Move down to **GRID POSITION** and use left and
-   right to choose **DEFAULT**, **RANDOM** or a starting place from **1** to the size
-   of the grid. The original grid has 12 cars.
+   right to choose **DEFAULT**, **REVERSE**, **RANDOM** or a starting place from **1**
+   to the size of the grid. The original grid has 12 cars.
 4. Press **A** or **Enter** to save. Press **B** or **Esc** to cancel.
 
-**DEFAULT** lets the game decide the order. **RANDOM** draws a place each time you
-start or restart the race, including with **QUICK RESTART**. You can draw the same
-place twice. A numbered place stays the same when you restart.
+**DEFAULT** lets the game decide the order. **REVERSE** puts the cars with the
+lowest Performance Index (PI) first on every start and restart. This applies to
+everyone, including you. The game uses a more precise value than the PI shown
+on the grid, so cars with matching numbers can still change places.
+
+**RANDOM** draws a place each time you start or restart the race, including with
+**QUICK RESTART**. You can draw the same place twice. A numbered place stays the
+same when you restart.
 
 If you shrink the grid, you keep your place if it still fits. Otherwise you move to
 the new last place. For example, 16th becomes 12th on a 12-car grid. Drag races,

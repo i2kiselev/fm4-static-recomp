@@ -96,7 +96,7 @@ image = "rev1"
 # kIsDragTrack: identical function
 0x82483A40 = { at = 0x824870D8, fingerprint = "2786556494feeec0" }
 # hook Fm4QuickRaceGridPosition: changed function, aligned
-0x8248CE70 = { at = 0x824905A8, fingerprint = "ca7b00d6506ab38d", changed = "reviewed: car offsets shift by 0x10, same r3 settings, r24 setup, r27 player slot and r29 field size before insertion" }
+0x8248CE70 = { at = 0x824905A8, fingerprint = "ca7b00d6506ab38d", changed = "reviewed: car offsets shift by 0x10, same r3 settings, r24 setup, r27 player slot, r29 field size and r31 sorted records before insertion" }
 # hook Fm4RaceSubmenuSceneCreated: identical function
 0x824AFCA0 = { at = 0x824B38E0, fingerprint = "6b4589107dcc75a4" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables

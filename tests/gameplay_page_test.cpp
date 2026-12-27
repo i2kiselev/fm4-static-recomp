@@ -2,6 +2,8 @@
 // BSD 3-Clause License: see LICENSE in the repository root.
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <bit>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -306,6 +308,7 @@ TEST_CASE("Quick Race starting places use the final field", "[grid_position]") {
   using fm4_static_recomp::QuickRaceGridPosition;
   for (int cars = 2; cars <= 16; ++cars) {
     CHECK(QuickRaceGridPosition(0, cars, 5, 1) == 0);
+    CHECK(QuickRaceGridPosition(-2, cars, 5, 1) == -2);
     for (int position = 1; position <= 16; ++position) {
       CHECK(QuickRaceGridPosition(position, cars, 5, 1) == (position > cars ? cars : position));
     }
@@ -316,13 +319,59 @@ TEST_CASE("Quick Race starting places use the final field", "[grid_position]") {
     }
   }
   CHECK(QuickRaceGridPosition(1, 12, 5, 5) == 0);
+  CHECK(QuickRaceGridPosition(-2, 12, 5, 5) == 0);
   for (unsigned mode = 0; mode <= 0x23; ++mode) {
-    if (mode != 5) CHECK(QuickRaceGridPosition(-1, 12, mode, 1) == 0);
+    if (mode != 5) {
+      CHECK(QuickRaceGridPosition(-1, 12, mode, 1) == 0);
+      CHECK(QuickRaceGridPosition(-2, 12, mode, 1) == 0);
+    }
   }
   for (int cars : {0, 1, 17}) {
+    CHECK(QuickRaceGridPosition(-2, cars, 5, 1) == 0);
     CHECK(QuickRaceGridPosition(-1, cars, 5, 1) == 0);
     CHECK(QuickRaceGridPosition(1, cars, 5, 1) == 0);
   }
+}
+
+TEST_CASE("REVERSE keeps the whole grid in ascending PI order across restarts", "[grid_position]") {
+  using Entry = std::array<uint32_t, 3>;
+  auto pi = [](float value) { return std::byteswap(std::bit_cast<uint32_t>(value)); };
+  const Entry fast{1, pi(355), 11};
+  const Entry tied{2, pi(355), 12};
+  const Entry middle{3, pi(320.5f), 13};
+  const Entry slow{4, pi(320), 14};
+  std::array grid{fast, tied, middle, slow};
+  const std::array expected{slow, middle, fast, tied};
+  for (int start = 0; start < 2; ++start) {
+    fm4_static_recomp::SortQuickRaceGridByPi(reinterpret_cast<uint8_t*>(grid.data()), grid.size());
+    CHECK(grid == expected);
+  }
+}
+
+TEST_CASE("REVERSE respects command line and cancellation",
+          "[gameplay_page][grid_position]") {
+  Page page("fm4_quick_race_grid_position = 3\n");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_quick_race_grid_position", "-2"));
+  ui::ApplySavedGameplaySettings(page.config);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.Value(2) == "REVERSE");
+  CHECK_FALSE(page.screen->rows()[2].badge().empty());
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "DEFAULT");
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_grid_position = 3\n");
+  CHECK(fm4_static_recomp::QuickRaceGridPositionSetting() == -2);
+}
+
+TEST_CASE("REVERSE saves and follows grid changes", "[gameplay_page][grid_position]") {
+  Page page("");
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  page.Step(2, NavCommand::kRight);
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(2) == "REVERSE");
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.config.Get("fm4_quick_race_grid_position") == "-2");
+  CHECK(fm4_static_recomp::QuickRaceGridPositionSetting() == -2);
 }
 
 TEST_CASE("Grid position follows the drafted size and saves the last available place",
@@ -334,6 +383,8 @@ TEST_CASE("Grid position follows the drafted size and saves the last available p
   CHECK(page.screen->rows()[2].label == "GRID POSITION");
   page.Step(2, NavCommand::kLeft);
   CHECK(page.Value(2) == "DEFAULT");
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "REVERSE");
   page.Step(2, NavCommand::kRight);
   CHECK(page.Value(2) == "RANDOM");
   for (int position = 1; position <= 12; ++position) {
@@ -372,6 +423,8 @@ TEST_CASE("Random starts survive size changes and DEFAULT removes only grid posi
   page.Step(2, NavCommand::kLeft);
   CHECK(page.Value(2) == "RANDOM");
   page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "REVERSE");
+  page.Step(2, NavCommand::kLeft);
   CHECK(page.Value(2) == "DEFAULT");
   CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
   CHECK_FALSE(page.config.Get("fm4_quick_race_grid_position"));
@@ -399,7 +452,7 @@ TEST_CASE("Grid position honours launch overrides and cancels without changing t
 }
 
 TEST_CASE("Invalid grid positions leave Race Settings at DEFAULT", "[gameplay_page][grid_position]") {
-  for (const std::string value : {"-2", "17", "5x"}) {
+  for (const std::string value : {"-3", "17", "5x"}) {
     Page page("fm4_quick_race_grid_position = " + value + "\n");
     ui::ApplySavedGameplaySettings(page.config);
     page.screen = ui::CreateRaceSettingsPage(page.config);

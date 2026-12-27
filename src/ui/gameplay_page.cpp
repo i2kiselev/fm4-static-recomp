@@ -439,7 +439,7 @@ std::unique_ptr<MenuScreen> CreateRaceSettingsPage(config::HostConfig& config) {
   MenuRow position;
   position.label = "GRID POSITION";
   position.description =
-      "Choose your starting place. RANDOM draws a new place on every start and restart. "
+      "REVERSE puts the lowest PI cars first. RANDOM draws your place on each start and restart. "
       "DEFAULT keeps the original order. Drag races keep their own rules.";
   position.spinner_position = [draft] {
     const int place = draft->GridPosition();
@@ -447,15 +447,17 @@ std::unique_ptr<MenuScreen> CreateRaceSettingsPage(config::HostConfig& config) {
   };
   position.value = [draft] {
     const int place = draft->GridPosition();
+    if (place == kQuickRaceGridReverse) return std::string("REVERSE");
     if (place == kQuickRaceGridRandom) return std::string("RANDOM");
     return place ? std::to_string(place) : std::string("DEFAULT");
   };
   position.adjust = [draft](int direction) {
     const int place = draft->GridPosition();
-    // The spinner visits DEFAULT (0), RANDOM (-1), then the numbered places.
-    const int index = place > 0 ? place + 1 : -place;
-    const int next = std::clamp(index + std::clamp(direction, -1, 1), 0, draft->GridSize() + 1);
-    if (next != index) draft->Change(kGridPosition, std::to_string(next > 1 ? next - 1 : -next));
+    // Keep saved values independent of the spinner order.
+    constexpr int choices[] = {0, kQuickRaceGridReverse, kQuickRaceGridRandom};
+    const int index = place > 0 ? place + 2 : int(std::find(choices, choices + 3, place) - choices);
+    const int next = std::clamp(index + std::clamp(direction, -1, 1), 0, draft->GridSize() + 2);
+    if (next != index) draft->Change(kGridPosition, std::to_string(next < 3 ? choices[next] : next - 2));
   };
   position.badge = [] { return LaunchOptionBadge(kGridPosition); };
   position.unapplied = [draft] { return draft->pending.contains(kGridPosition); };
