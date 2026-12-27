@@ -246,6 +246,53 @@ TEST_CASE("Save warnings use PC wording in each disc language", "[string_tables]
   CHECK(languages == fm4_static_recomp::GameLanguages().size());
 }
 
+TEST_CASE("Hard World Tour points to the localized Event List only for the stock calendar message",
+          "[string_tables]") {
+  using fm4_static_recomp::kNoWorldTourEventsKey;
+  using fm4_static_recomp::RewriteHardWorldTourMessage;
+  std::u16string custom = u"Custom calendar message";
+  CHECK_FALSE(RewriteHardWorldTourMessage(custom));
+  CHECK(custom == u"Custom calendar message");
+
+  const auto archives = StringTableArchives();
+  if (archives.empty()) {
+    SKIP("Media/StringTables not found under " << TestGameRoot().string());
+  }
+  size_t languages = 0;
+  for (const auto& path : archives) {
+    const auto language = path.stem().string();
+    if (language == "DEV" || language == "LOC") continue;
+    INFO(language);
+    const auto archive = UiArchive::Open(path);
+    REQUIRE(archive);
+    const auto menu = archive->Read("mainmenu.str");
+    REQUIRE(menu);
+    const auto labels = ParseStringTable(*menu);
+    REQUIRE(labels);
+    const auto& event_list = labels->at(0x049E).text;
+    REQUIRE_FALSE(event_list.empty());
+    for (const char* member : {"calendar.str", "data_car.str", "livery_decals.str"}) {
+      INFO(member);
+      const auto data = archive->Read(member);
+      REQUIRE(data);
+      const auto table = ParseStringTable(*data);
+      REQUIRE(table);
+      const auto& entry = table->at(kNoWorldTourEventsKey);
+      auto text = entry.text;
+      if (entry.name == "IDS_No_Legal_Cars") {
+        REQUIRE(RewriteHardWorldTourMessage(text));
+        CHECK(text.find(event_list) != text.npos);
+        CHECK_FALSE(RewriteHardWorldTourMessage(text));
+        ++languages;
+      } else {
+        CHECK_FALSE(RewriteHardWorldTourMessage(text));
+        CHECK(text == entry.text);
+      }
+    }
+  }
+  CHECK(languages == fm4_static_recomp::GameLanguages().size());
+}
+
 TEST_CASE("Credit purchases keep the price and omit token offers in each disc language", "[string_tables]") {
   using fm4_static_recomp::IsCarTokenKey;
   using fm4_static_recomp::RemoveCarTokenOffer;

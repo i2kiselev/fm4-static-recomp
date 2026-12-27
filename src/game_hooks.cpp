@@ -49,6 +49,7 @@
 #include "audio_gain.h"
 #include "custom_music.h"
 #include "car_dirt.h"
+#include "code_image_check.h"
 #include "fence_wait.h"
 #include "game_hooks.h"
 #include "game_language.h"
@@ -2785,7 +2786,21 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
   }
   const bool save_warning = fm4_static_recomp::IsSaveWarningKey(key);
   const bool credits_only = fm4_static_recomp::IsCarTokenKey(key) && REXCVAR_GET(fm4_hide_online_items);
-  if (!source && !log && !save_warning && !credits_only) {
+  bool hard_world_tour = false;
+  if (key == fm4_static_recomp::kNoWorldTourEventsKey) {
+    // The launcher replaces the database between runs. Both Hard variants in
+    // config/pfp4-1.3.json use the same event levels, regardless of the save's origin.
+    static const bool hard = [] {
+      const auto path = rex::system::kernel_state()->emulator()->game_data_root() / "Media/db/gamedb.slt";
+      std::error_code ec;
+      if (std::filesystem::file_size(path, ec) != 6780928) return false;
+      const auto hash = fm4_static_recomp::FileSha256(path);
+      return hash == "02B3CFAD354FAF9D624181724581FD1BE1720099132DCA7790AFF2326D42D508" ||
+             hash == "2FFA07CE6181B19D55AAA1D557055FC3A17190140AF4E15C69867CF9DAB36E67";
+    }();
+    hard_world_tour = hard;
+  }
+  if (!source && !log && !save_warning && !credits_only && !hard_world_tour) {
     return false;
   }
   nested = true;
@@ -2796,7 +2811,8 @@ bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
     return true;
   }
   std::u16string found = ReadGuestText(base, original);
-  if ((save_warning && fm4_static_recomp::RewriteSaveWarning(found)) ||
+  if ((hard_world_tour && fm4_static_recomp::RewriteHardWorldTourMessage(found)) ||
+      (save_warning && fm4_static_recomp::RewriteSaveWarning(found)) ||
       (credits_only && fm4_static_recomp::RemoveCarTokenOffer(key, found))) {
     const std::lock_guard lock(g_prompt_text_mutex);
     uint32_t& address = g_prompt_texts[found];

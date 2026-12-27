@@ -54,7 +54,7 @@ place of Disc 2's 2.8 GB, and its career modes kept for later changes (0.25 GB).
 | Mode | What it is |
 |---|---|
 | **Normal** | The mod's default: new starter cars, every event open from the start, endurance World Tour, stronger AI. |
-| **Hard** | Normal, but you start in F class and unlock a class every 8 levels; longer races, half the earnings. |
+| **Hard** | Start in F class and unlock events by driver level. Races are longer and earnings are halved. |
 | **Sandbox** | Every car and upgrade costs 1 credit. |
 | **Vanilla** | The original career with the mod's cars and physics. |
 
@@ -62,6 +62,25 @@ place of Disc 2's 2.8 GB, and its career modes kept for later changes (0.25 GB).
 
 SETTINGS → PROJECT FORZA PLUS 4 changes both later, from files setup kept (no zip needed).
 Garages survive a change; a career started in another mode loads with a warning, once.
+
+### “No legal cars” in World Tour on Hard
+
+World Tour can reach a class before your driver level unlocks it. Even if you own a car in
+that class, buying another one won’t unlock the event.
+
+1. Go back to **PLAY CAREER → GO RACE → EVENT LIST**.
+2. Choose an unlocked event your car can enter. Finish races to earn driver XP.
+3. Try **WORLD TOUR** again each time you unlock a class. You still need a car that meets
+   the event’s requirements.
+
+A stop can be several classes ahead. For example, if the first event you can enter is
+B class, unlocking C at level 24 won’t be enough. B events open at level 32.
+
+| Class | F | E | D | C | B | A | S | R3 | R2 | R1 | U |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Driver level | Start | 8 | 16 | 24 | 32 | 40 | 48 | 56 | 64 | 72 | 84 |
+
+The same levels apply with **Harder AI**.
 
 ## Frame rate and the AI
 

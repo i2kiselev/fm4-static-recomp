@@ -6,6 +6,7 @@
 #include <cctype>
 
 #include <rex/cvar.h>
+#include <rex/hash.h>
 #include <rex/logging.h>
 
 REXCVAR_DEFINE_STRING(fm4_language, "", "Forza Motorsport 4",
@@ -110,6 +111,70 @@ bool RemoveCarTokenOffer(uint16_t key, std::u16string& text) {
   for (const auto offer : offers) {
     if (const auto at = text.find(offer); at != text.npos) {
       text.erase(at, offer.size());
+      return true;
+    }
+  }
+  return false;
+}
+
+bool RewriteHardWorldTourMessage(std::u16string& text) {
+  // The key also names a car and a decal. Match only the original Calendar.str text
+  // (XXH3 of its UTF-16 code units) so custom translations also stay intact.
+  static constexpr struct {
+    uint64_t original;
+    std::u16string_view replacement;
+  } messages[] = {
+      {0xD13C00A8D1FF4D76ULL,
+       u"Hard mode unlocks events by driver level. Race in EVENT LIST to level up, then try "
+       u"World Tour again. You may also need a different car."},
+      {0xB32F680550052B01ULL,
+       u"No modo difícil, o nível do piloto libera eventos. Suba de nível na LISTA DE "
+       u"EVENTOS e tente a Turnê Mundial de novo. Talvez precise de outro carro."},
+      {0xC8FE55ECBE619A86ULL,
+       u"困難模式會依車手等級解鎖賽事。請先在「賽事清單」中參賽提升等級，再試一次世界巡迴賽。您可能也需要換車。"},
+      {0x4B9E2FB97DD860E4ULL,
+       u"V těžkém režimu se závody odemykají podle úrovně jezdce. Vyberte SEZNAM ZÁVODŮ, "
+       u"zvyšte svou úroveň a zkuste World Tour znovu. Možná budete potřebovat jiný vůz."},
+      {0x6AB3866838E587D3ULL,
+       u"Im schweren Modus schaltet die Fahrerstufe Rennen frei. Steigen Sie unter "
+       u"VERANSTALTUNGEN auf und versuchen Sie die Welttournee erneut. Eventuell brauchen "
+       u"Sie ein anderes Auto."},
+      {0x30794ABBE5960639ULL,
+       u"En el modo difícil, el nivel de piloto desbloquea eventos. Sube de nivel en LISTA "
+       u"DE EVENTOS y vuelve al Circuito mundial. Puede que necesites otro coche."},
+      {0xC7EA8CCCF6A9E91DULL,
+       u"En mode difficile, les épreuves se débloquent selon le niveau du pilote. "
+       u"Progressez dans LISTE ÉPREUVES puis réessayez le World Tour. Il vous faudra "
+       u"peut-être une autre voiture."},
+      {0xE1BB584D3C48109FULL,
+       u"Nehéz módban a versenyzői szinted nyitja meg a versenyeket. Lépj szintet az "
+       u"ESEMÉNYLISTA versenyein, majd próbáld újra a Világtúrát. Másik autóra is szükséged "
+       u"lehet."},
+      {0x2836CA243966E691ULL,
+       u"In modalità difficile gli eventi si sbloccano in base al livello pilota. Sali di "
+       u"livello in ELENCO EVENTI e riprova il World Tour. Potrebbe servirti un’altra auto."},
+      {0xE67EA3B08D629385ULL,
+       u"ハード モードではドライバー レベルに応じてイベントが解放されます。イベント リストでレベルを上げてから、もう一度ワールド "
+       u"ツアーに挑戦してください。別のクルマが必要な場合もあります。"},
+      {0x1F05D355F5EBB0DEULL,
+       u"어려움 모드에서는 드라이버 레벨에 따라 이벤트가 열립니다. 이벤트 목록에서 레벨을 올린 후 월드 투어에 다시 도전하세요. 다른 자동차가 필요할 수도 "
+       u"있습니다."},
+      {0xC249A0DFC667D77FULL,
+       u"In de moeilijke modus speel je events vrij met je coureursniveau. Verhoog je "
+       u"niveau via EVENTOVERZICHT en probeer de wereldtour opnieuw. Mogelijk heb je ook "
+       u"een andere auto nodig."},
+      {0xA8452EAE6F39F79CULL,
+       u"W trybie trudnym zawody odblokowujesz wraz z poziomem kierowcy. Wybierz LISTA "
+       u"ZAWODÓW, awansuj i wróć do World Tour. Możesz też potrzebować innego auta."},
+      {0xF7D43ED671A81D10ULL,
+       u"На высокой сложности события открываются с ростом уровня водителя. Выберите СПИСОК "
+       u"СОБЫТИЙ, повысьте уровень и вернитесь в мировой турнир. Может понадобиться другая "
+       u"машина."},
+  };
+  const auto hash = XXH3_64bits(text.data(), text.size() * sizeof(char16_t));
+  for (const auto& message : messages) {
+    if (hash == message.original) {
+      text = message.replacement;
       return true;
     }
   }

@@ -34,6 +34,9 @@ bool ApplyGameLanguage();
 bool IsCarTokenKey(uint16_t key);
 bool RemoveCarTokenOffer(uint16_t key, std::u16string& text);
 
+inline constexpr uint16_t kNoWorldTourEventsKey = 0x712C;
+bool RewriteHardWorldTourMessage(std::u16string& text);
+
 bool IsSaveWarningKey(uint16_t key);
 bool RewriteSaveWarning(std::u16string& text);
 

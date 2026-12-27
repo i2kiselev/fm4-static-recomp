@@ -163,6 +163,7 @@ public partial class MainWindow
     private static readonly string[] Pfp4ModeNames = ["normal", "hard", "sandbox", "vanilla"];
     private const string ModeHelp =
         "NORMAL: the mod's default career. HARD: start in F class, longer races, half the earnings. " +
+        "If World Tour says you have no legal cars, race in Event List to level up and unlock more events. " +
         "SANDBOX: every car and upgrade costs 1 credit. VANILLA: the original career with the mod's cars.";
     private const string HarderAiHelp = "Stronger AI drivers and AI upgrades, the mod's optional variant of each mode.";
 
