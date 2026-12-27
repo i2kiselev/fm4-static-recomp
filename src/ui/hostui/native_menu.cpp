@@ -125,6 +125,7 @@ NativeLayout LayoutNativeMenu(const MenuScreen& page, std::optional<size_t> firs
   view.details.keyboard = keyboard;
   view.capturing = page.capturing();
   view.can_apply = page.has_apply();
+  view.save_on_accept = page.save_on_accept();
 
   if (rows.size() > view.rows.size()) {
     view.category = std::to_string(page.focus() + 1) + " / " + std::to_string(rows.size()) + "    ";
@@ -149,6 +150,8 @@ NativeLayout LayoutNativeMenu(const MenuScreen& page, std::optional<size_t> firs
   if (focused.slots) {
     view.single = focused.slots().size() == 1;
     view.choice = !view.single && page.slot() ? 2 : 0;
+  } else if (focused.spinner_position) {
+    view.choice = focused.spinner_position();
   } else if (focused.slider) {
     const auto [low, high] = focused.slider->range();
     const int value = focused.slider->get();
@@ -179,6 +182,11 @@ NativeLayout LayoutNativeMenu(const MenuScreen& page, std::optional<size_t> firs
 
 std::optional<NavCommand> NativeLayout::FooterButton(float x) const {
   if (x >= 1210 || view.capturing) return std::nullopt;
+  if (view.save_on_accept) {
+    if (x >= 1100) return NavCommand::kBack;
+    if (x >= 1015) return NavCommand::kAccept;
+    return std::nullopt;
+  }
   float right = 1118.0f;
   if (x >= right) return NavCommand::kBack;
   if (view.can_apply) {

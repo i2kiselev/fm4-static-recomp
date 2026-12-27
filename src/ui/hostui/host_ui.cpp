@@ -499,6 +499,16 @@ void HostUi::Apply(NavCommand command) {
     native_drag_ = false;
     confirmation_buttons_.clear();
   }
+  if (screen_->save_on_accept() && command == NavCommand::kAccept) {
+    if (result == MenuScreen::Result::kBack) {
+      PlaySound(MenuSound::kAccept);
+      Close();
+    } else {
+      PlaySound(MenuSound::kError);
+      RequestPaint();
+    }
+    return;
+  }
   if (result == MenuScreen::Result::kBack) {
     FinishLeave();
     return;
@@ -1580,7 +1590,7 @@ void HostUi::OnMouseDown(rex::ui::MouseEvent& e) {
   } else if (float(e.x()) >= arrow_split && float(e.x()) < arrow_x1) {
     Apply(NavCommand::kRight);
   } else {
-    Apply(NavCommand::kAccept);
+    Apply(screen_->save_on_accept() ? NavCommand::kRight : NavCommand::kAccept);
   }
 }
 

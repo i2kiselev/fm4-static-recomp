@@ -221,10 +221,13 @@ MenuRow LapsRow(const std::shared_ptr<Draft>& draft) {
   MenuRow row;
   row.label = "QUICK RACE LAPS";
   row.description =
-      "Experimental: the number of laps of every Quick Race, on every track, up to 99. "
-      "Default keeps each track's own count. Track select shows the number from the next "
-      "time it opens. Long races are not tested yet: tyre wear, the AI and the results "
-      "screen may not hold up.";
+      "Set the number of laps for every Quick Race on every track, up to 99. "
+      "DEFAULT keeps each track's own count.\n\n"
+      "WARNING: Races above 10 laps may result in incomplete replays.";
+  row.spinner_position = [draft] {
+    const int laps = draft->Laps();
+    return laps == 0 ? 0 : laps == kQuickRaceLapsMax ? 2 : 1;
+  };
   row.value = [draft] { return LapsLabel(draft->Laps()); };
   row.adjust = [draft](int direction) {
     draft->Change(kLaps, std::to_string(std::clamp(draft->Laps() + std::clamp(direction, -1, 1), 0, kQuickRaceLapsMax)));
@@ -237,7 +240,6 @@ MenuRow LapsRow(const std::shared_ptr<Draft>& draft) {
 MenuRow OnlineItemsRow(const std::shared_ptr<Draft>& draft) {
   MenuRow row;
   row.label = "ONLINE MENU ITEMS";
-  row.divider_above = true;
   row.description =
       "COMMUNITY and MARKETPLACE on the main menu, RIVALS, BUY TUNING SETUPS and BUY DESIGNS "
       "need Xbox LIVE or the Forza servers, so here they only say the service is unavailable. "
@@ -412,10 +414,22 @@ MenuRow AutoRestartRow(const std::shared_ptr<Draft>& draft) {
 
 }  // namespace
 
+std::unique_ptr<MenuScreen> CreateRaceSettingsPage(config::HostConfig& config) {
+  auto draft = std::make_shared<Draft>(config);
+  auto screen = std::make_unique<MenuScreen>("RACE SETTINGS", std::vector<MenuRow>{LapsRow(draft)});
+  screen->set_save_on_accept([draft] { draft->SaveAndApply(); });
+  screen->set_status([draft] {
+    if (draft->save_failed) {
+      return hostui::MenuStatus{.text = "COULD NOT SAVE GAMEPLAY.TOML", .warning = true, .dirty = true};
+    }
+    return hostui::MenuStatus{.dirty = !draft->pending.empty()};
+  });
+  return screen;
+}
+
 std::unique_ptr<MenuScreen> CreateGameplayPage(config::HostConfig& config) {
   auto draft = std::make_shared<Draft>(config);
   std::vector<MenuRow> rows;
-  rows.push_back(LapsRow(draft));
   rows.push_back(OnlineItemsRow(draft));
   rows.push_back(NarratorRow(draft));
   rows.push_back(FastPostRaceRow(draft));

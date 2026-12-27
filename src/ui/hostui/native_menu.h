@@ -40,6 +40,7 @@ struct NativeMenu {
   bool single = false;
   bool capturing = false;
   bool can_apply = false;
+  bool save_on_accept = false;
   bool operator==(const NativeMenu&) const = default;
 };
 
@@ -74,6 +75,9 @@ struct NativeTransition {
 // A guest address can be reused before the UI thread runs the previous open or close.
 class NativeSession {
  public:
+  explicit NativeSession(bool race_settings = false) : race_settings(race_settings) {}
+  const bool race_settings;
+
   bool alive() const { return alive_; }
   void Invalidate();
   void Close() { closing_ = true; }

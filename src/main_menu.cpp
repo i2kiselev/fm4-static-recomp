@@ -52,7 +52,7 @@ using fm4_guest::kMakeLocString;
 using fm4_guest::kMakeMenuLabel;
 using fm4_guest::kHelpButtonsTable;
 using fm4_guest::kBackStringKey;  // IDS_Back's key, set by the game at start
-constexpr uint32_t kPromptButtonB = 1;
+constexpr uint32_t kPromptButtonB = 1, kPromptButtonBack = 10;
 // The box: kShowYesNo(screen, message, title, on YES, on NO, sound, 0), as the screens ask (YES on A, NO on B). A
 // button's callback is kMakeScreenCallback(holder, {screen, id}) (a 0x20-byte holder, its reference at +0x1C):
 // pressed, it calls 0x824E48B8(screen, id), which ScreenAnswer takes for our two ids.
@@ -167,6 +167,26 @@ bool TopLevelOf(const uint8_t* base, uint32_t splash) {
   return GuestPointer(main) && GuestPointer(list) && Word(base, list + kListSource) == main;
 }
 
+void InsertPrompt(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32_t source,
+                  uint32_t index, uint32_t button, uint32_t key, uint32_t icon) {
+  const uint32_t stack = caller_stack - 0x140, holders = stack;
+  MakeLabel(ctx, base, stack, holders, key);
+  const uint32_t gap_bits = Word(base, kPromptGap);
+  float gap;
+  std::memcpy(&gap, &gap_bits, 4);
+  CallGuest(ctx, base, stack, kSourceInsert, [&](PPCContext& c) {
+    c.r3.u64 = source;
+    c.r4.u64 = index;
+    c.r5.u64 = button;
+    c.r6.u64 = holders + 4;
+    c.r7.u64 = icon;
+    c.r8.u64 = button;
+    c.f1.f64 = gap;
+    c.r10.u64 = 1;
+  });
+  Release(ctx, base, stack, {holders + 4, holders});
+}
+
 // The bar's BACK slot says EXIT on the main menu's own menu (as short as BACK: the bar lays its prompts out
 // from a fixed start, a longer label would run past its end) (its icon the pad's BACK button while a pad
 // was used last) and the game's BACK on FREE PLAY's. Scratch goes below the caller's stack, the calls below that.
@@ -188,29 +208,14 @@ void SetBackPrompt(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32
   }
   if (index < 0) return;  // the bar is not filled yet
   g_labelled_bar = bar, g_label_exit = exit, g_label_pad = pad;
-  const uint32_t stack = caller_stack - 0x140, holders = stack;  // scratch [stack, stack + 8)
-  MakeLabel(ctx, base, stack, holders,
-            exit ? uint32_t(kExitToDesktopStringKey) : Word(base, kBackStringKey));
   const uint32_t icon = pad ? BackIconPath(style) : Word(base, kPromptIcons + 4 * (style * 11 + kPromptButtonB));
-  const uint32_t gap_bits = Word(base, kPromptGap);
-  float gap;
-  std::memcpy(&gap, &gap_bits, 4);
-  CallGuest(ctx, base, stack, kSourceRemove, [&](PPCContext& c) {
+  CallGuest(ctx, base, caller_stack, kSourceRemove, [&](PPCContext& c) {
     c.r3.u64 = source;
     c.r4.u64 = uint32_t(index);
   });
-  CallGuest(ctx, base, stack, kSourceInsert, [&](PPCContext& c) {
-    c.r3.u64 = source;
-    c.r4.u64 = uint32_t(index);
-    c.r5.u64 = kPromptButtonB;
-    c.r6.u64 = holders + 4;
-    c.r7.u64 = icon;
-    c.r8.u64 = kPromptButtonB;
-    c.f1.f64 = gap;
-    c.r10.u64 = 1;
-  });
-  Release(ctx, base, stack, {holders + 4, holders});
-  CallVirtual(ctx, base, stack, bar + kBarView, kViewLayout);
+  InsertPrompt(ctx, base, caller_stack, source, index, kPromptButtonB,
+               exit ? uint32_t(kExitToDesktopStringKey) : Word(base, kBackStringKey), icon);
+  CallVirtual(ctx, base, caller_stack, bar + kBarView, kViewLayout);
 }
 
 // The game's YES / NO box over the main menu: EXIT TO DESKTOP and its question.
@@ -248,6 +253,12 @@ void ShowBox(PPCContext& ctx, uint8_t* base, uint32_t caller_stack, uint32_t spl
 }
 
 }  // namespace
+
+void AddRaceSettingsPrompt(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t bar, uint32_t key) {
+  const auto source = Word(base, bar + kBarSource);
+  const auto style = Word(base, bar + kBarStyle);
+  InsertPrompt(ctx, base, stack, source, 0, kPromptButtonBack, key, BackIconPath(style));
+}
 
 void SplashCreated(uint32_t splash) {
   if (!splash) return;

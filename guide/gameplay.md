@@ -2,7 +2,8 @@
 
 [← Back to the README](../README.md)
 
-The GAMEPLAY tab of the in-game PC OPTIONS page holds settings that change how the game plays.
+Change [Quick Race laps](#quick-race-laps-experimental) when choosing your track.
+For the other settings, use the GAMEPLAY tab in PC OPTIONS.
 Open PC OPTIONS (**F6**, **BACK + START** held together on a controller, or Play Career → My
 Profile → Options → PC OPTIONS) and press **RB** (the menu's RB key on the keyboard, **E** by
 default) until **GAMEPLAY** is shown. **LB** goes back. You can also click a tab's name.
@@ -92,11 +93,19 @@ SAVE & APPLY switches it at once.
 
 ## Quick Race laps (experimental)
 
-**QUICK RACE LAPS** sets the number of laps of every Quick Race, from 1
-to 99, on every track; DEFAULT keeps each track's own count. It is saved to
-`config\gameplay.toml` and takes effect the next time track select opens: its LAPS box
-shows the new count. Kinect races keep their own count
+1. Go to **FREE PLAY → QUICK RACE**. Choose a car and an environment.
+2. On **TRACK SELECT**, where you can see the track variants and **LAPS**, press
+   **Back** on the controller, press **Tab** on the keyboard or click **RACE SETTINGS**.
+3. Use left and right to set **QUICK RACE LAPS** from 1 to 99. Choose **DEFAULT**
+   to use each track’s own count.
+4. Press **A** or **Enter** to save. Press **B** or **Esc** to cancel.
+
+You return to the same track variant. **LAPS** shows the saved count immediately.
+The setting applies to every Quick Race and stays in `config\gameplay.toml` when you
+change tracks or restart the game. Kinect races keep their own count
 ([#75](https://github.com/i2kiselev/fm4-static-recomp/issues/75)).
+
+**Races longer than 10 laps may have incomplete replays.**
 
 Races of up to 55 laps have been played to the finish
 ([#102](https://github.com/i2kiselev/fm4-static-recomp/issues/102)) with steady frame rate and

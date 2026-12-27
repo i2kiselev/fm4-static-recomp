@@ -20,17 +20,4 @@ int QuickRaceLaps(int track_laps, uint32_t mode, int setting) {
   return setting;
 }
 
-std::optional<std::string> QuickRaceLapsQuery(std::string_view sql, int setting) {
-  constexpr std::string_view kColumn = ", QuickRaceLapCount FROM Tracks ";
-  const size_t at = sql.find(kColumn);
-  if (setting <= 0 || at == std::string_view::npos) {
-    return std::nullopt;
-  }
-  // The list reads the column by name, so the replacement keeps it.
-  return std::string(sql.substr(0, at)) + ", (CASE WHEN QuickRaceLapCount > 0 THEN " +
-         std::to_string(setting) +
-         " ELSE QuickRaceLapCount END) AS QuickRaceLapCount FROM Tracks " +
-         std::string(sql.substr(at + kColumn.size()));
-}
-
 }  // namespace fm4_static_recomp

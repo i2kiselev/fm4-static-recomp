@@ -16,6 +16,19 @@ using namespace fm4_static_recomp::hostui;
 const std::string tabs[] = {"GRAPHICS", "KEYBOARD", "MOUSE", "GAMEPLAY", "WHEEL", "DEV TOOLS"};
 float Width(std::string_view text) { return float(text.size()) * 7.0f; }
 
+TEST_CASE("Native Race Settings shows only save and cancel", "[native_options]") {
+  fm4_static_recomp::config::HostConfig config({});
+  auto screen = fm4_static_recomp::ui::CreateRaceSettingsPage(config);
+  const auto page = LayoutNativeMenu(*screen, {}, true, Width);
+  CHECK(page.view.save_on_accept);
+  CHECK_FALSE(page.view.can_apply);
+  CHECK(page.view.clear.empty());
+  CHECK(page.FooterButton(1050) == NavCommand::kAccept);
+  CHECK(page.FooterButton(1150) == NavCommand::kBack);
+  CHECK_FALSE(page.FooterButton(950));
+  CHECK(page.view.rows[0].help.find("incomplete replays") != std::string::npos);
+}
+
 TEST_CASE("A stalled native shortcut falls back exactly once", "[native_options]") {
   using Result = NativeShortcut::Result;
   NativeShortcut request;

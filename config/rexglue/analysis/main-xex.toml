@@ -824,12 +824,24 @@ address = 0x824D38BC
 name = "Fm4QuickRaceSetupLaps"
 registers = ["r3", "r29"]
 
-# Track select's list query (r4, the Tracks query reading QuickRaceLapCount by name for the
-# LAPS box, or another one on the branch joining here) at its vsnprintf (0x823AA8A0).
+# Track Variant after adding B, before branching on Kinect (r3). r31 owns the bar in r30.
 [[midasm_hook]]
-address = 0x825E7BB0
-name = "Fm4QuickRaceTrackQuery"
-registers = ["r4"]
+address = 0x825E7838
+name = "Fm4QuickRacePrompt"
+context = true
+registers = ["r1", "r3", "r30", "r31"]
+
+# r30's selected variant, after reading the track's lap count into r3.
+[[midasm_hook]]
+address = 0x825E80EC
+name = "Fm4QuickRaceTrackLaps"
+registers = ["r3", "r30"]
+
+# Track Select resume (event 2713), before setting the carousel index in r4.
+[[midasm_hook]]
+address = 0x825F6840
+name = "Fm4QuickRaceReturn"
+registers = ["r4", "r31"]
 
 # QueryRecordSet's fresh SQL path, under the database lock. Leave the cache path alone.
 [[midasm_hook]]

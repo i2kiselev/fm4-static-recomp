@@ -105,6 +105,7 @@ struct MenuRow {
   std::function<std::string()> value;
   std::function<void(int direction)> adjust;
   std::optional<MenuSlider> slider;
+  std::function<int()> spinner_position;  // 0 at the lower limit, 2 at the upper limit, 1 between
   std::function<bool()> enabled;
   std::string description;
   // Current state worth knowing, or empty.
@@ -167,6 +168,8 @@ class MenuScreen {
     replace_ = std::move(replace);
   }
   bool has_apply() const { return bool(apply_); }
+  void set_save_on_accept(std::function<void()> save) { save_on_accept_ = std::move(save); }
+  bool save_on_accept() const { return bool(save_on_accept_); }
   void set_status(std::function<MenuStatus()> status) { status_ = std::move(status); }
   MenuStatus status() const { return status_ ? status_() : MenuStatus{}; }
   size_t focus() const { return focus_; }
@@ -199,6 +202,7 @@ class MenuScreen {
   std::vector<MenuRow> rows_;
   std::function<void(bool closing)> update_;
   std::function<void()> apply_;
+  std::function<void()> save_on_accept_;
   std::function<void()> replace_;
   Prompt prompt_ = Prompt::kNone;
   std::optional<size_t> destination_;

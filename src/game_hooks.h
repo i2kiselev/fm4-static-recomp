@@ -20,6 +20,8 @@ bool NativeOptionsOpen();
 bool AdvancedCameraUp();
 bool NativeOptionsKeyboard();
 bool RequestNativeOptions();
+uint32_t QuickRaceTrackScene();
+void RequestRaceSettings(uint32_t scene);
 
 // Schedules the shared PC options page on the UI thread.
 using GraphicsPageOpener = std::function<void(std::shared_ptr<hostui::NativeSession>)>;

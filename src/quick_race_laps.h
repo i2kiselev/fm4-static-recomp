@@ -3,9 +3,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
-#include <string>
-#include <string_view>
 
 namespace fm4_static_recomp {
 
@@ -19,9 +16,5 @@ int QuickRaceLapsSetting();
 // mode `mode`. The Kinect modes (1, 0x22) read their own column and keep it; a track without
 // a Quick Race count (0) keeps it.
 int QuickRaceLaps(int track_laps, uint32_t mode, int setting);
-
-// Track select's list query with its QuickRaceLapCount column giving `setting` laps on the
-// tracks that have a count, under the same column name; nullopt for another query or 0.
-std::optional<std::string> QuickRaceLapsQuery(std::string_view sql, int setting);
 
 }  // namespace fm4_static_recomp

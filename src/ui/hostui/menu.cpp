@@ -187,7 +187,7 @@ MenuScreen::Result MenuScreen::RequestLeave(std::optional<size_t> tab) {
   const auto current = status();
   if (current.busy) return Result::kChanged;
   destination_ = tab;
-  if (!current.dirty) return Result::kBack;
+  if (save_on_accept_ || !current.dirty) return Result::kBack;
   prompt_ = Prompt::kSave;
   return Result::kChanged;
 }
@@ -247,6 +247,10 @@ MenuScreen::Result MenuScreen::Handle(NavCommand command) {
   }
   if (command == NavCommand::kBack || command == NavCommand::kClose) {
     return RequestLeave();
+  }
+  if (command == NavCommand::kAccept && save_on_accept_) {
+    save_on_accept_();
+    return FinishApply();
   }
   if (command == NavCommand::kApply) {
     if (!apply_) {

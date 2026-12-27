@@ -681,6 +681,21 @@ class Fm4App final : public rex::ReXApp {
     return false;
   }
 
+  void RaceSettingsBack(uint16_t buttons, uint32_t& held) {
+    if (buttons & rex::input::X_INPUT_GAMEPAD_BACK) {
+      held = fm4_static_recomp::QuickRaceTrackScene();
+      return;
+    }
+    if (!held) return;
+    const auto scene = held;
+    held = 0;
+    // The SDK masks both buttons of BACK+START and queues its bind before this release.
+    app_context().CallInUIThreadDeferred([this, scene] {
+      if (host_ui_ && (host_ui_->is_open() || host_ui_->is_closing())) return;
+      fm4_static_recomp::RequestRaceSettings(scene);
+    });
+  }
+
   // The keyboard's bindings follow the input context each tick, and its
   // steering, pedals and look are smoothed while driving.
   void InstallKeyboard() {
@@ -733,7 +748,7 @@ class Fm4App final : public rex::ReXApp {
         [this, ramp = input::KeyboardRamp(controls_.ramp),
          last = std::chrono::steady_clock::now(),
          gate = fm4_static_recomp::menu_mouse::FocusBackGate{},
-         back_is_ok = false](uint32_t user_index, rex::input::X_INPUT_GAMEPAD& pad) mutable {
+         race_back = uint32_t(0), back_is_ok = false](uint32_t user_index, rex::input::X_INPUT_GAMEPAD& pad) mutable {
           if (user_index != 0) {
             return;
           }
@@ -751,6 +766,7 @@ class Fm4App final : public rex::ReXApp {
             fm4_static_recomp::menu_mouse::AutovistaSticks(pad, elapsed);
             const uint32_t taps = input::MenuWheelTaps().Buttons(elapsed);
             pad.buttons = uint16_t(pad.buttons | (taps & 0xFFFF));
+            RaceSettingsBack(pad.buttons, race_back);
             if (taps & input::kLeftTriggerBit) pad.left_trigger = 255;
             if (taps & input::kRightTriggerBit) pad.right_trigger = 255;
             // Esc or a right click on a message box that only has OK: OK. The press stays the box's until
@@ -776,7 +792,7 @@ class Fm4App final : public rex::ReXApp {
     // QUICK RESTART, which reads its button from the pad and presses through it.
     input_system->SetPadStateFilter(
         [this, quick = QuickRestartState(), last_buttons = uint16_t(0),
-         gate = fm4_static_recomp::menu_mouse::FocusBackGate{}](
+         race_back = uint32_t(0), gate = fm4_static_recomp::menu_mouse::FocusBackGate{}](
             uint32_t user_index, rex::input::X_INPUT_GAMEPAD& pad) mutable {
           if (user_index != 0) {
             return;
@@ -787,6 +803,7 @@ class Fm4App final : public rex::ReXApp {
           last_buttons = pad.buttons;
           if (input::CurrentInputContext() == input::InputContext::kMenu && !fm4_static_recomp::NativeOptionsOpen()) {
             fm4_static_recomp::menu_mouse::GateFocusBack(gate, pad);
+            RaceSettingsBack(pad.buttons, race_back);
           }
           const bool driving = input::CurrentInputContext() == input::InputContext::kDriving;
           if (input::DpadSteering() && driving) {
@@ -1106,6 +1123,12 @@ class Fm4App final : public rex::ReXApp {
         }
         if (id) fm4_static_recomp::PlayUiSound(id);
       });
+    }
+    if (session && session->race_settings) {
+      if (!host_ui_->Open({{"RACE SETTINGS", [this] {
+                              return fm4_static_recomp::ui::CreateRaceSettingsPage(*gameplay_config_);
+                            }}}, 0, session)) session->Close();
+      return;
     }
     fm4_static_recomp::ui::GraphicsPageServices services;
     services.is_fullscreen = [this] {

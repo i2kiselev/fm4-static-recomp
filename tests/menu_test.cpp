@@ -20,6 +20,18 @@ using fm4_static_recomp::hostui::StepIndex;
 
 }  // namespace
 
+TEST_CASE("Save on accept bypasses the PC Options prompt and apply button", "[menu]") {
+  int saved = 0;
+  MenuScreen screen("RACE SETTINGS", {MenuRow{}});
+  screen.set_save_on_accept([&] { ++saved; });
+  CHECK_FALSE(screen.has_apply());
+  CHECK(screen.Handle(NavCommand::kApply) == MenuScreen::Result::kNone);
+  CHECK(screen.Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(saved == 0);
+  CHECK(screen.Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(saved == 1);
+}
+
 TEST_CASE("Left and right stop at the first and last value, accept rolls over", "[menu]") {
   CHECK(StepIndex(0, 3, -1) == 0);
   CHECK(StepIndex(0, 3, 1) == 1);

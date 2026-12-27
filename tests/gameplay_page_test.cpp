@@ -26,7 +26,6 @@ namespace {
 namespace config = fm4_static_recomp::config;
 namespace ui = fm4_static_recomp::ui;
 using fm4_static_recomp::QuickRaceLaps;
-using fm4_static_recomp::QuickRaceLapsQuery;
 using fm4_static_recomp::AutoRestart;
 using fm4_static_recomp::ConfiguredAutoRestart;
 using fm4_static_recomp::ConfiguredQuickRestartButton;
@@ -34,12 +33,6 @@ using fm4_static_recomp::QuickRaceLapsSetting;
 using fm4_static_recomp::QuickRestartTap;
 using fm4_static_recomp::hostui::MenuScreen;
 using fm4_static_recomp::hostui::NavCommand;
-
-const std::string kTrackList =
-    "SELECT Tracks.id AS Id, Tracks.DisplayName AS DisplayName, Length, RibbonIndex, "
-    "MiniRibbonPath, EnvironmentTimeOfDay.Description AS TODName, QuickRaceLapCount FROM "
-    "Tracks INNER JOIN Environments ON Tracks.EnvironmentId=Environments.ID WHERE "
-    "Tracks.EnvironmentId=%d AND Active=1 AND RibbonConfiguration!=%d ORDER BY MPSortOrder, Id";
 
 struct Page {
   explicit Page(std::string_view text)
@@ -57,7 +50,7 @@ struct Page {
   }
 
   static void ResetFlags() {
-    rex::cvar::SetFlagByName("fm4_quick_race_laps", "0");
+    rex::cvar::ResetToDefault("fm4_quick_race_laps");
     rex::cvar::ResetToDefault("fm4_hide_online_items");
     rex::cvar::ResetToDefault("fm4_skip_title_screen");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
@@ -90,18 +83,18 @@ struct Page {
 
 TEST_CASE("Narrator changes are drafted until apply and ON removes the saved mute", "[gameplay_page][narrator]") {
   Page page("");
-  REQUIRE(page.screen->rows().size() == 9);
-  CHECK(page.screen->rows()[2].label == "WORLD TOUR NARRATOR");
-  CHECK(page.Value(2) == "ON");
-  page.Step(2, NavCommand::kRight);
-  CHECK(page.Value(2) == "MUTED");
+  REQUIRE(page.screen->rows().size() == 8);
+  CHECK(page.screen->rows()[1].label == "WORLD TOUR NARRATOR");
+  CHECK(page.Value(1) == "ON");
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(1) == "MUTED");
   CHECK(rex::cvar::GetFlagByName("fm4_mute_narrator") == "false");
   CHECK(page.File().empty());
   page.screen->Handle(NavCommand::kApply);
   CHECK(rex::cvar::GetFlagByName("fm4_mute_narrator") == "true");
   CHECK(page.File() == "fm4_mute_narrator = true\n");
-  page.Step(2, NavCommand::kAccept);
-  CHECK(page.Value(2) == "ON");
+  page.Step(1, NavCommand::kAccept);
+  CHECK(page.Value(1) == "ON");
   page.screen->Handle(NavCommand::kApply);
   CHECK(rex::cvar::GetFlagByName("fm4_mute_narrator") == "false");
   CHECK(page.File().find("fm4_mute_narrator") == std::string::npos);
@@ -111,12 +104,12 @@ TEST_CASE("Saved narrator mute reaches playback at startup and rejects invalid v
   {
     Page page("fm4_mute_narrator = true\n");
     ui::ApplySavedGameplaySettings(page.config);
-    CHECK(page.Value(2) == "MUTED");
+    CHECK(page.Value(1) == "MUTED");
     CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   }
   Page page("fm4_mute_narrator = maybe\n");
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK(page.Value(2) == "ON");
+  CHECK(page.Value(1) == "ON");
   CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
 }
 
@@ -125,48 +118,48 @@ TEST_CASE("A narrator launch option wins over the saved value", "[gameplay_page]
   rex::cvar::ResetToDefault("fm4_mute_narrator");
   REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_mute_narrator", "false"));
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK(page.Value(2) == "ON");
-  CHECK_FALSE(page.screen->rows()[2].badge().empty());
+  CHECK(page.Value(1) == "ON");
+  CHECK_FALSE(page.screen->rows()[1].badge().empty());
   CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
 }
 
 TEST_CASE("Narrator drafts discard and arrows stop without clearing applied confirmation", "[gameplay_page][narrator]") {
   Page page("");
-  page.Step(2, NavCommand::kLeft);
-  CHECK(page.Value(2) == "ON");
-  CHECK_FALSE(page.screen->rows()[2].unapplied());
-  page.Step(2, NavCommand::kRight);
-  CHECK(page.Value(2) == "MUTED");
+  page.Step(1, NavCommand::kLeft);
+  CHECK(page.Value(1) == "ON");
+  CHECK_FALSE(page.screen->rows()[1].unapplied());
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(1) == "MUTED");
   CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   auto reopened = ui::CreateGameplayPage(page.config);
-  CHECK(reopened->rows()[2].value() == "ON");
+  CHECK(reopened->rows()[1].value() == "ON");
   page.screen->Handle(NavCommand::kApply);
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
-  page.Step(2, NavCommand::kRight);
-  CHECK(page.Value(2) == "MUTED");
-  CHECK_FALSE(page.screen->rows()[2].unapplied());
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(1) == "MUTED");
+  CHECK_FALSE(page.screen->rows()[1].unapplied());
   CHECK(page.screen->status().text == "SETTINGS SAVED AND APPLIED.");
-  page.Step(2, NavCommand::kAccept);
-  CHECK(page.Value(2) == "ON");
+  page.Step(1, NavCommand::kAccept);
+  CHECK(page.Value(1) == "ON");
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
 }
 
 TEST_CASE("A failed gameplay save cannot change narrator playback", "[gameplay_page][narrator]") {
   Page page("");
-  page.Step(2, NavCommand::kRight);
+  page.Step(1, NavCommand::kRight);
   REQUIRE(std::filesystem::remove(page.path));
   REQUIRE(std::filesystem::create_directory(page.path));
   page.screen->Handle(NavCommand::kApply);
   CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
-  CHECK(page.screen->rows()[2].unapplied());
+  CHECK(page.screen->rows()[1].unapplied());
   CHECK(page.screen->status().warning);
 }
 
-TEST_CASE("Narrator apply preserves simultaneous lap and online menu drafts", "[gameplay_page][narrator]") {
-  Page page("");
-  page.Step(0, NavCommand::kRight);
-  page.Step(1, NavCommand::kLeft);
-  page.Step(2, NavCommand::kRight);
+TEST_CASE("Narrator and online changes preserve saved laps", "[gameplay_page][narrator]") {
+  Page page("fm4_quick_race_laps = 1\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  page.Step(0, NavCommand::kLeft);
+  page.Step(1, NavCommand::kRight);
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.config.Get("fm4_quick_race_laps") == "1");
   CHECK(page.config.Get("fm4_hide_online_items") == "false");
@@ -208,50 +201,76 @@ TEST_CASE("Other content types retain their original lookup", "[manufacturer_que
   CHECK(sql == original);
 }
 
-TEST_CASE("Track select's query gives the setting under the same column name",
-          "[quick_race_laps]") {
-  CHECK_FALSE(QuickRaceLapsQuery(kTrackList, 0));
-  CHECK_FALSE(QuickRaceLapsQuery(
-      "SELECT QuickRaceLapCount, QuickRaceLapCountKinect FROM Tracks WHERE Id=%d", 12));
-  const auto query = QuickRaceLapsQuery(kTrackList, 12);
-  REQUIRE(query);
-  CHECK(*query ==
-        "SELECT Tracks.id AS Id, Tracks.DisplayName AS DisplayName, Length, RibbonIndex, "
-        "MiniRibbonPath, EnvironmentTimeOfDay.Description AS TODName, (CASE WHEN "
-        "QuickRaceLapCount > 0 THEN 12 ELSE QuickRaceLapCount END) AS QuickRaceLapCount FROM "
-        "Tracks INNER JOIN Environments ON Tracks.EnvironmentId=Environments.ID WHERE "
-        "Tracks.EnvironmentId=%d AND Active=1 AND RibbonConfiguration!=%d ORDER BY "
-        "MPSortOrder, Id");
-}
-
-TEST_CASE("QUICK RACE LAPS steps from DEFAULT to 99 and saves on apply", "[gameplay_page]") {
+TEST_CASE("Only Race Settings offers the Quick Race lap spinner", "[gameplay_page]") {
   Page page("");
   CHECK(page.screen->title() == "GAMEPLAY");
+  for (const auto& row : page.screen->rows()) CHECK(row.label != "QUICK RACE LAPS");
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.screen->title() == "RACE SETTINGS");
+  REQUIRE(page.screen->rows().size() == 1);
   CHECK(page.screen->rows()[0].label == "QUICK RACE LAPS");
+  CHECK(page.screen->rows()[0].description.find("10 laps") != std::string::npos);
   CHECK(page.Value() == "DEFAULT");
   page.screen->Handle(NavCommand::kLeft);
   CHECK(page.Value() == "DEFAULT");
+  for (int i = 1; i <= 99; ++i) {
+    page.screen->Handle(NavCommand::kRight);
+    CHECK(page.Value() == std::to_string(i));
+  }
   page.screen->Handle(NavCommand::kRight);
-  page.screen->Handle(NavCommand::kRight);
-  CHECK(page.Value() == "2");
-  CHECK(page.screen->rows()[0].unapplied());
+  CHECK(page.Value() == "99");
   CHECK(QuickRaceLapsSetting() == 0);
-  page.screen->Handle(NavCommand::kApply);
-  CHECK(page.File() == "fm4_quick_race_laps = 2\n");
-  CHECK(QuickRaceLapsSetting() == 2);
-  CHECK_FALSE(page.screen->rows()[0].unapplied());
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_laps = 99\n");
+  CHECK(QuickRaceLapsSetting() == 99);
 }
 
-TEST_CASE("DEFAULT removes the saved count", "[gameplay_page]") {
-  Page page("fm4_quick_race_laps = 1\n");
+TEST_CASE("Cancel keeps saved laps and DEFAULT restores the track count immediately", "[gameplay_page]") {
+  Page page("fm4_mute_narrator = true\nfm4_quick_race_laps = 1\n");
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK(QuickRaceLapsSetting() == 1);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
   CHECK(page.Value() == "1");
   page.screen->Handle(NavCommand::kLeft);
   CHECK(page.Value() == "DEFAULT");
-  page.screen->Handle(NavCommand::kApply);
-  CHECK(page.File().find("fm4_quick_race_laps") == std::string::npos);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(page.screen->prompt() == MenuScreen::Prompt::kNone);
+  CHECK(page.File() == "fm4_mute_narrator = true\nfm4_quick_race_laps = 1\n");
+  CHECK(QuickRaceLapsSetting() == 1);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.Value() == "1");
+  page.screen->Handle(NavCommand::kLeft);
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_mute_narrator = true\n");
   CHECK(QuickRaceLapsSetting() == 0);
+}
+
+TEST_CASE("Race Settings opens on the launch value and cancellation preserves the file", "[gameplay_page]") {
+  Page page("fm4_quick_race_laps = 8\n");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_quick_race_laps", "20"));
+  ui::ApplySavedGameplaySettings(page.config);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.Value() == "20");
+  CHECK_FALSE(page.screen->rows()[0].badge().empty());
+  page.screen->Handle(NavCommand::kRight);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_laps = 8\n");
+  CHECK(QuickRaceLapsSetting() == 20);
+}
+
+TEST_CASE("Failed Race Settings saves stay open with the draft intact", "[gameplay_page]") {
+  Page page("");
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  page.screen->Handle(NavCommand::kRight);
+  REQUIRE(std::filesystem::remove(page.path));
+  REQUIRE(std::filesystem::create_directory(page.path));
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kChanged);
+  CHECK(page.Value() == "1");
+  CHECK(page.screen->status().warning);
+  CHECK(QuickRaceLapsSetting() == 0);
+  CHECK_FALSE(page.config.Get("fm4_quick_race_laps"));
+  REQUIRE(std::filesystem::remove(page.path));
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_laps = 1\n");
 }
 
 TEST_CASE("A saved count out of range is ignored", "[gameplay_page]") {
@@ -264,17 +283,17 @@ TEST_CASE("ONLINE MENU ITEMS defaults to HIDDEN and saves SHOWN",
           "[gameplay_page]") {
   Page page("");
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK(page.screen->rows()[1].label == "ONLINE MENU ITEMS");
-  REQUIRE(page.Value(1) == "HIDDEN");
-  page.Step(1, NavCommand::kLeft);
-  CHECK(page.Value(1) == "SHOWN");
-  CHECK(page.screen->rows()[1].unapplied());
+  CHECK(page.screen->rows()[0].label == "ONLINE MENU ITEMS");
+  REQUIRE(page.Value(0) == "HIDDEN");
+  page.Step(0, NavCommand::kLeft);
+  CHECK(page.Value(0) == "SHOWN");
+  CHECK(page.screen->rows()[0].unapplied());
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_hide_online_items = false\n");
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
-  page.Step(1, NavCommand::kAccept);
-  CHECK(page.Value(1) == "HIDDEN");
+  page.Step(0, NavCommand::kAccept);
+  CHECK(page.Value(0) == "HIDDEN");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File().find("fm4_hide_online_items") == std::string::npos);
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "true");
@@ -286,7 +305,7 @@ TEST_CASE("A saved online items setting is applied at startup, a bad one ignored
     Page page("fm4_hide_online_items = false\n");
     ui::ApplySavedGameplaySettings(page.config);
     CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
-    CHECK(page.Value(1) == "SHOWN");
+    CHECK(page.Value(0) == "SHOWN");
   }
   Page page("fm4_hide_online_items = sometimes\n");
   ui::ApplySavedGameplaySettings(page.config);
@@ -296,47 +315,47 @@ TEST_CASE("A saved online items setting is applied at startup, a bad one ignored
 TEST_CASE("Leaving online menu changes unapplied keeps saved and active settings", "[gameplay_page]") {
   Page page("fm4_hide_online_items = false\n");
   ui::ApplySavedGameplaySettings(page.config);
-  REQUIRE(page.screen->rows().size() > 1);
-  REQUIRE(page.screen->rows()[1].label == "ONLINE MENU ITEMS");
-  REQUIRE(page.screen->SetFocus(1));
+  REQUIRE_FALSE(page.screen->rows().empty());
+  REQUIRE(page.screen->rows()[0].label == "ONLINE MENU ITEMS");
+  REQUIRE(page.screen->SetFocus(0));
   page.screen->Handle(NavCommand::kRight);
-  CHECK(page.screen->rows()[1].value() == "HIDDEN");
-  CHECK(page.screen->rows()[1].unapplied());
+  CHECK(page.screen->rows()[0].value() == "HIDDEN");
+  CHECK(page.screen->rows()[0].unapplied());
   CHECK(page.File() == "fm4_hide_online_items = false\n");
   CHECK(rex::cvar::GetFlagByName("fm4_hide_online_items") == "false");
   auto reopened = ui::CreateGameplayPage(page.config);
-  CHECK(reopened->rows()[1].value() == "SHOWN");
+  CHECK(reopened->rows()[0].value() == "SHOWN");
 }
 
 TEST_CASE("Online menu arrows stop at endpoints and accept cycles", "[gameplay_page]") {
   Page page("");
-  page.Step(1, NavCommand::kRight);
-  CHECK(page.Value(1) == "HIDDEN");
-  page.Step(1, NavCommand::kLeft);
-  CHECK(page.Value(1) == "SHOWN");
-  page.Step(1, NavCommand::kLeft);
-  CHECK(page.Value(1) == "SHOWN");
-  page.Step(1, NavCommand::kAccept);
-  CHECK(page.Value(1) == "HIDDEN");
+  page.Step(0, NavCommand::kRight);
+  CHECK(page.Value(0) == "HIDDEN");
+  page.Step(0, NavCommand::kLeft);
+  CHECK(page.Value(0) == "SHOWN");
+  page.Step(0, NavCommand::kLeft);
+  CHECK(page.Value(0) == "SHOWN");
+  page.Step(0, NavCommand::kAccept);
+  CHECK(page.Value(0) == "HIDDEN");
 }
 
 TEST_CASE("FAST POST-RACE steps OFF, GLOBE, GLOBE + XP BARS and saves on apply", "[gameplay_page]") {
   Page page("");
-  CHECK(page.screen->rows()[3].label == "FAST POST-RACE");
-  CHECK(page.Value(3) == "OFF");
-  page.Step(3, NavCommand::kLeft);
-  CHECK(page.Value(3) == "OFF");
-  CHECK_FALSE(page.screen->rows()[3].unapplied());
-  page.Step(3, NavCommand::kRight);
-  CHECK(page.Value(3) == "GLOBE");
-  CHECK(page.screen->rows()[3].unapplied());
+  CHECK(page.screen->rows()[2].label == "FAST POST-RACE");
+  CHECK(page.Value(2) == "OFF");
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "OFF");
+  CHECK_FALSE(page.screen->rows()[2].unapplied());
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "GLOBE");
+  CHECK(page.screen->rows()[2].unapplied());
   CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "off");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_fast_post_race = globe\n");
   CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "globe");
-  page.Step(3, NavCommand::kRight);
-  page.Step(3, NavCommand::kRight);
-  CHECK(page.Value(3) == "GLOBE + XP BARS");
+  page.Step(2, NavCommand::kRight);
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "GLOBE + XP BARS");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_fast_post_race = all\n");
   CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "all");
@@ -345,26 +364,26 @@ TEST_CASE("FAST POST-RACE steps OFF, GLOBE, GLOBE + XP BARS and saves on apply",
 TEST_CASE("Both fast modes lock the narrator to MUTED without overwriting the preference",
           "[gameplay_page][narrator]") {
   Page page("");
-  const auto& narrator = page.screen->rows()[2];
-  page.Step(3, NavCommand::kRight);
-  CHECK(page.Value(2) == "MUTED");
+  const auto& narrator = page.screen->rows()[1];
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(1) == "MUTED");
   CHECK_FALSE(narrator.is_enabled());
-  CHECK_FALSE(page.screen->SetFocus(2));
+  CHECK_FALSE(page.screen->SetFocus(1));
   CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   auto reopened = ui::CreateGameplayPage(page.config);
-  CHECK(reopened->rows()[2].value() == "ON");
-  CHECK(reopened->rows()[2].is_enabled());
+  CHECK(reopened->rows()[1].value() == "ON");
+  CHECK(reopened->rows()[1].is_enabled());
   page.screen->Handle(NavCommand::kApply);
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   CHECK_FALSE(fm4_static_recomp::ShouldMuteNarratorEvent(0));
-  page.Step(3, NavCommand::kRight);
+  page.Step(2, NavCommand::kRight);
   page.screen->Handle(NavCommand::kApply);
-  CHECK(page.Value(2) == "MUTED");
+  CHECK(page.Value(1) == "MUTED");
   CHECK_FALSE(narrator.is_enabled());
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   CHECK_FALSE(page.config.Get("fm4_mute_narrator"));
-  page.Step(3, NavCommand::kAccept);
-  CHECK(page.Value(2) == "ON");
+  page.Step(2, NavCommand::kAccept);
+  CHECK(page.Value(1) == "ON");
   CHECK(narrator.is_enabled());
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   page.screen->Handle(NavCommand::kApply);
@@ -374,11 +393,11 @@ TEST_CASE("Both fast modes lock the narrator to MUTED without overwriting the pr
 TEST_CASE("Disabling fast playback keeps a saved narrator mute", "[gameplay_page][narrator]") {
   Page page("fm4_fast_post_race = globe\nfm4_mute_narrator = true\n");
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK_FALSE(page.screen->rows()[2].is_enabled());
-  page.Step(3, NavCommand::kLeft);
+  CHECK_FALSE(page.screen->rows()[1].is_enabled());
+  page.Step(2, NavCommand::kLeft);
   page.screen->Handle(NavCommand::kApply);
-  CHECK(page.screen->rows()[2].is_enabled());
-  CHECK(page.Value(2) == "MUTED");
+  CHECK(page.screen->rows()[1].is_enabled());
+  CHECK(page.Value(1) == "MUTED");
   CHECK(page.config.Get("fm4_mute_narrator") == "true");
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
 }
@@ -387,9 +406,9 @@ TEST_CASE("FAST POST-RACE OFF removes the saved value", "[gameplay_page]") {
   Page page("fm4_fast_post_race = globe\n");
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "globe");
-  CHECK(page.Value(3) == "GLOBE");
-  page.Step(3, NavCommand::kLeft);
-  CHECK(page.Value(3) == "OFF");
+  CHECK(page.Value(2) == "GLOBE");
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "OFF");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File().find("fm4_fast_post_race") == std::string::npos);
   CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "off");
@@ -400,7 +419,7 @@ TEST_CASE("A saved FAST POST-RACE is applied at startup, a bad one ignored", "[g
     Page page("fm4_fast_post_race = all\n");
     ui::ApplySavedGameplaySettings(page.config);
     CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "all");
-    CHECK(page.Value(3) == "GLOBE + XP BARS");
+    CHECK(page.Value(2) == "GLOBE + XP BARS");
   }
   Page page("fm4_fast_post_race = fastest\n");
   ui::ApplySavedGameplaySettings(page.config);
@@ -412,25 +431,25 @@ TEST_CASE("FAST POST-RACE arrows stop at the ends, accept cycles, and the guest'
   Page page("");
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(ui::FastPostRaceMode() == 0);
-  page.Step(3, NavCommand::kLeft);
-  CHECK(page.Value(3) == "OFF");
-  CHECK_FALSE(page.screen->rows()[3].unapplied());
-  page.Step(3, NavCommand::kAccept);
-  CHECK(page.Value(3) == "GLOBE");
-  page.Step(3, NavCommand::kAccept);
-  CHECK(page.Value(3) == "GLOBE + XP BARS");
-  page.Step(3, NavCommand::kRight);
-  CHECK(page.Value(3) == "GLOBE + XP BARS");
-  page.Step(3, NavCommand::kAccept);
-  CHECK(page.Value(3) == "OFF");
-  page.Step(3, NavCommand::kAccept);
-  page.Step(3, NavCommand::kAccept);
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "OFF");
+  CHECK_FALSE(page.screen->rows()[2].unapplied());
+  page.Step(2, NavCommand::kAccept);
+  CHECK(page.Value(2) == "GLOBE");
+  page.Step(2, NavCommand::kAccept);
+  CHECK(page.Value(2) == "GLOBE + XP BARS");
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "GLOBE + XP BARS");
+  page.Step(2, NavCommand::kAccept);
+  CHECK(page.Value(2) == "OFF");
+  page.Step(2, NavCommand::kAccept);
+  page.Step(2, NavCommand::kAccept);
   page.screen->Handle(NavCommand::kApply);
   CHECK(ui::FastPostRaceMode() == 2);
-  page.Step(3, NavCommand::kLeft);
+  page.Step(2, NavCommand::kLeft);
   page.screen->Handle(NavCommand::kApply);
   CHECK(ui::FastPostRaceMode() == 1);
-  page.Step(3, NavCommand::kLeft);
+  page.Step(2, NavCommand::kLeft);
   page.screen->Handle(NavCommand::kApply);
   CHECK(ui::FastPostRaceMode() == 0);
 }
@@ -441,7 +460,7 @@ TEST_CASE("A saved FAST POST-RACE sets what the guest's threads get, a bad one l
     Page page("fm4_fast_post_race = globe\n");
     ui::ApplySavedGameplaySettings(page.config);
     CHECK(ui::FastPostRaceMode() == 1);
-    CHECK(page.Value(2) == "MUTED");
+    CHECK(page.Value(1) == "MUTED");
     CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
   }
   Page page("fm4_fast_post_race = fastest\n");
@@ -456,39 +475,39 @@ TEST_CASE("A FAST POST-RACE launch option wins over the saved value", "[gameplay
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(rex::cvar::GetFlagByName("fm4_fast_post_race") == "all");
   CHECK(ui::FastPostRaceMode() == 2);
-  CHECK(page.Value(3) == "GLOBE + XP BARS");
-  CHECK_FALSE(page.screen->rows()[3].badge().empty());
-  CHECK(page.Value(2) == "MUTED");
-  CHECK_FALSE(page.screen->rows()[2].is_enabled());
+  CHECK(page.Value(2) == "GLOBE + XP BARS");
+  CHECK_FALSE(page.screen->rows()[2].badge().empty());
+  CHECK(page.Value(1) == "MUTED");
+  CHECK_FALSE(page.screen->rows()[1].is_enabled());
   CHECK(fm4_static_recomp::ShouldMuteNarratorEvent(0x7FE338E6));
 }
 
 TEST_CASE("QUICK RESTART is off by default, its button and trigger greyed out", "[gameplay_page]") {
   Page page("");
   const auto& rows = page.screen->rows();
-  CHECK(rows[4].label == "QUICK RESTART");
-  CHECK(rows[5].label == "QUICK RESTART BUTTON");
-  CHECK(rows[6].label == "QUICK RESTART TRIGGER");
-  CHECK(page.Value(4) == "OFF");
-  CHECK(page.Value(5) == "D-PAD LEFT");
-  CHECK(page.Value(6) == "HOLD");
+  CHECK(rows[3].label == "QUICK RESTART");
+  CHECK(rows[4].label == "QUICK RESTART BUTTON");
+  CHECK(rows[5].label == "QUICK RESTART TRIGGER");
+  CHECK(page.Value(3) == "OFF");
+  CHECK(page.Value(4) == "D-PAD LEFT");
+  CHECK(page.Value(5) == "HOLD");
+  CHECK_FALSE(rows[4].is_enabled());
   CHECK_FALSE(rows[5].is_enabled());
-  CHECK_FALSE(rows[6].is_enabled());
   CHECK(ConfiguredQuickRestartButton() == 0);
 }
 
 TEST_CASE("QUICK RESTART switched on saves its button and applies at once", "[gameplay_page]") {
   Page page("");
-  page.Step(4, NavCommand::kRight);
-  CHECK(page.Value(4) == "ON");
-  CHECK(page.screen->rows()[4].unapplied());
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(3) == "ON");
+  CHECK(page.screen->rows()[3].unapplied());
   CHECK(ConfiguredQuickRestartButton() == 0);
+  page.Step(4, NavCommand::kRight);
+  CHECK(page.Value(4) == "D-PAD RIGHT");
+  page.Step(4, NavCommand::kAccept);
+  CHECK(page.Value(4) == "D-PAD LEFT");
   page.Step(5, NavCommand::kRight);
-  CHECK(page.Value(5) == "D-PAD RIGHT");
-  page.Step(5, NavCommand::kAccept);
-  CHECK(page.Value(5) == "D-PAD LEFT");
-  page.Step(6, NavCommand::kRight);
-  CHECK(page.Value(6) == "TAP");
+  CHECK(page.Value(5) == "TAP");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_quick_restart = \"dpad_left\"\nfm4_quick_restart_trigger = \"tap\"\n");
   CHECK(ConfiguredQuickRestartButton() == 0x0004);
@@ -499,59 +518,59 @@ TEST_CASE("QUICK RESTART switched off keeps the button for next time", "[gamepla
   Page page("fm4_quick_restart = \"dpad_right\"\n");
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(ConfiguredQuickRestartButton() == 0x0008);
-  CHECK(page.Value(4) == "ON");
-  page.Step(4, NavCommand::kLeft);
-  CHECK(page.Value(4) == "OFF");
-  CHECK(page.Value(5) == "D-PAD RIGHT");
+  CHECK(page.Value(3) == "ON");
+  page.Step(3, NavCommand::kLeft);
+  CHECK(page.Value(3) == "OFF");
+  CHECK(page.Value(4) == "D-PAD RIGHT");
   page.screen->Handle(NavCommand::kApply);
   CHECK(ConfiguredQuickRestartButton() == 0);
-  page.Step(4, NavCommand::kRight);
-  CHECK(page.Value(5) == "D-PAD RIGHT");
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(4) == "D-PAD RIGHT");
 }
 
 TEST_CASE("A saved QUICK RESTART button other than the D-pad sides is ignored", "[gameplay_page]") {
   Page page("fm4_quick_restart = \"x\"\n");
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(ConfiguredQuickRestartButton() == 0);
-  CHECK(page.Value(4) == "OFF");
+  CHECK(page.Value(3) == "OFF");
 }
 
 TEST_CASE("AUTO RESTART ON DIRTY LAP is off by default and greyed out until QUICK RESTART is on",
           "[gameplay_page]") {
   Page page("");
   const auto& rows = page.screen->rows();
-  CHECK(rows[7].label == "AUTO RESTART ON DIRTY LAP");
-  CHECK(page.Value(7) == "OFF");
-  CHECK_FALSE(rows[7].is_enabled());
-  CHECK_FALSE(page.screen->SetFocus(7));  // greyed out: it can't be selected
-  page.Step(4, NavCommand::kRight);  // QUICK RESTART on
-  CHECK(rows[7].is_enabled());
-  page.Step(7, NavCommand::kRight);
-  CHECK(page.Value(7) == "HOT LAP");
-  CHECK(rows[7].unapplied());
+  CHECK(rows[6].label == "AUTO RESTART ON DIRTY LAP");
+  CHECK(page.Value(6) == "OFF");
+  CHECK_FALSE(rows[6].is_enabled());
+  CHECK_FALSE(page.screen->SetFocus(6));  // greyed out: it can't be selected
+  page.Step(3, NavCommand::kRight);  // QUICK RESTART on
+  CHECK(rows[6].is_enabled());
+  page.Step(6, NavCommand::kRight);
+  CHECK(page.Value(6) == "HOT LAP");
+  CHECK(rows[6].unapplied());
   CHECK(ConfiguredAutoRestart() == AutoRestart::kOff);
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() ==
         "fm4_auto_restart_dirty_lap = \"hot_lap\"\nfm4_quick_restart = \"dpad_left\"\n");
   CHECK(ConfiguredAutoRestart() == AutoRestart::kHotLap);
-  page.Step(4, NavCommand::kLeft);  // QUICK RESTART off again: greyed out, its value kept
-  CHECK_FALSE(rows[7].is_enabled());
-  CHECK(page.Value(7) == "HOT LAP");
+  page.Step(3, NavCommand::kLeft);  // QUICK RESTART off again: greyed out, its value kept
+  CHECK_FALSE(rows[6].is_enabled());
+  CHECK(page.Value(6) == "HOT LAP");
 }
 
 TEST_CASE("AUTO RESTART ON DIRTY LAP goes through HOT LAP, RACES and both", "[gameplay_page]") {
   Page page("fm4_quick_restart = \"dpad_left\"\n");
   ui::ApplySavedGameplaySettings(page.config);
-  page.Step(7, NavCommand::kRight);
-  CHECK(page.Value(7) == "HOT LAP");
-  page.Step(7, NavCommand::kRight);
-  CHECK(page.Value(7) == "RACES");
-  page.Step(7, NavCommand::kRight);
-  CHECK(page.Value(7) == "HOT LAP + RACES");
+  page.Step(6, NavCommand::kRight);
+  CHECK(page.Value(6) == "HOT LAP");
+  page.Step(6, NavCommand::kRight);
+  CHECK(page.Value(6) == "RACES");
+  page.Step(6, NavCommand::kRight);
+  CHECK(page.Value(6) == "HOT LAP + RACES");
   page.screen->Handle(NavCommand::kApply);
   CHECK(ConfiguredAutoRestart() == AutoRestart::kAll);
-  page.Step(7, NavCommand::kLeft);
-  CHECK(page.Value(7) == "RACES");
+  page.Step(6, NavCommand::kLeft);
+  CHECK(page.Value(6) == "RACES");
 }
 
 TEST_CASE("A saved AUTO RESTART is applied at startup, a bad one ignored", "[gameplay_page]") {
@@ -559,65 +578,65 @@ TEST_CASE("A saved AUTO RESTART is applied at startup, a bad one ignored", "[gam
     Page page("fm4_auto_restart_dirty_lap = \"races\"\n");
     ui::ApplySavedGameplaySettings(page.config);
     CHECK(ConfiguredAutoRestart() == AutoRestart::kRaces);
-    CHECK(page.Value(7) == "RACES");
+    CHECK(page.Value(6) == "RACES");
   }
   Page page("fm4_auto_restart_dirty_lap = \"often\"\n");
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(ConfiguredAutoRestart() == AutoRestart::kOff);
-  CHECK(page.Value(7) == "OFF");
+  CHECK(page.Value(6) == "OFF");
 }
 
 TEST_CASE("QUICK RESTART rows: the arrows stop at the ends and accept cycles", "[gameplay_page]") {
   Page page("");
-  REQUIRE(page.screen->rows()[4].label == "QUICK RESTART");
-  REQUIRE(page.screen->rows()[5].label == "QUICK RESTART BUTTON");
-  REQUIRE(page.screen->rows()[6].label == "QUICK RESTART TRIGGER");
-  REQUIRE(page.screen->rows()[7].label == "AUTO RESTART ON DIRTY LAP");
-  page.Step(4, NavCommand::kLeft);
-  CHECK(page.Value(4) == "OFF");
-  CHECK_FALSE(page.screen->rows()[4].unapplied());
-  page.Step(4, NavCommand::kAccept);
-  CHECK(page.Value(4) == "ON");
-  page.Step(4, NavCommand::kRight);
-  CHECK(page.Value(4) == "ON");
-  page.Step(4, NavCommand::kAccept);
-  CHECK(page.Value(4) == "OFF");
-  page.Step(4, NavCommand::kRight);
-  CHECK(page.Value(4) == "ON");
+  REQUIRE(page.screen->rows()[3].label == "QUICK RESTART");
+  REQUIRE(page.screen->rows()[4].label == "QUICK RESTART BUTTON");
+  REQUIRE(page.screen->rows()[5].label == "QUICK RESTART TRIGGER");
+  REQUIRE(page.screen->rows()[6].label == "AUTO RESTART ON DIRTY LAP");
+  page.Step(3, NavCommand::kLeft);
+  CHECK(page.Value(3) == "OFF");
+  CHECK_FALSE(page.screen->rows()[3].unapplied());
+  page.Step(3, NavCommand::kAccept);
+  CHECK(page.Value(3) == "ON");
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(3) == "ON");
+  page.Step(3, NavCommand::kAccept);
+  CHECK(page.Value(3) == "OFF");
+  page.Step(3, NavCommand::kRight);
+  CHECK(page.Value(3) == "ON");
 
-  CHECK(page.Value(5) == "D-PAD LEFT");
+  CHECK(page.Value(4) == "D-PAD LEFT");
+  page.Step(4, NavCommand::kLeft);
+  CHECK(page.Value(4) == "D-PAD LEFT");
+  page.Step(4, NavCommand::kAccept);
+  CHECK(page.Value(4) == "D-PAD RIGHT");
+  page.Step(4, NavCommand::kRight);
+  CHECK(page.Value(4) == "D-PAD RIGHT");
+  page.Step(4, NavCommand::kAccept);
+  CHECK(page.Value(4) == "D-PAD LEFT");
+  page.Step(4, NavCommand::kRight);
+  CHECK(page.Value(4) == "D-PAD RIGHT");
+
   page.Step(5, NavCommand::kLeft);
-  CHECK(page.Value(5) == "D-PAD LEFT");
+  CHECK(page.Value(5) == "HOLD");
   page.Step(5, NavCommand::kAccept);
-  CHECK(page.Value(5) == "D-PAD RIGHT");
+  CHECK(page.Value(5) == "TAP");
   page.Step(5, NavCommand::kRight);
-  CHECK(page.Value(5) == "D-PAD RIGHT");
+  CHECK(page.Value(5) == "TAP");
   page.Step(5, NavCommand::kAccept);
-  CHECK(page.Value(5) == "D-PAD LEFT");
-  page.Step(5, NavCommand::kRight);
-  CHECK(page.Value(5) == "D-PAD RIGHT");
+  CHECK(page.Value(5) == "HOLD");
 
   page.Step(6, NavCommand::kLeft);
-  CHECK(page.Value(6) == "HOLD");
+  CHECK(page.Value(6) == "OFF");
   page.Step(6, NavCommand::kAccept);
-  CHECK(page.Value(6) == "TAP");
+  CHECK(page.Value(6) == "HOT LAP");
+  page.Step(6, NavCommand::kAccept);
+  CHECK(page.Value(6) == "RACES");
   page.Step(6, NavCommand::kRight);
-  CHECK(page.Value(6) == "TAP");
+  CHECK(page.Value(6) == "HOT LAP + RACES");
+  page.Step(6, NavCommand::kRight);
+  CHECK(page.Value(6) == "HOT LAP + RACES");
   page.Step(6, NavCommand::kAccept);
-  CHECK(page.Value(6) == "HOLD");
-
-  page.Step(7, NavCommand::kLeft);
-  CHECK(page.Value(7) == "OFF");
-  page.Step(7, NavCommand::kAccept);
-  CHECK(page.Value(7) == "HOT LAP");
-  page.Step(7, NavCommand::kAccept);
-  CHECK(page.Value(7) == "RACES");
-  page.Step(7, NavCommand::kRight);
-  CHECK(page.Value(7) == "HOT LAP + RACES");
-  page.Step(7, NavCommand::kRight);
-  CHECK(page.Value(7) == "HOT LAP + RACES");
-  page.Step(7, NavCommand::kAccept);
-  CHECK(page.Value(7) == "OFF");
+  CHECK(page.Value(6) == "OFF");
 
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_quick_restart = \"dpad_right\"\n");
@@ -628,26 +647,26 @@ TEST_CASE("QUICK RESTART rows: the arrows stop at the ends and accept cycles", "
 
 TEST_CASE("START ON THE MAIN MENU drafts and saves for the next start", "[gameplay_page][skip_title]") {
   Page page("");
-  REQUIRE(page.screen->rows()[8].label == "START ON THE MAIN MENU");
-  CHECK(page.Value(8) == "OFF");
-  page.Step(8, NavCommand::kLeft);
-  CHECK_FALSE(page.screen->rows()[8].unapplied());
-  page.Step(8, NavCommand::kAccept);
-  CHECK(page.Value(8) == "ON");
+  REQUIRE(page.screen->rows()[7].label == "START ON THE MAIN MENU");
+  CHECK(page.Value(7) == "OFF");
+  page.Step(7, NavCommand::kLeft);
+  CHECK_FALSE(page.screen->rows()[7].unapplied());
+  page.Step(7, NavCommand::kAccept);
+  CHECK(page.Value(7) == "ON");
   CHECK(page.File().empty());
   CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
-  page.Step(8, NavCommand::kRight);
-  CHECK(page.Value(8) == "ON");
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "ON");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_skip_title_screen = true\n");
-  CHECK_FALSE(page.screen->rows()[8].unapplied());
+  CHECK_FALSE(page.screen->rows()[7].unapplied());
   CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
   auto reopened = ui::CreateGameplayPage(page.config);
-  CHECK(reopened->rows()[8].value() == "ON");
+  CHECK(reopened->rows()[7].value() == "ON");
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "true");
-  page.Step(8, NavCommand::kAccept);
-  CHECK(page.Value(8) == "OFF");
+  page.Step(7, NavCommand::kAccept);
+  CHECK(page.Value(7) == "OFF");
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_skip_title_screen = false\n");
   CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "true");
@@ -661,11 +680,11 @@ TEST_CASE("The title launch override never replaces the saved preference", "[gam
   REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_skip_title_screen", "false"));
   ui::ApplySavedGameplaySettings(page.config);
   CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
-  CHECK(page.Value(8) == "ON");
-  CHECK_FALSE(page.screen->rows()[8].badge().empty());
-  page.Step(8, NavCommand::kLeft);
-  page.Step(8, NavCommand::kRight);
-  CHECK_FALSE(page.screen->rows()[8].unapplied());
+  CHECK(page.Value(7) == "ON");
+  CHECK_FALSE(page.screen->rows()[7].badge().empty());
+  page.Step(7, NavCommand::kLeft);
+  page.Step(7, NavCommand::kRight);
+  CHECK_FALSE(page.screen->rows()[7].unapplied());
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_skip_title_screen = true\n");
   rex::cvar::ResetToDefault("fm4_skip_title_screen");
@@ -677,8 +696,8 @@ TEST_CASE("An unsaved title launch override can be saved for future starts", "[g
   Page page("");
   REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_skip_title_screen", "true"));
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK(page.Value(8) == "OFF");
-  page.Step(8, NavCommand::kAccept);
+  CHECK(page.Value(7) == "OFF");
+  page.Step(7, NavCommand::kAccept);
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.File() == "fm4_skip_title_screen = true\n");
   CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "true");
@@ -687,45 +706,45 @@ TEST_CASE("An unsaved title launch override can be saved for future starts", "[g
 TEST_CASE("Title preference discards and ignores malformed saved values", "[gameplay_page][skip_title]") {
   Page page("fm4_skip_title_screen = maybe\n");
   ui::ApplySavedGameplaySettings(page.config);
-  CHECK(page.Value(8) == "OFF");
+  CHECK(page.Value(7) == "OFF");
   CHECK(rex::cvar::GetFlagByName("fm4_skip_title_screen") == "false");
-  page.Step(8, NavCommand::kLeft);
-  CHECK_FALSE(page.screen->rows()[8].unapplied());
-  page.Step(8, NavCommand::kRight);
-  CHECK(page.Value(8) == "ON");
+  page.Step(7, NavCommand::kLeft);
+  CHECK_FALSE(page.screen->rows()[7].unapplied());
+  page.Step(7, NavCommand::kRight);
+  CHECK(page.Value(7) == "ON");
   auto reopened = ui::CreateGameplayPage(page.config);
-  CHECK(reopened->rows()[8].value() == "OFF");
+  CHECK(reopened->rows()[7].value() == "OFF");
   CHECK(page.File() == "fm4_skip_title_screen = maybe\n");
 }
 
-TEST_CASE("Yes saves the edited lap count and leaves, while Cancel keeps editing", "[gameplay_page][confirm]") {
+TEST_CASE("Yes saves the narrator choice and leaves, while Cancel keeps editing", "[gameplay_page][confirm]") {
   Page page("");
-  page.Step(0, NavCommand::kRight);
+  page.Step(1, NavCommand::kRight);
   page.screen->Handle(NavCommand::kBack);
   CHECK(page.screen->Handle(NavCommand::kRight) == MenuScreen::Result::kNone);
   CHECK(page.screen->Handle(NavCommand::kApply) == MenuScreen::Result::kNone);
   CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
   CHECK(page.File().empty());
-  CHECK(page.Value(0) == "1");
+  CHECK(page.Value(1) == "MUTED");
   page.screen->Handle(NavCommand::kClose);
   CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
-  CHECK(page.File() == "fm4_quick_race_laps = 1\n");
+  CHECK(page.File() == "fm4_mute_narrator = true\n");
 }
 
 TEST_CASE("A failed title preference save preserves the saved config and a retryable draft", "[gameplay_page][skip_title]") {
   const std::string original = "fm4_skip_title_screen = false\nfm4_quick_race_laps = 12\n";
   Page page(original);
   ui::ApplySavedGameplaySettings(page.config);
-  page.Step(8, NavCommand::kRight);
-  page.Step(2, NavCommand::kRight);
+  page.Step(7, NavCommand::kRight);
+  page.Step(1, NavCommand::kRight);
   auto temporary = page.path;
   temporary += ".tmp";
   REQUIRE(std::filesystem::create_directory(temporary));
   std::ofstream(temporary / "block") << "block";
   page.screen->Handle(NavCommand::kApply);
   CHECK(page.screen->status().warning);
-  CHECK(page.screen->rows()[8].unapplied());
-  CHECK(page.screen->rows()[2].unapplied());
+  CHECK(page.screen->rows()[7].unapplied());
+  CHECK(page.screen->rows()[1].unapplied());
   CHECK(page.config.Get("fm4_skip_title_screen") == "false");
   CHECK_FALSE(page.config.Get("fm4_mute_narrator"));
   CHECK(page.config.Get("fm4_quick_race_laps") == "12");
@@ -740,12 +759,13 @@ TEST_CASE("A failed title preference save preserves the saved config and a retry
     CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kChanged);
     CHECK(page.screen->Handle(NavCommand::kClear) == MenuScreen::Result::kBack);
     page.screen = ui::CreateGameplayPage(page.config);
-    CHECK(page.Value(8) == "OFF");
-    CHECK(page.Value(2) == "ON");
-    CHECK_FALSE(page.screen->rows()[8].unapplied());
+    CHECK(page.Value(7) == "OFF");
+    CHECK(page.Value(1) == "ON");
+    CHECK_FALSE(page.screen->rows()[7].unapplied());
     CHECK(page.File() == original);
+    page.screen = ui::CreateRaceSettingsPage(page.config);
     page.Step(0, NavCommand::kRight);
-    page.screen->Handle(NavCommand::kApply);
+    page.screen->Handle(NavCommand::kAccept);
     CHECK(page.config.Get("fm4_quick_race_laps") == "13");
     CHECK(page.config.Get("fm4_skip_title_screen") == "false");
     CHECK_FALSE(page.config.Get("fm4_mute_narrator"));
@@ -755,8 +775,8 @@ TEST_CASE("A failed title preference save preserves the saved config and a retry
   SECTION("Retry saves the retained draft after the write problem is removed") {
     page.screen->Handle(NavCommand::kApply);
     CHECK_FALSE(page.screen->status().warning);
-    CHECK_FALSE(page.screen->rows()[8].unapplied());
-    CHECK_FALSE(page.screen->rows()[2].unapplied());
+    CHECK_FALSE(page.screen->rows()[7].unapplied());
+    CHECK_FALSE(page.screen->rows()[1].unapplied());
     CHECK_FALSE(page.config.dirty());
     CHECK(page.config.Get("fm4_skip_title_screen") == "true");
     CHECK(page.config.Get("fm4_mute_narrator") == "true");
@@ -768,7 +788,7 @@ TEST_CASE("A failed title preference save preserves the saved config and a retry
     CHECK(saved.Get("fm4_skip_title_screen") == "true");
     CHECK(saved.Get("fm4_mute_narrator") == "true");
     auto reopened = ui::CreateGameplayPage(saved);
-    CHECK(reopened->rows()[8].value() == "ON");
-    CHECK_FALSE(reopened->rows()[8].unapplied());
+    CHECK(reopened->rows()[7].value() == "ON");
+    CHECK_FALSE(reopened->rows()[7].unapplied());
   }
 }

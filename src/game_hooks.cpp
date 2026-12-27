@@ -1382,6 +1382,11 @@ using fm4_static_recomp::hostui::NativeShortcut;
 NativeShortcut g_pc_shortcut;
 uint32_t g_race_options_scene = 0;
 void VisitOptionsMenu(uint32_t scene);
+void VisitTrackVariant(uint32_t scene);
+constexpr uint32_t kRaceSettingsKey = 0x5043F650;
+uint32_t g_track_scene = 0;
+std::optional<uint32_t> g_return_variant;
+std::atomic<uint32_t> g_active_variant{}, g_requested_variant{};
 }
 void Fm4CarPickerScene(PPCRegister& r3) {
   FM4_HOOK_CENSUS();
@@ -1398,6 +1403,7 @@ void Fm4CarPickerScene(PPCRegister& r3) {
   const bool race_picker_flow = solo_free_play || split_screen || flow == fm4_static_recomp::kTestDriveFlow;
   if (!profile_on_stack && !g_race_options_scene && flow != 0 && flow != 2 && !race_picker_flow &&
       !(flow >= 10 && flow <= 17)) {
+    VisitTrackVariant(0);
     home_scene = 0;
     g_advanced_camera = false;
     g_upgrade_shop = 0;
@@ -1487,6 +1493,9 @@ void Fm4CarPickerScene(PPCRegister& r3) {
       g_career_event_seen.store(page, std::memory_order_relaxed);
     }
   }
+  VisitTrackVariant(flow == 5 && active_table == fm4_guest::kTrackPickerSceneVtable &&
+                    scene == g_track_scene && !LoadGuestWord(base, scene + 0xB4) &&
+                    !LoadGuestWord(base, scene + 0xBC) ? scene : 0);
   // Media popups change the flow while retaining the profile; settings replace the scene itself.
   profile_on_stack = profile != 0;
   if (scene && ((flow == 10 && scene == profile) || scene == g_race_options_scene) &&
@@ -2008,11 +2017,16 @@ thread_local bool t_build_pc_headers = false;
 thread_local bool t_pc_select = false;
 
 std::optional<NativeTransition> g_pc_transition;
+bool g_race_settings_pending = false;
 std::shared_ptr<NativeSession> g_pc_session;
 NativeMenu g_pc_view;
 std::vector<uint32_t> g_pc_rows;
 uint32_t g_pc_build = 0;
 std::string g_pc_footer;
+
+size_t PcRowCount() {
+  return g_pc_session->race_settings ? 1 : g_pc_view.rows.size();
+}
 
 void OpenPcPage(std::shared_ptr<NativeSession> session = {}) {
   const std::lock_guard lock(g_graphics_page_mutex);
@@ -2060,11 +2074,16 @@ bool PcQueued(const uint8_t* base, const NativeTransition& expected, const Nativ
 
 void InterruptPcTransition() {
   g_pc_transition.reset();
+  g_return_variant.reset();
   g_pc_shortcut.SetActive(false);
-  OpenPcPage();
+  if (!std::exchange(g_race_settings_pending, false)) OpenPcPage();
 }
 
 void PcSceneDestroyed(uint32_t scene) {
+  if (scene == g_track_scene) {
+    g_track_scene = 0;
+    g_return_variant.reset();
+  }
   if (scene == g_race_options_scene) g_race_options_scene = 0;
   if (g_pc_transition && scene == g_pc_transition->scene) InterruptPcTransition();
   if (scene == g_pc_scene.load()) {
@@ -2112,12 +2131,16 @@ uint32_t PcString(size_t field, const std::string& value) {
 }
 
 uint32_t PcStringLookup(uint32_t key) {
+  if (key == kRaceSettingsKey) {
+    static const uint32_t title = GuestText(u"RACE SETTINGS");
+    return title;
+  }
   if (!g_pc_scene.load()) return 0;
   if (key >= kPcButtonKey && key < kPcButtonKey + 4) {
     const auto slot = key - kPcRowKey;
     switch (key - kPcButtonKey) {
-      case 0: return PcString(slot, "SET");
-      case 1: return PcString(slot, g_pc_view.capturing ? "CANCEL" : "BACK");
+      case 0: return PcString(slot, g_pc_view.save_on_accept ? "SAVE" : "SET");
+      case 1: return PcString(slot, g_pc_view.save_on_accept || g_pc_view.capturing ? "CANCEL" : "BACK");
       case 2: return PcString(slot, g_pc_view.clear);
       default: return PcString(slot, "SAVE & APPLY");
     }
@@ -2179,7 +2202,7 @@ void PcOptionsFrame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
     if (!PcQueued(base, *g_pc_transition, owner)) InterruptPcTransition();
   }
   const auto scene = g_pc_scene.load();
-  if (!scene || g_pc_rows.size() != g_pc_view.rows.size() || base[scene + kSceneNavigating]) return;
+  if (!scene || g_pc_rows.size() != PcRowCount() || base[scene + kSceneNavigating]) return;
   t_build_pc_headers = false;
   if (g_pc_session->TakeClose()) {
     const auto manager = CallGuest(ctx, base, stack, fm4_guest::kGetScreenManager, {});
@@ -2223,6 +2246,9 @@ void PcOptionsFrame(PPCContext& ctx, uint8_t* base, uint32_t stack) {
 }
 }  // namespace
 
+uint32_t fm4_static_recomp::QuickRaceTrackScene() { return g_active_variant.load(); }
+void fm4_static_recomp::RequestRaceSettings(uint32_t scene) { g_requested_variant = scene; }
+
 bool fm4_static_recomp::RequestNativeOptions() { return g_pc_shortcut.Request(SteadySeconds()); }
 bool fm4_static_recomp::AdvancedCameraUp() { return g_advanced_camera.load(); }
 bool fm4_static_recomp::NativeOptionsOpen() { return g_pc_scene.load() != 0; }
@@ -2246,7 +2272,7 @@ void Fm4PcOptionsCreate(PPCContext&, uint8_t* base, PPCRegister& r3, PPCRegister
   g_pc_rows.clear();
   g_pc_build = 0;
   g_pc_keyboard = false;
-  g_pc_session = std::make_shared<NativeSession>();
+  g_pc_session = std::make_shared<NativeSession>(std::exchange(g_race_settings_pending, false));
   g_pc_scene = r3.u32;
   t_build_pc_headers = true;
   OpenPcPage(g_pc_session);
@@ -2268,7 +2294,7 @@ void Fm4PcOptionsHelp(PPCRegister& r30, PPCRegister& r5) {
 }
 
 void Fm4PcOptionsTitle(PPCRegister& r31, PPCRegister& r5) {
-  if (r31.u32 == g_pc_scene.load()) r5.u64 = kGraphicsStringKey;
+  if (r31.u32 == g_pc_scene.load()) r5.u64 = g_pc_session->race_settings ? kRaceSettingsKey : kGraphicsStringKey;
 }
 
 bool Fm4PcOptionsLoad(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r30,
@@ -2295,7 +2321,7 @@ bool Fm4PcOptionsLoad(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegist
 
 void Fm4PcOptionsNext(PPCRegister& r30, PPCRegister& r22) {
   if (r30.u32 == g_pc_scene.load() && r22.u32 == 1) {
-    r22.u64 = ++g_pc_build < g_pc_view.rows.size() ? 0 : 15;
+    r22.u64 = ++g_pc_build < PcRowCount() ? 0 : 15;
   }
 }
 
@@ -2385,7 +2411,7 @@ bool Fm4AngleSpringCut(PPCRegister& r31) {
 }
 
 // Quick Race setup, after it read the track's lap count from the database (r3; r29 = the
-// game mode, which picked the column): the GAMEPLAY tab's count instead.
+// game mode, which picked the column): the Race Settings count instead.
 void Fm4QuickRaceSetupLaps(PPCRegister& r3, PPCRegister& r29) {
   FM4_HOOK_CENSUS();
   const int laps = fm4_static_recomp::QuickRaceLaps(int32_t(r3.u32), r29.u32,
@@ -2403,30 +2429,30 @@ void Fm4ManufacturerNewCarsQuery(PPCContext&, uint8_t* base, PPCRegister& r1, PP
   fm4_static_recomp::UseSeenCarKey({reinterpret_cast<char*>(base + r5.u32), 256});
 }
 
-// Track select's list query (r4), before the game formats it: the copy whose LAPS column
-// gives the GAMEPLAY tab's count. One copy per count, kept: the game formats from it.
-void Fm4QuickRaceTrackQuery(PPCRegister& r4) {
+void Fm4QuickRacePrompt(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3,
+                        PPCRegister& r30, PPCRegister& r31) {
   FM4_HOOK_CENSUS();
-  const int laps = fm4_static_recomp::QuickRaceLapsSetting();
-  if (!laps) {
-    return;
+  const auto frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
+  g_track_scene = 0;
+  if (uint8_t(r3.u32) || !frontend || LoadGuestWord(base, frontend + 0x10) != 5) return;
+  g_track_scene = r31.u32;
+  fm4_static_recomp::main_menu::AddRaceSettingsPrompt(ctx, base, r1.u32, r30.u32, kRaceSettingsKey);
+}
+
+// Keep the database count intact in the carousel so DEFAULT works without rebuilding the list.
+void Fm4QuickRaceTrackLaps(PPCRegister& r3, PPCRegister& r30) {
+  FM4_HOOK_CENSUS();
+  if (r30.u32 != g_track_scene || int32_t(r3.u32) <= 0) return;
+  if (const int laps = fm4_static_recomp::QuickRaceLapsSetting()) r3.u64 = laps;
+}
+
+// Track Select normally resumes on the last track raced, not the one being browsed.
+void Fm4QuickRaceReturn(PPCRegister& r4, PPCRegister& r31) {
+  FM4_HOOK_CENSUS();
+  if (g_return_variant && r31.u32 - 4 == g_track_scene) {
+    r4.u64 = *g_return_variant;
+    g_return_variant.reset();
   }
-  auto* const memory = rex::system::kernel_state()->memory();
-  const auto query = fm4_static_recomp::QuickRaceLapsQuery(
-      reinterpret_cast<const char*>(memory->virtual_membase() + r4.u32), laps);
-  if (!query) {
-    return;
-  }
-  static std::mutex mutex;
-  static std::unordered_map<int, uint32_t> copies;
-  const std::lock_guard lock(mutex);
-  uint32_t& address = copies[laps];
-  if (!address) {
-    address = memory->SystemHeapAlloc(uint32_t(query->size() + 1));
-    std::memcpy(memory->virtual_membase() + address, query->c_str(), query->size() + 1);
-    REXLOG_INFO("Quick Race laps: track select shows {}", laps);
-  }
-  r4.u64 = address;
 }
 
 bool Fm4SkipVblankCallback() {
@@ -3067,13 +3093,14 @@ void AddRaceOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t sce
   g_race_options_scene = scene;
 }
 
-void OpenNativeOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t scene) {
+void OpenNativeOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t scene,
+                       bool race_settings = false) {
   t_pc_select = false;
   if (g_pc_transition || g_pc_scene) return;
   const auto manager = CallGuest(ctx, base, stack, fm4_guest::kGetScreenManager, {});
   const auto owner = PcOwner(base, manager, LoadGuestWord(base, scene + 0x114));
   if (owner.scene == scene && !LoadGuestWord(base, owner.slot + 0xC)) {
-    if (scene == g_race_options_scene) {
+    if (race_settings || scene == g_race_options_scene) {
       CallGuest(ctx, base, stack, PcVirtual(base, manager, 0x40),
                 {manager, owner.owner, NativeTransition::kHudScene, 0, UINT32_MAX});
     } else if (LoadGuestWord(base, scene) == fm4_guest::kMyProfileSceneVtable) {
@@ -3081,11 +3108,25 @@ void OpenNativeOptions(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t 
     }
     if (PcQueued(base, owner, PcOwner(base, manager, owner.owner))) {
       g_pc_transition = owner;
+      g_race_settings_pending = race_settings;
       g_pc_shortcut.SetActive(true);
+      if (race_settings) {
+        const auto list = LoadGuestWord(base, scene + 0x160) + kListView;
+        g_return_variant = CallGuest(ctx, base, stack, PcVirtual(base, list, 0x2C), {list});
+        fm4_static_recomp::PlayUiSound(fm4_guest::kUiSoundAccept);
+      }
       return;
     }
   }
-  OpenPcPage();
+  if (!race_settings) OpenPcPage();
+}
+
+void VisitTrackVariant(uint32_t scene) {
+  g_active_variant = scene;
+  if (g_requested_variant.exchange(0) != scene || !scene) return;
+  auto* base = rex::system::kernel_state()->memory()->virtual_membase();
+  auto& ctx = *rex::runtime::current_ppc_context();
+  OpenNativeOptions(ctx, base, ctx.r1.u32, scene, true);
 }
 }  // namespace
 

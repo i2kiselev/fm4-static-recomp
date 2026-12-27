@@ -27,6 +27,8 @@ void FilterPad(rex::input::X_INPUT_GAMEPAD& pad);
 // The main menu's Back, about to sign out and go back to "Press A" (r30 = the screen): true to ask instead.
 bool BackPressed(uint32_t splash);
 
+void AddRaceSettingsPrompt(PPCContext& ctx, uint8_t* base, uint32_t stack, uint32_t bar, uint32_t key);
+
 // Each UI frame (game thread, `stack` the caller's r1): on the main menu, BACK's label and the box.
 void Frame(PPCContext& ctx, uint8_t* base, uint32_t stack);
 
