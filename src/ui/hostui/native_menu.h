@@ -76,7 +76,7 @@ struct NativeTransition {
 class NativeSession {
  public:
   // The guest builds the list before the UI thread publishes its first page.
-  static constexpr size_t kRaceSettingsRows = 2;
+  static constexpr size_t kRaceSettingsRows = 3;
 
   explicit NativeSession(bool race_settings = false) : race_settings(race_settings) {}
   const bool race_settings;

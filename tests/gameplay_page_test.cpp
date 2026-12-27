@@ -52,6 +52,7 @@ struct Page {
   static void ResetFlags() {
     rex::cvar::ResetToDefault("fm4_quick_race_laps");
     rex::cvar::ResetToDefault("fm4_quick_race_grid_size");
+    rex::cvar::ResetToDefault("fm4_quick_race_grid_position");
     rex::cvar::ResetToDefault("fm4_hide_online_items");
     rex::cvar::ResetToDefault("fm4_skip_title_screen");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
@@ -208,7 +209,7 @@ TEST_CASE("Only Race Settings offers the Quick Race lap spinner", "[gameplay_pag
   for (const auto& row : page.screen->rows()) CHECK(row.label != "QUICK RACE LAPS");
   page.screen = ui::CreateRaceSettingsPage(page.config);
   CHECK(page.screen->title() == "RACE SETTINGS");
-  REQUIRE(page.screen->rows().size() == 2);
+  REQUIRE(page.screen->rows().size() == 3);
   CHECK(page.screen->rows()[0].label == "QUICK RACE LAPS");
   CHECK(page.screen->rows()[0].description.find("10 laps") != std::string::npos);
   CHECK(page.Value() == "DEFAULT");
@@ -247,7 +248,7 @@ TEST_CASE("Race Settings saves grid and laps together and restores the original 
   Page page("");
   for (const auto& row : page.screen->rows()) CHECK(row.label != "GRID SIZE");
   page.screen = ui::CreateRaceSettingsPage(page.config);
-  REQUIRE(page.screen->rows().size() == 2);
+  REQUIRE(page.screen->rows().size() == 3);
   CHECK(page.screen->rows()[1].label == "GRID SIZE");
   page.Step(0, NavCommand::kRight);
   page.Step(1, NavCommand::kLeft);
@@ -298,6 +299,112 @@ TEST_CASE("Invalid grid sizes leave Race Settings at DEFAULT", "[gameplay_page][
     page.screen = ui::CreateRaceSettingsPage(page.config);
     CHECK(page.Value(1) == "DEFAULT");
     CHECK(fm4_static_recomp::QuickRaceGridSizeSetting() == 0);
+  }
+}
+
+TEST_CASE("Quick Race starting places use the final field", "[grid_position]") {
+  using fm4_static_recomp::QuickRaceGridPosition;
+  for (int cars = 2; cars <= 16; ++cars) {
+    CHECK(QuickRaceGridPosition(0, cars, 5, 1) == 0);
+    for (int position = 1; position <= 16; ++position) {
+      CHECK(QuickRaceGridPosition(position, cars, 5, 1) == (position > cars ? cars : position));
+    }
+    for (int i = 0; i < 32; ++i) {
+      const int random = QuickRaceGridPosition(-1, cars, 5, 1);
+      CHECK(random >= 1);
+      CHECK(random <= cars);
+    }
+  }
+  CHECK(QuickRaceGridPosition(1, 12, 5, 5) == 0);
+  for (unsigned mode = 0; mode <= 0x23; ++mode) {
+    if (mode != 5) CHECK(QuickRaceGridPosition(-1, 12, mode, 1) == 0);
+  }
+  for (int cars : {0, 1, 17}) {
+    CHECK(QuickRaceGridPosition(-1, cars, 5, 1) == 0);
+    CHECK(QuickRaceGridPosition(1, cars, 5, 1) == 0);
+  }
+}
+
+TEST_CASE("Grid position follows the drafted size and saves the last available place",
+          "[gameplay_page][grid_position]") {
+  Page page("");
+  for (const auto& row : page.screen->rows()) CHECK(row.label != "GRID POSITION");
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  REQUIRE(page.screen->rows().size() == 3);
+  CHECK(page.screen->rows()[2].label == "GRID POSITION");
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "DEFAULT");
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "RANDOM");
+  for (int position = 1; position <= 12; ++position) {
+    page.Step(2, NavCommand::kRight);
+    CHECK(page.Value(2) == std::to_string(position));
+  }
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "12");
+  CHECK(page.screen->rows()[2].spinner_position() == 2);
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(2) == "2");
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(2) == "2");
+  for (int i = 3; i < 16; ++i) page.Step(1, NavCommand::kRight);
+  for (int i = 2; i < 16; ++i) page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "16");
+  page.Step(1, NavCommand::kLeft);
+  CHECK(page.Value(2) == "15");
+  CHECK(fm4_static_recomp::QuickRaceGridPositionSetting() == 0);
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.config.Get("fm4_quick_race_grid_position") == "15");
+  CHECK(page.config.Get("fm4_quick_race_grid_size") == "15");
+  CHECK(fm4_static_recomp::QuickRaceGridPositionSetting() == 15);
+}
+
+TEST_CASE("Random starts survive size changes and DEFAULT removes only grid position",
+          "[gameplay_page][grid_position]") {
+  Page page("fm4_quick_race_grid_position = -1\nfm4_quick_race_laps = 5\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.Value(2) == "RANDOM");
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(2) == "RANDOM");
+  page.Step(2, NavCommand::kRight);
+  CHECK(page.Value(2) == "1");
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "RANDOM");
+  page.Step(2, NavCommand::kLeft);
+  CHECK(page.Value(2) == "DEFAULT");
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK_FALSE(page.config.Get("fm4_quick_race_grid_position"));
+  CHECK(page.config.Get("fm4_quick_race_grid_size") == "2");
+  CHECK(page.config.Get("fm4_quick_race_laps") == "5");
+  CHECK(fm4_static_recomp::QuickRaceGridPositionSetting() == 0);
+}
+
+TEST_CASE("Grid position honours launch overrides and cancels without changing the saved grid",
+          "[gameplay_page][grid_position]") {
+  Page page("fm4_quick_race_grid_position = 3\n");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_quick_race_grid_position", "16"));
+  ui::ApplySavedGameplaySettings(page.config);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.Value(2) == "12");
+  CHECK_FALSE(page.screen->rows()[2].badge().empty());
+  page.Step(1, NavCommand::kLeft);
+  page.Step(2, NavCommand::kRight);
+  CHECK_FALSE(page.screen->rows()[2].unapplied());
+  page.Step(1, NavCommand::kRight);
+  CHECK(page.Value(2) == "2");
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_grid_position = 3\n");
+  CHECK(fm4_static_recomp::QuickRaceGridPositionSetting() == 16);
+}
+
+TEST_CASE("Invalid grid positions leave Race Settings at DEFAULT", "[gameplay_page][grid_position]") {
+  for (const std::string value : {"-2", "17", "5x"}) {
+    Page page("fm4_quick_race_grid_position = " + value + "\n");
+    ui::ApplySavedGameplaySettings(page.config);
+    page.screen = ui::CreateRaceSettingsPage(page.config);
+    CHECK(page.Value(2) == "DEFAULT");
+    CHECK(fm4_static_recomp::QuickRaceGridPositionSetting() == 0);
   }
 }
 

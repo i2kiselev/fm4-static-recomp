@@ -46,6 +46,7 @@ using hostui::MenuScreen;
 
 constexpr const char* kLaps = "fm4_quick_race_laps";
 constexpr const char* kGridSize = "fm4_quick_race_grid_size";
+constexpr const char* kGridPosition = "fm4_quick_race_grid_position";
 constexpr const char* kHideOnlineItems = "fm4_hide_online_items";
 constexpr const char* kMuteNarrator = "fm4_mute_narrator";
 constexpr const char* kFastPostRace = "fm4_fast_post_race";
@@ -152,6 +153,13 @@ struct Draft {
     save_failed = false;
   }
 
+  int GridSize() const {
+    const int size = std::atoi(Value(kGridSize).c_str());
+    return size ? size : kQuickRaceGridDefault;
+  }
+
+  int GridPosition() const { return std::min(std::atoi(Value(kGridPosition).c_str()), GridSize()); }
+
   bool FastPostRaceOn() const { return ParseFastPostRaceMode(Value(kFastPostRace)) != 0; }
 
   std::string RestartButton() const {
@@ -168,7 +176,7 @@ struct Draft {
     }
     auto updated = config;
     for (const auto& [name, value] : pending) {
-      if (name == kLaps || name == kGridSize) {
+      if (name == kLaps || name == kGridSize || name == kGridPosition) {
         if (value == "0") {
           updated.Remove(name);
         } else {
@@ -229,6 +237,9 @@ MenuRow RaceCountRow(const std::shared_ptr<Draft>& draft, const char* name, int 
     const int value = count();
     const int next = value == 0 && direction > 0 ? minimum : value + std::clamp(direction, -1, 1);
     draft->Change(name, std::to_string(next < minimum ? 0 : std::min(next, maximum)));
+    if (name == kGridSize && value != count()) {
+      draft->Change(kGridPosition, std::to_string(draft->GridPosition()));
+    }
   };
   row.badge = [name] { return LaunchOptionBadge(name); };
   row.unapplied = [draft, name] { return draft->pending.contains(name); };
@@ -425,7 +436,30 @@ std::unique_ptr<MenuScreen> CreateRaceSettingsPage(config::HostConfig& config) {
   grid.description =
       "Choose 2 to 16 cars, including yours. DEFAULT keeps the original grid. "
       "Drag races keep their own grid size.";
-  auto screen = std::make_unique<MenuScreen>("RACE SETTINGS", std::vector<MenuRow>{laps, grid});
+  MenuRow position;
+  position.label = "GRID POSITION";
+  position.description =
+      "Choose your starting place. RANDOM draws a new place on every start and restart. "
+      "DEFAULT keeps the original order. Drag races keep their own rules.";
+  position.spinner_position = [draft] {
+    const int place = draft->GridPosition();
+    return place == 0 ? 0 : place == draft->GridSize() ? 2 : 1;
+  };
+  position.value = [draft] {
+    const int place = draft->GridPosition();
+    if (place == kQuickRaceGridRandom) return std::string("RANDOM");
+    return place ? std::to_string(place) : std::string("DEFAULT");
+  };
+  position.adjust = [draft](int direction) {
+    const int place = draft->GridPosition();
+    // The spinner visits DEFAULT (0), RANDOM (-1), then the numbered places.
+    const int index = place > 0 ? place + 1 : -place;
+    const int next = std::clamp(index + std::clamp(direction, -1, 1), 0, draft->GridSize() + 1);
+    if (next != index) draft->Change(kGridPosition, std::to_string(next > 1 ? next - 1 : -next));
+  };
+  position.badge = [] { return LaunchOptionBadge(kGridPosition); };
+  position.unapplied = [draft] { return draft->pending.contains(kGridPosition); };
+  auto screen = std::make_unique<MenuScreen>("RACE SETTINGS", std::vector<MenuRow>{laps, grid, position});
   screen->set_save_on_accept([draft] { draft->SaveAndApply(); });
   screen->set_status([draft] {
     if (draft->save_failed) {
@@ -483,9 +517,10 @@ void ApplySavedGameplaySettings(const config::HostConfig& config) {
       REXLOG_INFO("Gameplay settings: {} = {}", kLaps, *laps);
     }
   }
-  if (const auto value = config.Get(kGridSize); value && !FromCommandLine(kGridSize)) {
-    if (!rex::cvar::SetFlagByName(kGridSize, *value)) {
-      REXLOG_WARN("Gameplay settings: ignored {} = {} in {}", kGridSize, *value, config.path().string());
+  for (const char* name : {kGridSize, kGridPosition}) {
+    if (const auto value = config.Get(name); value && !FromCommandLine(name) &&
+        !rex::cvar::SetFlagByName(name, *value)) {
+      REXLOG_WARN("Gameplay settings: ignored {} = {} in {}", name, *value, config.path().string());
     }
   }
   for (const char* name : {kHideOnlineItems, kMuteNarrator, kSkipTitle}) {

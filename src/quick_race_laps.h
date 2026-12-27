@@ -12,9 +12,13 @@ inline constexpr int kQuickRaceLapsMax = 99;
 
 int QuickRaceLapsSetting();
 
+inline constexpr int kQuickRaceGridDefault = 12;
 inline constexpr int kQuickRaceGridMax = 16;
+inline constexpr int kQuickRaceGridRandom = -1;
 
 int QuickRaceGridSizeSetting();
+int QuickRaceGridPositionSetting();
+int QuickRaceGridPosition(int setting, int cars, uint32_t mode, uint8_t order);
 int QuickRaceOpponents(int opponents, uint32_t mode, bool drag, int grid_size);
 
 // The lap count race setup takes for a track whose database count is `track_laps`, in game

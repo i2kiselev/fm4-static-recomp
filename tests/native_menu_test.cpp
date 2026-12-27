@@ -33,6 +33,11 @@ TEST_CASE("Native Race Settings shows only save and cancel", "[native_options]")
   CHECK(grid.view.details.focus == 1);
   CHECK(grid.view.rows[1].label == "GRID SIZE");
   CHECK(grid.view.rows[1].help.find("Drag races") != std::string::npos);
+  screen->Handle(NavCommand::kDown);
+  const auto position = LayoutNativeMenu(*screen, {}, true, Width);
+  CHECK(position.view.details.focus == 2);
+  CHECK(position.view.rows[2].label == "GRID POSITION");
+  CHECK(position.view.rows[2].help.find("restart") != std::string::npos);
 }
 
 TEST_CASE("A stalled native shortcut falls back exactly once", "[native_options]") {

@@ -2424,6 +2424,26 @@ void Fm4QuickRaceSetupGrid(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCR
   }
 }
 
+// The game's sort runs once per start, including restarts. After sorting the final field
+// it inserts the player after r27 opponents, then assigns all the cars their grid slots.
+void Fm4QuickRaceGridPosition(PPCContext&, uint8_t* base, PPCRegister& r3, PPCRegister& r24,
+                              PPCRegister& r27, PPCRegister& r29) {
+  FM4_HOOK_CENSUS();
+  const int setting = fm4_static_recomp::QuickRaceGridPositionSetting();
+  if (!setting || r27.s32 != -1) return;
+  const auto frontend = LoadGuestWord(base, fm4_guest::kFrontendFlowPointer);
+  if (!frontend) return;
+  // Check the original AI request. The count in the race setup already includes the game's cap.
+  const int opponents = uint8_t(LoadGuestWord(base, r3.u32 + 0x6B4));
+  if (opponents != fm4_static_recomp::kQuickRaceGridDefault - 1) return;
+  const int place = fm4_static_recomp::QuickRaceGridPosition(
+      setting, int(r29.u32), LoadGuestWord(base, frontend + 0x10), base[r24.u32 + 0x21D]);
+  if (place) {
+    REXLOG_INFO("Quick Race position: {} of {}", place, r29.u32);
+    r27.u64 = uint32_t(place - 1);
+  }
+}
+
 // Quick Race setup, after it read the track's lap count from the database (r3; r29 = the
 // game mode, which picked the column): the Race Settings count instead.
 void Fm4QuickRaceSetupLaps(PPCRegister& r3, PPCRegister& r29) {

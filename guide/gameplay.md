@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-Change [grid size](#quick-race-grid-size) and [laps](#quick-race-laps-experimental) when choosing your Quick Race track.
+Change [grid size](#quick-race-grid-size), [starting place](#quick-race-grid-position) and [laps](#quick-race-laps-experimental) when choosing your Quick Race track.
 For the other settings, use the GAMEPLAY tab in PC OPTIONS.
 Open PC OPTIONS (**F6**, **BACK + START** held together on a controller, or Play Career → My
 Profile → Options → PC OPTIONS) and press **RB** (the menu's RB key on the keyboard, **E** by
@@ -16,6 +16,7 @@ default) until **GAMEPLAY** is shown. **LB** goes back. You can also click a tab
 | Try a race again without going through the pause menu | [Quick restart](#quick-restart) |
 | Start over as soon as I dirty a lap | [Auto restart on a dirty lap](#auto-restart-on-a-dirty-lap) |
 | Race against fewer or more cars | [Quick Race grid size](#quick-race-grid-size) |
+| Choose where to start on the grid | [Quick Race grid position](#quick-race-grid-position) |
 | Do more laps in Quick Race | [Quick Race laps](#quick-race-laps-experimental) |
 | Spend less time watching the globe and XP bars | [Fast post-race](#fast-post-race) |
 
@@ -99,12 +100,30 @@ SAVE & APPLY switches it at once.
    controller, press **Tab** on the keyboard or click **RACE SETTINGS**.
 3. Move down to **GRID SIZE**. Use left and right to choose **2 to 16 cars**,
    including yours. Choose **DEFAULT** to restore the original grid.
-4. Press **A** or **Enter** to save both settings, or **B** or **Esc** to cancel.
+4. Press **A** or **Enter** to save your settings, or **B** or **Esc** to cancel.
 
 The game remembers your choice across tracks and restarts. It applies to standard
 12-car Quick Races. Drag races and events with special fields keep their own rules.
 On a large grid, use the right stick to scroll to the last drivers in **STARTING GRID**
 and **RACE RESULTS**.
+
+## Quick Race grid position
+
+1. In **FREE PLAY → QUICK RACE**, choose your car and environment.
+2. On **TRACK SELECT**, press **Back** on the controller, press **Tab** on the keyboard
+   or click **RACE SETTINGS**.
+3. Choose your **GRID SIZE** first. Move down to **GRID POSITION** and use left and
+   right to choose **DEFAULT**, **RANDOM** or a starting place from **1** to the size
+   of the grid. The original grid has 12 cars.
+4. Press **A** or **Enter** to save. Press **B** or **Esc** to cancel.
+
+**DEFAULT** lets the game decide the order. **RANDOM** draws a place each time you
+start or restart the race, including with **QUICK RESTART**. You can draw the same
+place twice. A numbered place stays the same when you restart.
+
+If you shrink the grid, you keep your place if it still fits. Otherwise you move to
+the new last place. For example, 16th becomes 12th on a 12-car grid. Drag races,
+Career, Hot Lap and split screen keep their own rules.
 
 ## Quick Race laps (experimental)
 
