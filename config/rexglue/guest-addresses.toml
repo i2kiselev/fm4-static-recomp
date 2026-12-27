@@ -4,6 +4,7 @@
 
 # Guest functions the hooks call.
 [code]
+kIsDragTrack = 0x82483A40
 kProfileDispatch = 0x82589460
 kGetScreenManager = 0x822B99B8
 kFindUiComponent = 0x82979E00

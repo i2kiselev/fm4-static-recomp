@@ -93,6 +93,8 @@ image = "rev1"
 0x824360D8 = { at = 0x824399E0, fingerprint = "797c0ed40b91b069" }
 # hook Fm4ScenarioPush: changed function, aligned
 0x82450DE0 = { at = 0x82454260, fingerprint = "80213be67f0bf474", changed = "reviewed: a vtable call +0x124 became +0x128 further in; the hook is the entry and reads only r4" }
+# kIsDragTrack: identical function
+0x82483A40 = { at = 0x824870D8, fingerprint = "2786556494feeec0" }
 # hook Fm4RaceSubmenuSceneCreated: identical function
 0x824AFCA0 = { at = 0x824B38E0, fingerprint = "6b4589107dcc75a4" }
 # hook Fm4RaceMenuSceneDestroyed: identical function through its vtables
@@ -115,6 +117,8 @@ image = "rev1"
 0x824CBD90 = { at = 0x824D0070, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4QuickRaceSetupLaps: identical function
 0x824D38BC = { at = 0x824D7FEC, fingerprint = "98e320c7d4b82ce7" }
+# hook Fm4QuickRaceSetupGrid: identical function
+0x824D3A88 = { at = 0x824D81B8, fingerprint = "2c2a72de76767151" }
 # hook Fm4XpScreenDestroyed: identical function through its vtables
 0x824D88C8 = { at = 0x824DCDE8, fingerprint = "59e63f9ae9a5584c" }
 # hook Fm4XpScreenCreated: identical function

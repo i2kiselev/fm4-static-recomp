@@ -75,6 +75,9 @@ struct NativeTransition {
 // A guest address can be reused before the UI thread runs the previous open or close.
 class NativeSession {
  public:
+  // The guest builds the list before the UI thread publishes its first page.
+  static constexpr size_t kRaceSettingsRows = 2;
+
   explicit NativeSession(bool race_settings = false) : race_settings(race_settings) {}
   const bool race_settings;
 

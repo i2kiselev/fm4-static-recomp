@@ -2025,7 +2025,7 @@ uint32_t g_pc_build = 0;
 std::string g_pc_footer;
 
 size_t PcRowCount() {
-  return g_pc_session->race_settings ? 1 : g_pc_view.rows.size();
+  return g_pc_session->race_settings ? NativeSession::kRaceSettingsRows : g_pc_view.rows.size();
 }
 
 void OpenPcPage(std::shared_ptr<NativeSession> session = {}) {
@@ -2408,6 +2408,20 @@ bool Fm4AngleSpringCut(PPCRegister& r31) {
   // The game cuts any angle spring straight to its target once the gap reaches 60 degrees;
   // a fast mouse sweep opens such gaps, so the held look eases the whole way instead.
   return r31.u32 == t_look_spring && rex::input::mnk::IsHoldLookEngaged();
+}
+
+void Fm4QuickRaceSetupGrid(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3,
+                           PPCRegister& r5, PPCRegister& r25) {
+  FM4_HOOK_CENSUS();
+  const int grid = fm4_static_recomp::QuickRaceGridSizeSetting();
+  if (!grid) return;
+  const auto mode = LoadGuestWord(base, r25.u32 + 0x10);
+  const bool drag = CallGuest(ctx, base, r1.u32, fm4_guest::kIsDragTrack, {r3.u32}) != 0;
+  const int opponents = fm4_static_recomp::QuickRaceOpponents(int(r5.u32), mode, drag, grid);
+  if (opponents != int(r5.u32)) {
+    REXLOG_INFO("Quick Race grid: {} cars instead of {} on track {}", opponents + 1, r5.u32 + 1, r3.u32);
+    r5.u64 = uint32_t(opponents);
+  }
 }
 
 // Quick Race setup, after it read the track's lap count from the database (r3; r29 = the

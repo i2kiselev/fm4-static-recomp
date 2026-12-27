@@ -12,6 +12,11 @@ inline constexpr int kQuickRaceLapsMax = 99;
 
 int QuickRaceLapsSetting();
 
+inline constexpr int kQuickRaceGridMax = 16;
+
+int QuickRaceGridSizeSetting();
+int QuickRaceOpponents(int opponents, uint32_t mode, bool drag, int grid_size);
+
 // The lap count race setup takes for a track whose database count is `track_laps`, in game
 // mode `mode`. The Kinect modes (1, 0x22) read their own column and keep it; a track without
 // a Quick Race count (0) keeps it.

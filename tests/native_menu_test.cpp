@@ -27,6 +27,12 @@ TEST_CASE("Native Race Settings shows only save and cancel", "[native_options]")
   CHECK(page.FooterButton(1150) == NavCommand::kBack);
   CHECK_FALSE(page.FooterButton(950));
   CHECK(page.view.rows[0].help.find("incomplete replays") != std::string::npos);
+  REQUIRE(screen->rows().size() == NativeSession::kRaceSettingsRows);
+  screen->Handle(NavCommand::kDown);
+  const auto grid = LayoutNativeMenu(*screen, {}, true, Width);
+  CHECK(grid.view.details.focus == 1);
+  CHECK(grid.view.rows[1].label == "GRID SIZE");
+  CHECK(grid.view.rows[1].help.find("Drag races") != std::string::npos);
 }
 
 TEST_CASE("A stalled native shortcut falls back exactly once", "[native_options]") {

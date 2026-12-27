@@ -817,6 +817,13 @@ name = "Fm4AngleSpringCut"
 registers = ["r31"]
 jump_address_on_true = 0x822BC348
 
+# Override the AI request before the game applies its car limit and creates entrants.
+[[midasm_hook]]
+address = 0x824D3A88
+name = "Fm4QuickRaceSetupGrid"
+context = true
+registers = ["r1", "r3", "r5", "r25"]
+
 # Quick Race setup (0x824D35D8), right after the lap count column's read (vtable + 0x80,
 # r3; r29 = the game mode, which picked QuickRaceLapCount or the Kinect column).
 [[midasm_hook]]

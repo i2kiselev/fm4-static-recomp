@@ -51,6 +51,7 @@ struct Page {
 
   static void ResetFlags() {
     rex::cvar::ResetToDefault("fm4_quick_race_laps");
+    rex::cvar::ResetToDefault("fm4_quick_race_grid_size");
     rex::cvar::ResetToDefault("fm4_hide_online_items");
     rex::cvar::ResetToDefault("fm4_skip_title_screen");
     rex::cvar::SetFlagByName("fm4_mute_narrator", "false");
@@ -207,7 +208,7 @@ TEST_CASE("Only Race Settings offers the Quick Race lap spinner", "[gameplay_pag
   for (const auto& row : page.screen->rows()) CHECK(row.label != "QUICK RACE LAPS");
   page.screen = ui::CreateRaceSettingsPage(page.config);
   CHECK(page.screen->title() == "RACE SETTINGS");
-  REQUIRE(page.screen->rows().size() == 1);
+  REQUIRE(page.screen->rows().size() == 2);
   CHECK(page.screen->rows()[0].label == "QUICK RACE LAPS");
   CHECK(page.screen->rows()[0].description.find("10 laps") != std::string::npos);
   CHECK(page.Value() == "DEFAULT");
@@ -223,6 +224,81 @@ TEST_CASE("Only Race Settings offers the Quick Race lap spinner", "[gameplay_pag
   CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
   CHECK(page.File() == "fm4_quick_race_laps = 99\n");
   CHECK(QuickRaceLapsSetting() == 99);
+}
+
+TEST_CASE("Quick Race grid counts include the player and preserve restricted fields", "[grid_size]") {
+  using fm4_static_recomp::QuickRaceOpponents;
+  CHECK(QuickRaceOpponents(11, 5, false, 0) == 11);
+  CHECK(QuickRaceOpponents(11, 5, false, 1) == 11);
+  CHECK(QuickRaceOpponents(11, 5, false, 17) == 11);
+  CHECK(QuickRaceOpponents(11, 5, true, 16) == 11);
+  CHECK(QuickRaceOpponents(11, 5, true, 2) == 11);
+  CHECK(QuickRaceOpponents(7, 5, false, 16) == 7);
+  CHECK(QuickRaceOpponents(0, 5, false, 16) == 0);
+  for (int cars = 2; cars <= 16; ++cars) {
+    CHECK(QuickRaceOpponents(11, 5, false, cars) == cars - 1);
+  }
+  for (unsigned mode = 0; mode <= 0x23; ++mode) {
+    if (mode != 5) CHECK(QuickRaceOpponents(11, mode, false, 16) == 11);
+  }
+}
+
+TEST_CASE("Race Settings saves grid and laps together and restores the original grid", "[gameplay_page][grid_size]") {
+  Page page("");
+  for (const auto& row : page.screen->rows()) CHECK(row.label != "GRID SIZE");
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  REQUIRE(page.screen->rows().size() == 2);
+  CHECK(page.screen->rows()[1].label == "GRID SIZE");
+  page.Step(0, NavCommand::kRight);
+  page.Step(1, NavCommand::kLeft);
+  CHECK(page.Value(1) == "DEFAULT");
+  for (int cars = 2; cars <= 16; ++cars) {
+    page.screen->Handle(NavCommand::kRight);
+    CHECK(page.Value(1) == std::to_string(cars));
+  }
+  page.screen->Handle(NavCommand::kRight);
+  CHECK(page.Value(1) == "16");
+  CHECK(fm4_static_recomp::QuickRaceGridSizeSetting() == 0);
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.config.Get("fm4_quick_race_grid_size") == "16");
+  CHECK(fm4_static_recomp::QuickRaceGridSizeSetting() == 16);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.Value(1) == "16");
+  REQUIRE(page.screen->SetFocus(1));
+  for (int i = 0; i < 15; ++i) page.screen->Handle(NavCommand::kLeft);
+  CHECK(page.Value(1) == "DEFAULT");
+  CHECK(page.screen->Handle(NavCommand::kAccept) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_laps = 1\n");
+  CHECK(fm4_static_recomp::QuickRaceGridSizeSetting() == 0);
+}
+
+TEST_CASE("Grid size loads the saved count", "[gameplay_page][grid_size]") {
+  Page page("fm4_quick_race_grid_size = 8\n");
+  ui::ApplySavedGameplaySettings(page.config);
+  CHECK(fm4_static_recomp::QuickRaceGridSizeSetting() == 8);
+}
+
+TEST_CASE("Grid size respects the launch option and cancel", "[gameplay_page][grid_size]") {
+  Page page("fm4_quick_race_grid_size = 8\n");
+  REQUIRE(rex::cvar::SetFlagFromCommandLine("fm4_quick_race_grid_size", "14"));
+  ui::ApplySavedGameplaySettings(page.config);
+  page.screen = ui::CreateRaceSettingsPage(page.config);
+  CHECK(page.Value(1) == "14");
+  CHECK_FALSE(page.screen->rows()[1].badge().empty());
+  page.Step(1, NavCommand::kLeft);
+  CHECK(page.screen->Handle(NavCommand::kBack) == MenuScreen::Result::kBack);
+  CHECK(page.File() == "fm4_quick_race_grid_size = 8\n");
+  CHECK(fm4_static_recomp::QuickRaceGridSizeSetting() == 14);
+}
+
+TEST_CASE("Invalid grid sizes leave Race Settings at DEFAULT", "[gameplay_page][grid_size]") {
+  for (const std::string value : {"-1", "1", "17", "5x"}) {
+    Page page("fm4_quick_race_grid_size = " + value + "\n");
+    ui::ApplySavedGameplaySettings(page.config);
+    page.screen = ui::CreateRaceSettingsPage(page.config);
+    CHECK(page.Value(1) == "DEFAULT");
+    CHECK(fm4_static_recomp::QuickRaceGridSizeSetting() == 0);
+  }
 }
 
 TEST_CASE("Cancel keeps saved laps and DEFAULT restores the track count immediately", "[gameplay_page]") {

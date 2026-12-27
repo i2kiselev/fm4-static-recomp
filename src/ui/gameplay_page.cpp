@@ -45,6 +45,7 @@ using hostui::MenuRow;
 using hostui::MenuScreen;
 
 constexpr const char* kLaps = "fm4_quick_race_laps";
+constexpr const char* kGridSize = "fm4_quick_race_grid_size";
 constexpr const char* kHideOnlineItems = "fm4_hide_online_items";
 constexpr const char* kMuteNarrator = "fm4_mute_narrator";
 constexpr const char* kFastPostRace = "fm4_fast_post_race";
@@ -153,8 +154,6 @@ struct Draft {
 
   bool FastPostRaceOn() const { return ParseFastPostRaceMode(Value(kFastPostRace)) != 0; }
 
-  int Laps() const { return std::atoi(Value(kLaps).c_str()); }
-
   std::string RestartButton() const {
     const std::string value = Value(kQuickRestart);
     if (ButtonIndex(value) >= 0) return value;
@@ -169,11 +168,11 @@ struct Draft {
     }
     auto updated = config;
     for (const auto& [name, value] : pending) {
-      if (name == kLaps) {
+      if (name == kLaps || name == kGridSize) {
         if (value == "0") {
-          updated.Remove(kLaps);
+          updated.Remove(name);
         } else {
-          updated.Set(kLaps, value);
+          updated.Set(name, value);
         }
       } else if (name == kSkipTitle) {
         updated.Set(name, value);
@@ -215,25 +214,24 @@ struct Draft {
   }
 };
 
-std::string LapsLabel(int laps) { return laps ? std::to_string(laps) : std::string("DEFAULT"); }
-
-MenuRow LapsRow(const std::shared_ptr<Draft>& draft) {
+MenuRow RaceCountRow(const std::shared_ptr<Draft>& draft, const char* name, int minimum, int maximum) {
   MenuRow row;
-  row.label = "QUICK RACE LAPS";
-  row.description =
-      "Set the number of laps for every Quick Race on every track, up to 99. "
-      "DEFAULT keeps each track's own count.\n\n"
-      "WARNING: Races above 10 laps may result in incomplete replays.";
-  row.spinner_position = [draft] {
-    const int laps = draft->Laps();
-    return laps == 0 ? 0 : laps == kQuickRaceLapsMax ? 2 : 1;
+  const auto count = [draft, name] { return std::atoi(draft->Value(name).c_str()); };
+  row.spinner_position = [count, maximum] {
+    const int value = count();
+    return value == 0 ? 0 : value == maximum ? 2 : 1;
   };
-  row.value = [draft] { return LapsLabel(draft->Laps()); };
-  row.adjust = [draft](int direction) {
-    draft->Change(kLaps, std::to_string(std::clamp(draft->Laps() + std::clamp(direction, -1, 1), 0, kQuickRaceLapsMax)));
+  row.value = [count] {
+    const int value = count();
+    return value ? std::to_string(value) : std::string("DEFAULT");
   };
-  row.badge = [] { return LaunchOptionBadge(kLaps); };
-  row.unapplied = [draft] { return draft->pending.contains(kLaps); };
+  row.adjust = [draft, name, count, minimum, maximum](int direction) {
+    const int value = count();
+    const int next = value == 0 && direction > 0 ? minimum : value + std::clamp(direction, -1, 1);
+    draft->Change(name, std::to_string(next < minimum ? 0 : std::min(next, maximum)));
+  };
+  row.badge = [name] { return LaunchOptionBadge(name); };
+  row.unapplied = [draft, name] { return draft->pending.contains(name); };
   return row;
 }
 
@@ -416,7 +414,18 @@ MenuRow AutoRestartRow(const std::shared_ptr<Draft>& draft) {
 
 std::unique_ptr<MenuScreen> CreateRaceSettingsPage(config::HostConfig& config) {
   auto draft = std::make_shared<Draft>(config);
-  auto screen = std::make_unique<MenuScreen>("RACE SETTINGS", std::vector<MenuRow>{LapsRow(draft)});
+  auto laps = RaceCountRow(draft, kLaps, 1, kQuickRaceLapsMax);
+  laps.label = "QUICK RACE LAPS";
+  laps.description =
+      "Set the number of laps for every Quick Race on every track, up to 99. "
+      "DEFAULT keeps each track's own count.\n\n"
+      "WARNING: Races above 10 laps may result in incomplete replays.";
+  auto grid = RaceCountRow(draft, kGridSize, 2, kQuickRaceGridMax);
+  grid.label = "GRID SIZE";
+  grid.description =
+      "Choose 2 to 16 cars, including yours. DEFAULT keeps the original grid. "
+      "Drag races keep their own grid size.";
+  auto screen = std::make_unique<MenuScreen>("RACE SETTINGS", std::vector<MenuRow>{laps, grid});
   screen->set_save_on_accept([draft] { draft->SaveAndApply(); });
   screen->set_status([draft] {
     if (draft->save_failed) {
@@ -472,6 +481,11 @@ void ApplySavedGameplaySettings(const config::HostConfig& config) {
       REXLOG_WARN("Gameplay settings: ignored {} = {} in {}", kLaps, *value, config.path().string());
     } else {
       REXLOG_INFO("Gameplay settings: {} = {}", kLaps, *laps);
+    }
+  }
+  if (const auto value = config.Get(kGridSize); value && !FromCommandLine(kGridSize)) {
+    if (!rex::cvar::SetFlagByName(kGridSize, *value)) {
+      REXLOG_WARN("Gameplay settings: ignored {} = {} in {}", kGridSize, *value, config.path().string());
     }
   }
   for (const char* name : {kHideOnlineItems, kMuteNarrator, kSkipTitle}) {
