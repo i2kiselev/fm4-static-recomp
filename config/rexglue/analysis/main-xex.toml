@@ -762,6 +762,10 @@ name = "Fm4NarratorEvent"
 registers = ["r5"]
 jump_address_on_true = 0x82991088
 
+[[midasm_hook]]
+address = 0x82C532E0
+name = "Fm4AudioMixerThread"
+
 # The audio render thread hands each mixed block (r4: 6 channels of 256 big-endian floats) to
 # this function before submitting it: AUDIO POP FIX smooths the steps at the block's start.
 [[midasm_hook]]

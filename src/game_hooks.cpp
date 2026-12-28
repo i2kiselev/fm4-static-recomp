@@ -3215,6 +3215,19 @@ REXCVAR_DEFINE_BOOL(fm4_audio_pop_fix, true, "Forza Motorsport 4",
                     "mix block when it starts, stops or re-seeks a voice while revving and shifting");
 
 namespace {
+// Each block needs both the guest mixer and the submitting worker to wake in time.
+void PrioritizeAudioThread() {
+#if defined(_WIN32)
+  static thread_local bool checked = false;
+  if (checked) return;
+  auto* thread = rex::thread::Thread::GetCurrentThread();
+  if (thread->priority() < rex::thread::ThreadPriority::kAboveNormal) {
+    thread->set_priority(rex::thread::ThreadPriority::kAboveNormal);
+  }
+  checked = true;
+#endif
+}
+
 constexpr uint32_t kMixChannels = 6, kMixBlock = 256;
 
 struct MixEdgeState {
@@ -3269,8 +3282,14 @@ bool Fm4NarratorEvent(PPCRegister& r5) {
   return fm4_static_recomp::ShouldMuteNarratorEvent(r5.u32);
 }
 
+void Fm4AudioMixerThread() {
+  FM4_HOOK_CENSUS();
+  PrioritizeAudioThread();
+}
+
 void Fm4AudioMixBlock(PPCContext&, uint8_t* base, PPCRegister& r4) {
   FM4_HOOK_CENSUS();
+  PrioritizeAudioThread();
   const uint32_t frame = r4.u32;
   if (REXCVAR_GET(fm4_audio_pop_fix) && frame) {
     for (uint32_t c = 0; c < kMixChannels; c++) {

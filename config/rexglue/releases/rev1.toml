@@ -364,6 +364,8 @@ image = "rev1"
 0x82B5E260 = { at = 0x82B68810, fingerprint = "dc3332fc8aa9fafd" }
 # exact_single_fma_functions: identical function
 0x82B94F78 = { at = 0x82B9F560, fingerprint = "7d2a19cea4bbcbf3" }
+# hook Fm4AudioMixerThread: identical function
+0x82C532E0 = { at = 0x82C5D758, fingerprint = "2e201b3731dfb848" }
 # hook Fm4AudioMixBlock: identical function
 0x82C56B78 = { at = 0x82C61008, fingerprint = "8ec1a1aee36648ff" }
 # rexcrt ConvertThreadToFiber: identical function
