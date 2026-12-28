@@ -93,8 +93,11 @@ Unit tests do not reach most of the game, so also play what you changed:
 
 ## Pull requests
 
-- Target the next release's branch (`release/<version>`) when one exists, `main` otherwise, and
-  start your branch from the same one.
+- **SDK changes** go to [i2kiselev/shiftglue-sdk](https://github.com/i2kiselev/shiftglue-sdk/tree/fm4-static-recomp).
+  Start from `fm4-static-recomp` and select **`fm4-static-recomp`** as the base branch
+  when opening the pull request. GitHub may preselect `main`.
+- **Game and launcher changes** go to this repository. Start from the next release's branch
+  (`release/<version>`) when one exists, or `main` otherwise. Target that same branch.
 - One topic per pull request. Unrelated fixes go in separate ones.
 - Fill in the pull request template: what you tested, on which GPU and driver, and with what result.
 - A change to what players see by default (framing, image, a setting's default) is agreed in its
