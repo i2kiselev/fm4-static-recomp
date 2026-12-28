@@ -38,8 +38,7 @@ public static class XboxSave
         if (BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(0x344)) != ContentHeader.SaveGame)
             throw new IOException($"{name} is Forza Motorsport 4 content, but not a save.");
         var profile = BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(0x371));
-        // The SDK signs in with none of these (see its user_xuid check).
-        if (profile == 0 || (profile & 0x00C0000000000000) != 0)
+        if (profile == 0)
             throw new IOException($"{name} does not name an Xbox profile the game can sign in as, so its save cannot be read.");
 
         var volume = new Volume(data, name);

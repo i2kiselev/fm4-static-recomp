@@ -33,7 +33,7 @@ internal sealed record SavedLayout(int Id, bool[] Switches)
         // Match the SDK's UserProfile::ParseXuid fallback for unusable offline identities.
         if (requested?.StartsWith("0x", StringComparison.OrdinalIgnoreCase) == true) requested = requested[2..];
         var xuid = requested?.Length == 16 && ulong.TryParse(requested, NumberStyles.AllowHexSpecifier,
-            CultureInfo.InvariantCulture, out var value) && value != 0 && (value & 0x00C0000000000000UL) == 0
+            CultureInfo.InvariantCulture, out var value) && value != 0
             ? value.ToString("X16") : ProfileStore.SaveXuid;
         try
         {

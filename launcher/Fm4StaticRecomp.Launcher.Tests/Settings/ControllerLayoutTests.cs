@@ -99,11 +99,14 @@ public class ControllerLayoutTests
         return save;
     }
 
-    [Fact]
-    public void Selected_save_and_overrides_choose_only_a_matching_controller_record()
+    [Theory]
+    [InlineData("E030000047B76145")]
+    [InlineData("E040000000000001")]
+    [InlineData("E080000000000001")]
+    [InlineData("E0C0000000000001")]
+    public void Selected_save_and_overrides_choose_only_a_matching_controller_record(string imported)
     {
         using var temp = new TempDir();
-        const string imported = "E030000047B76145";
         var first = new Profile("one", temp.File("one"), "One", "One", null);
         var second = new Profile("two", temp.File("two"), "Two", "Two", null, Xuid: imported);
         Assert.Null(ControllerLayout.ForProfile(first).Id);

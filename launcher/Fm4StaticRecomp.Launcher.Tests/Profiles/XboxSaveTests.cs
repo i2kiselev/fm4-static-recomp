@@ -4,8 +4,10 @@ using System.Buffers.Binary;
 using System.Text;
 using Fm4StaticRecomp.Launcher.Core.Content;
 using Fm4StaticRecomp.Launcher.Core.Install;
+using Fm4StaticRecomp.Launcher.Core.Launch;
 using Fm4StaticRecomp.Launcher.Core.Platform;
 using Fm4StaticRecomp.Launcher.Core.Profiles;
+using Fm4StaticRecomp.Launcher.Core.Settings;
 
 namespace Fm4StaticRecomp.Launcher.Tests.Profiles;
 
@@ -116,19 +118,26 @@ public class XboxSaveTests
         }
     }
 
-    [Fact]
-    public void Import_of_the_extracted_save_signs_in_as_its_xbox_profile()
+    [Theory]
+    [InlineData(ProfileId)]
+    [InlineData(0xE040000000000001UL)]
+    [InlineData(0xE080000000000001UL)]
+    [InlineData(0xE0C0000000000001UL)]
+    public void Import_of_the_extracted_save_signs_in_as_its_xbox_profile(ulong id)
     {
         using var temp = new TempDir();
         var layout = new InstallLayout(Path.Combine(temp.Path, "install"));
         Directory.CreateDirectory(layout.Content);
         var store = new ProfileStore(layout, Platforms.Current, "vanilla");
-        var source = Save(temp, Container([new Entry("ForzaProfile", -1, Bytes(100, 4))]));
+        var source = Save(temp, Container([new Entry("ForzaProfile", -1, Bytes(100, 4))], profile: id));
         var out_ = Path.Combine(temp.Path, "out");
         var save = XboxSave.Extract(source, out_);
         var profile = store.Import(Path.Combine(out_, save.Xuid), save.DisplayName, "vanilla");
-        Assert.Equal("E000027DD85E4073", profile.Xuid);
-        Assert.True(File.Exists(Path.Combine(profile.User, "E000027DD85E4073", "4D530910", "00000001", "ForzaProfile", "ForzaProfile")));
+        var xuid = id.ToString("X16");
+        Assert.Equal(xuid, profile.Xuid);
+        Assert.True(File.Exists(Path.Combine(profile.User, xuid, "4D530910", "00000001", "ForzaProfile", "ForzaProfile")));
+        var args = LaunchArguments.ForPlay(layout, "0.4.0", profile, LauncherSettings.Load(layout.LauncherToml), Platforms.Current);
+        Assert.Contains($"--user_xuid={xuid}", args);
     }
 
     public static TheoryData<string, byte[]> Refused => new()

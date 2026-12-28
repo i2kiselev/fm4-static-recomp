@@ -435,7 +435,11 @@ public class WheelSettingsTests
         Assert.Equal(4, WheelLayout.ForProfile(first).Id);
         Assert.Equal(0, WheelLayout.ForProfile(second with { Xuid = null }).Id);
         Assert.Equal(0, WheelLayout.ForProfile(second, "--user_xuid=0").Id);
-        Assert.Equal(0, WheelLayout.ForProfile(second, "--user_xuid=00C0000000000000").Id);
+        Assert.Equal(0, WheelLayout.ForProfile(second, "--user_xuid=0000000000000000").Id);
+        Assert.Equal(0, WheelLayout.ForProfile(second, "--user_xuid=E0C000000000000Z").Id);
+        Assert.Null(WheelLayout.ForProfile(second, "--user_xuid=00C0000000000000").Id);
+        Record(second, "00C0000000000000", "2 0 0 0 0");
+        Assert.Equal(2, WheelLayout.ForProfile(second, "--user_xuid=0X00c0000000000000").Id);
         Assert.Equal(1, WheelLayout.ForProfile(second with { Xuid = null }, $"--user_xuid=0x{imported}").Id);
         Assert.Null(WheelLayout.ForProfile(second, "--user_data_root=another").Id);
         var switched = WheelLayout.ForProfile(first);
