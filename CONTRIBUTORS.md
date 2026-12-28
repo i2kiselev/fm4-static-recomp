@@ -40,8 +40,11 @@ People whose pull requests or testing are part of this project, with what they c
   [mute the narrator](https://github.com/i2kiselev/fm4-static-recomp/pull/123),
   [skip the title screen](https://github.com/i2kiselev/fm4-static-recomp/pull/126)
   and [hide unavailable online services](https://github.com/i2kiselev/fm4-static-recomp/pull/125).
+  [Mouse controls](https://github.com/i2kiselev/fm4-static-recomp/pull/136) let you navigate menus,
+  move the camera in Autovista and photo mode, and place decals in the livery editor.
   Other work includes [menu sounds and value limits](https://github.com/i2kiselev/fm4-static-recomp/pull/124)
   and a [free camera and tools for automated testing](https://github.com/i2kiselev/fm4-static-recomp/pull/165).
 
-**Special thanks** to [@Eggtooth](https://github.com/Eggtooth) for his continuous
-effort in testing the game and finding its bugs.
+**Special thanks** to [@Eggtooth](https://github.com/Eggtooth) for his ongoing
+playtesting and bug reports, including his
+[feedback on mouse controls in Autovista and the paint booth](https://github.com/i2kiselev/fm4-static-recomp/pull/136#issuecomment-7064457005).
