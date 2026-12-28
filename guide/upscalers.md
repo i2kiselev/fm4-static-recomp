@@ -21,10 +21,11 @@ upscalers need.
 3. **RESOLUTION SCALE**: the render size, from the table below.
 4. **SHARPNESS**: 30 % by default; Off to 100 %.
 5. **HUD** defaults to **UPSCALED**. For sharper menus, text and gauges, choose **NATIVE**.
-   With DLSS, FSR 2, 3 or 4 this draws the HUD again over the upscaled scene. It uses more
-   GPU time and memory and can lower frame rates, especially at high refresh rates. Leave
-   **UPSCALED** selected if you need the extra performance. The game uses the original HUD
-   on frames where it cannot redraw the whole layer.
+   With DLSS, FSR 2, 3 or 4, **NATIVE** redraws the HUD over the upscaled scene.
+   In a 1080p DLSS test on an RTX 4070 Ti SUPER at 1× render scale, **NATIVE** used about
+   150 MiB more VRAM and lowered uncapped race FPS by about 2%. In a 12-car FSR 3 race,
+   both settings held 60 FPS with the cap on. Costs vary by GPU and resolution.
+   The game uses the original HUD on frames where it cannot redraw the whole layer.
 6. **SAVE & APPLY** (**Y**). The upscaler switches at once, MSAA from the next screen.
 
 | Your screen | Scale | Renders | Upscale | Like DLSS's mode |

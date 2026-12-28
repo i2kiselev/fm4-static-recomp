@@ -203,9 +203,10 @@ const RowText kRows[] = {
      "Sharpens the picture after the upscaler. Off leaves the picture of DLSS, FSR 2, FSR 3 "
      "or FSR 4 as it is; FSR 1 always sharpens a little."},
     {"HUD", &kHud,
-     "With DLSS, FSR 2, FSR 3 or FSR 4, Upscaled stretches the HUD and menus from the render "
-     "resolution. Native draws them again to match the display for sharper text and gauges. "
-     "This uses more GPU time and memory."},
+     "With DLSS, FSR 2, FSR 3 or FSR 4, Upscaled uses the game's render resolution for the "
+     "HUD and menus. Native redraws them for sharper text and gauges. In a 1080p DLSS test, "
+     "Native used about 150 MiB more VRAM and lowered uncapped race FPS by about 2%. "
+     "Costs vary by GPU and resolution."},
     {"GRAPHICS PRESET", nullptr,
      "Sets every setting below. Console is the game as on the console; "
      "High raises most, adds FXAA and uses 2x MSAA everywhere; Ultra also raises the level of "
