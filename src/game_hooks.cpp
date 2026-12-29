@@ -601,11 +601,19 @@ void StoreGuestWord(uint8_t* address, uint32_t value) {
 
 // Above 768 the variance map's colour and depth surfaces fit the 10 MB of
 // EDRAM only without MSAA (1024 at 1x); sizes that lose the MSAA are not offered.
-uint32_t ShadowMapSize() {
+struct ShadowSizes {
+  uint32_t variance;
+  uint32_t ground;
+};
+
+std::atomic<ShadowSizes> g_race_shadow_sizes{};
+
+ShadowSizes ConfiguredShadowSizes() {
   const auto* graphics = rex::system::kernel_state()->emulator()->graphics_system();
-  return fm4_static_recomp::ShadowMapSize(REXCVAR_GET(fm4_shadow_map_size),
-                                          graphics ? graphics->draw_resolution_scale() : 1,
-                                          rex::ui::IsTemporalUpscalerActive());
+  const uint32_t scale = graphics ? graphics->draw_resolution_scale() : 1;
+  const bool temporal = rex::ui::IsTemporalUpscalerActive();
+  return {fm4_static_recomp::ShadowMapSize(REXCVAR_GET(fm4_shadow_map_size), scale, temporal),
+          fm4_static_recomp::GroundShadowSize(REXCVAR_GET(fm4_ground_shadow_size), scale, temporal)};
 }
 
 // The cube's faces render with 4x MSAA: above 512 their colour and depth no
@@ -1622,11 +1630,14 @@ void Fm4PresentInterval(PPCRegister& r4) {
 
 void Fm4ShadowMapSetup(PPCRegister& r4, PPCRegister& r5) {
   FM4_HOOK_CENSUS();
-  const uint32_t size = ShadowMapSize();
-  const auto* graphics = rex::system::kernel_state()->emulator()->graphics_system();
-  const uint32_t ground = fm4_static_recomp::GroundShadowSize(
-      REXCVAR_GET(fm4_ground_shadow_size), graphics ? graphics->draw_resolution_scale() : 1,
-      rex::ui::IsTemporalUpscalerActive());
+  // The race and its results reuse shadow draws recorded before the start.
+  // Even a restart can retain some of them if it skips pre-race setup.
+  auto sizes = g_race_shadow_sizes.load(std::memory_order_relaxed);
+  if (!g_race_view.load(std::memory_order_relaxed) || !sizes.variance) {
+    sizes = ConfiguredShadowSizes();
+    g_race_shadow_sizes.store(sizes, std::memory_order_relaxed);
+  }
+  const auto [size, ground] = sizes;
   REXLOG_INFO("Shadow map setup: variance {} grey {}, settings {} / {}", r4.u32, r5.u32, size,
               ground);
   // Only the races' 256 map: the showroom-type scenes already draw it at 512.
@@ -1663,10 +1674,12 @@ void Fm4ShadowMapMemory(PPCRegister& r4, PPCRegister& r26) {
 void Fm4ShadowPassSetup(PPCRegister& r3, PPCRegister& r4, PPCRegister& r6) {
   FM4_HOOK_CENSUS();
   REXLOG_INFO("Shadow pass setup: {} (memory {:08X}, {:08X})", r3.u32, r4.u32, r6.u32);
-  if (r3.u32 != 512 || ShadowMapSize() == 512) {
+  const auto sizes = g_race_shadow_sizes.load(std::memory_order_relaxed);
+  const uint32_t size = sizes.variance ? sizes.variance : ConfiguredShadowSizes().variance;
+  if (r3.u32 != 512 || size == 512) {
     return;
   }
-  r3.u64 = ShadowMapSize();
+  r3.u64 = size;
   // The pass also places a size x size 32-bit texture at r4, with only the
   // console size free there before r6.
   static SessionBuffer buffer;
