@@ -56,6 +56,7 @@ hardware, not just compiled.
 | 11 | The FRAME RATE slider wasn't capped to the monitor | `DisplayRefreshHz()` returns 0 off Windows (the SDK has no native window handle there) | On Linux, ask SDL for the display under the game's window (`src/ui/graphics_page.cpp`). Shows 120 on a 120 Hz monitor. Would likely work on macOS too (untested) |
 | 12 | Every upstream SDK pin bump broke the next build | CMake refuses a build folder configured for another source, and the game build kept the old `REXSDK_DIR` | `setup-linux.py` starts a build folder fresh when its cached SDK path differs |
 | 13 | The launcher's progress bar sat at 50 % for the whole compile (also on macOS) | The setup script only reported stages, nothing during the long compile | `setup-linux.py` reads Ninja's `[done/total]` counter and sends progress during the compile. It follows the main build's counter: the SDK's FidelityFX runtime builds as a nested Ninja build in the same log and used to hold the bar at "26 of 27" |
+| 14 | Build and Verify failed downloading `ffx_api.h` (#207) | The rexglue fork returned HTTP 404. The Vulkan runtime build also cloned that fork. | `sdk-0005-fidelityfx-source.patch` gets the headers and runtime source from the original author's `Loreaxe/FidelityFX-SDK` fork at the same commit, with the same header hashes. |
 
 ## Added for users
 
